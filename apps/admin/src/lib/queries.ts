@@ -47,6 +47,38 @@ export const keys = {
   memberSearch: (q: string) => ['members', 'search', q] as const,
   member: (userId: string) => ['members', 'one', userId] as const,
   photos: (show: string) => ['moderation', 'photos', show] as const,
+  overview: ['overview'] as const,
+  messages: (status: string) => ['messages', status] as const,
+  system: ['system'] as const,
+};
+
+export type QueueStat = { count: number; oldestAt: string | null };
+export type OverviewView = {
+  promiseHours: number;
+  queues: { documents: QueueStat; reports: QueueStat; hiddenProfiles: QueueStat; hiddenPhotos: QueueStat; payments?: QueueStat };
+  suspendedAccounts: number;
+  switches: { key: string; enabled: boolean; reason: string | null; updatedAt: string | null }[];
+  alerts?: { kind: string; staffName: string | null; status: string; at: string }[];
+  problems?: { emailsFailed: number; fileDeletionsFailing: number; jobsFailedToday: number; migrationsBehind: boolean };
+  chain?: ChainCheck | null;
+};
+export type OutboxMessage = {
+  id: string;
+  template: string;
+  channel: string;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  sentAt: string | null;
+  to: { kind: 'security_mailbox'; address: string } | { kind: 'member'; name: string | null; address: string | null };
+};
+type JobRunView = { startedAt: string; finishedAt: string | null; ok: boolean | null; summary: Record<string, unknown> | null; error: string | null };
+export type SystemView = {
+  migrations: { applied: number | null; expected: number };
+  jobs: { name: string; does: string; every: string; last: JobRunView | null; lastFailure: JobRunView | null; runs24h: number; failures24h: number }[];
+  fileDeletions: { queued: number; failing: { bucket: string; attempts: number; lastError: string | null; createdAt: string }[] };
+  chain: ChainCheck | null;
 };
 
 export type MemberHit = { userId: string; name: string | null; email: string | null; phone: string | null; status: string; createdAt: string; profiles: number };
@@ -239,4 +271,16 @@ export function useMember(userId: string) {
 
 export function useModerationPhotos(show: 'attention' | 'hidden') {
   return useQuery({ queryKey: keys.photos(show), queryFn: async () => (await api<{ photos: ModerationPhoto[] }>(`/moderation/photos?show=${show}`)).photos });
+}
+
+export function useOverview() {
+  return useQuery({ queryKey: keys.overview, queryFn: () => api<OverviewView>('/overview'), refetchInterval: 60_000 });
+}
+
+export function useMessages(status: string) {
+  return useQuery({ queryKey: keys.messages(status), queryFn: async () => (await api<{ messages: OutboxMessage[] }>(`/messages?status=${status}`)).messages });
+}
+
+export function useSystem() {
+  return useQuery({ queryKey: keys.system, queryFn: () => api<SystemView>('/system') });
 }

@@ -156,3 +156,21 @@ export const rateLimitCounter = pgTable('rate_limit_counter', {
   windowStartedAt: at('window_started_at').notNull(),
   hits: integer('hits').notNull(),
 });
+
+/**
+ * One row per background job run (jobs/runs.ts): when, how long, whether it worked, its counts, and the error. The
+ * admin site's System screen reads it. Kept 30 days. Counts only: never addresses, document contents or file keys.
+ */
+export const jobRun = pgTable(
+  'job_run',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+    ok: boolean('ok'),
+    summary: jsonb('summary').$type<Record<string, unknown>>(),
+    error: text('error'),
+  },
+  (t) => [index('job_run_name_started_idx').on(t.name, t.startedAt)],
+);

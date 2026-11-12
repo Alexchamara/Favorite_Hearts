@@ -550,3 +550,53 @@ The tests cover:
 - **Danger buttons:** the design system's "destructive" button looks like the normal one (the demo has no red button). Risky actions rely on the dialog wording, the reason, step-up and, for a ban, typing BAN.
 - **Tabs:** ten tabs now wrap to two rows on a laptop. The admin-5 dashboard is the place to group them.
 - **Neon:** migrations 0017–0021 have not been applied (only on request).
+
+### admin-5: Overview, emails and system, 12 November 2026
+
+**Built**
+
+- **Overview** (the new landing screen; `GET /api/admin/overview`):
+  - **Tiles** (each opens its screen), each with its count and how long the oldest item has waited:
+    - identity documents
+    - open reports
+    - profiles hidden by reports
+    - photos hidden by reports
+    - payment proofs (owner only)
+  - **The 48-hour promise:** documents and payments past it turn red, with a warning suggesting a pause in Settings.
+  - **Service switches** that are on, with their reasons, plus the number of suspended accounts.
+  - **For the owner:**
+    - *Problems*: failed emails, file deletions being retried, failed job runs today, missing migrations.
+    - The last audit check.
+    - The last 10 security alerts.
+- **Emails** (owner; `/api/admin/messages`):
+  - The outbox by status (failed, waiting, sent, stopped). Members are shown by name and masked address, the security mailbox as itself; message contents are never shown.
+  - *Send again* (failed or stopped) and *Stop* (waiting or failed); both are audited.
+- **System** (owner; `/api/admin/system`):
+  - Migrations applied against expected.
+  - Each background job: what it does, when it runs, its last run and counts, its last failure and error, and runs and failures in the last day.
+  - File deletions waiting and failing (bucket, attempts, error; never the file key).
+  - The audit check.
+- **Job runs:** every pg-boss job now runs through `recordRun` (`apps/api/src/jobs/runs.ts`). This writes `job_run` (migration `0022_job_runs`), keeping counts only, and still rethrows so pg-boss marks a failed run failed. The retention sweep prunes runs older than 30 days.
+- **Tabs:** the ten tabs became six groups, *Overview, Review, Members, Money, Settings, Records*, with second-row tabs where a group has several screens. The backup reviewer sees Overview, Review, Members and Records → My activity. The old counter row is gone; the Overview replaces it, so the workspace no longer loads three lists just to count them.
+
+**Checks**
+
+```
+npm test                     ℹ tests 224  ℹ pass 224  ℹ fail 0 (API: 220 + 4 in test/admin-operations.test.ts); script tests pass
+npm run typecheck            all workspaces clean
+npm run build -w @fh/admin   built
+```
+
+**Browser walkthrough** (sandbox, as the owner):
+
+- Six tabs fit on one line.
+- The Overview tiles showed "Nothing waiting". *Problems* was clear.
+- The latest alerts listed new device sign-in, two-step login changed, staff joined and two staff invited.
+- *Records → System*: "All 23 migrations are in place", each job "not run yet" (the sandbox runs no jobs).
+- *Records → Emails → Waiting* listed the security alerts to the sandbox mailbox, each with *Stop*.
+- At 375 px the tabs wrap with no sideways scroll.
+
+**Not covered yet**
+
+- **Real job runs:** the sandbox runs no jobs, so job runs were only checked in the tests.
+- **Neon:** migrations 0017–0022 have not been applied (only on request).

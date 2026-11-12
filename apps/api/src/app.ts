@@ -14,6 +14,7 @@ import { turnstileGuard } from './middleware/turnstile.ts';
 import { auditTrail } from './routes/admin/audit.ts';
 import { members } from './routes/admin/members.ts';
 import { moderation } from './routes/admin/moderation.ts';
+import { messages, overview, system } from './routes/admin/operations.ts';
 import { team } from './routes/admin/team.ts';
 import { account } from './routes/account.ts';
 import { payments, plans, profileBilling } from './routes/billing.ts';
@@ -250,7 +251,10 @@ export function createApp(deps: Deps) {
     .route('/team', team)
     .route('/audit', auditTrail)
     .route('/members', members)
-    .route('/moderation', moderation);
+    .route('/moderation', moderation)
+    .route('/overview', overview)
+    .route('/messages', messages)
+    .route('/system', system);
   app.route('/api/admin', admin);
 
   // Every answer people read is rendered here, in the language the request asks for (text.ts).

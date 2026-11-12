@@ -97,6 +97,13 @@ export const ADMIN_ROUTES: RoutePolicy[] = [
   { method: 'POST', path: r('/moderation/profiles/:id/restore'), permission: 'members.moderate' },
   { method: 'POST', path: r('/moderation/profiles/:id/suspend'), permission: 'members.moderate', stepUp: true },
   { method: 'POST', path: r('/moderation/profiles/:id/unsuspend'), permission: 'members.moderate', stepUp: true },
+
+  // Overview, the email outbox and the system screen (routes/admin/operations.ts).
+  { method: 'GET', path: r('/overview'), permission: 'overview.read' },
+  { method: 'GET', path: r('/messages'), permission: 'messages.manage' },
+  { method: 'POST', path: r('/messages/:id/retry'), permission: 'messages.manage' },
+  { method: 'POST', path: r('/messages/:id/cancel'), permission: 'messages.manage' },
+  { method: 'GET', path: r('/system'), permission: 'system.read' },
 ];
 
 export function routePolicy(method: string, path: string): RoutePolicy | null {

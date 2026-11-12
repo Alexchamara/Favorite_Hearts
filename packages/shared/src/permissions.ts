@@ -37,6 +37,12 @@ export const PERMISSIONS = {
   'members.ban': ['owner'],
   /** More than 3 managed profiles for one manager (section 5: only with the owner's approval). */
   'members.capacity': ['owner'],
+  /** The overview: what waits and for how long (the owner also sees payments, alerts and problems). */
+  'overview.read': ['owner', 'backup_reviewer'],
+  /** The email outbox: failed and queued emails, retry or cancel. */
+  'messages.manage': ['owner'],
+  /** Migrations, background jobs and failed file deletions. */
+  'system.read': ['owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

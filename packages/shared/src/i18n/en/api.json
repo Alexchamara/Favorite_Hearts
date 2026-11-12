@@ -177,5 +177,6 @@
   "api.staff.photoNotFound": "Photo not found.",
   "api.staff.accountNotActive": "This account is not active, so it cannot be suspended.",
   "api.staff.accountNotSuspended": "This account is not suspended.",
-  "api.staff.accountSuspendedFirst": "This profile was suspended with its account: lift the account's suspension instead."
+  "api.staff.accountSuspendedFirst": "This profile was suspended with its account: lift the account's suspension instead.",
+  "api.staff.messageNotChangeable": "This email cannot be changed now (it was already sent, or is being sent)."
 }

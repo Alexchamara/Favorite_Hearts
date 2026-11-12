@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, errorMessage, post } from '@admin/lib/api';
 import { formatWhen } from '@/lib/format';
-import { keys, useOwnerPayments } from '@admin/lib/queries';
+import { keys } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { ENGLISH_LABELS } from '@/features/profile/options';
 import { AuditLog } from './AuditLog';
@@ -25,38 +25,84 @@ import { PaymentDetailsAdmin } from './PaymentDetailsAdmin';
 import { PaymentsQueue } from './PaymentsQueue';
 import { PhotosQueue } from './PhotosQueue';
 import { PlansAdmin } from './PlansAdmin';
-import { ReportsQueue, useStaffReports } from './ReportsQueue';
+import { MessagesAdmin } from './MessagesAdmin';
+import { Overview } from './Overview';
+import { ReportsQueue } from './ReportsQueue';
+import { SystemAdmin } from './SystemAdmin';
 import { ServiceAdmin } from './ServiceAdmin';
 import { TeamAdmin } from './TeamAdmin';
 import { Empty } from './Empty';
 
 const { documentLabels } = ENGLISH_LABELS;
 
-type Area = 'documents' | 'reports' | 'photos' | 'members' | 'payments' | 'plans' | 'details' | 'service' | 'team' | 'audit';
+export type Area =
+  | 'overview'
+  | 'documents'
+  | 'reports'
+  | 'photos'
+  | 'members'
+  | 'payments'
+  | 'plans'
+  | 'details'
+  | 'service'
+  | 'team'
+  | 'audit'
+  | 'messages'
+  | 'system';
 
-const areas: { value: Area; label: string; ownerOnly?: boolean }[] = [
-  { value: 'payments', label: 'Payments', ownerOnly: true },
-  { value: 'documents', label: 'Verification' },
-  { value: 'reports', label: 'Reports' },
-  { value: 'photos', label: 'Photos' },
-  { value: 'members', label: 'Members' },
-  { value: 'plans', label: 'Plans', ownerOnly: true },
-  { value: 'details', label: 'Payment details', ownerOnly: true },
-  { value: 'service', label: 'Service', ownerOnly: true },
-  { value: 'team', label: 'Team', ownerOnly: true },
-  { value: 'audit', label: 'Audit log' },
+type Group = { value: string; label: string; areas: { value: Area; label: string; ownerOnly?: boolean }[] };
+
+/** Six groups, so the tabs fit on one line; a group with several areas shows a second row of tabs. */
+const GROUPS: Group[] = [
+  { value: 'overview', label: 'Overview', areas: [{ value: 'overview', label: 'Overview' }] },
+  {
+    value: 'review',
+    label: 'Review',
+    areas: [
+      { value: 'documents', label: 'Identity documents' },
+      { value: 'reports', label: 'Reports' },
+      { value: 'photos', label: 'Photos' },
+    ],
+  },
+  { value: 'members', label: 'Members', areas: [{ value: 'members', label: 'Members' }] },
+  {
+    value: 'money',
+    label: 'Money',
+    areas: [
+      { value: 'payments', label: 'Payments', ownerOnly: true },
+      { value: 'plans', label: 'Plans', ownerOnly: true },
+      { value: 'details', label: 'Payment details', ownerOnly: true },
+    ],
+  },
+  {
+    value: 'settings',
+    label: 'Settings',
+    areas: [
+      { value: 'service', label: 'Service switches', ownerOnly: true },
+      { value: 'team', label: 'Team', ownerOnly: true },
+    ],
+  },
+  {
+    value: 'records',
+    label: 'Records',
+    areas: [
+      { value: 'audit', label: 'Audit log' },
+      { value: 'messages', label: 'Emails', ownerOnly: true },
+      { value: 'system', label: 'System', ownerOnly: true },
+    ],
+  },
 ];
 
 /**
- * The demo's private review workspace (SCREEN-049): heading, the rules in a note, counts of what waits, then one tab
- * per area. Identity documents and reports: both roles review both (section 10). Payments, plans, payment details and
- * the service switches are the owner's alone; the backup reviewer never sees those tabs or the payments count, and the
- * server refuses them anyway. The demo's consent and featured-profile tabs are not built (no such review here).
+ * The demo's private review workspace (SCREEN-049): heading, the rules in a note, then the areas in groups. Identity
+ * documents, reports, photos and members: both roles (section 10). Money, settings, emails and the system screen are
+ * the owner's alone; the backup reviewer never sees those tabs, and the server refuses them anyway.
  */
 export function StaffWorkspace({ role }: { role: 'owner' | 'backup_reviewer' }) {
   const owner = role === 'owner';
-  const [area, setArea] = useState<Area>(owner ? 'payments' : 'documents');
-  const visible = areas.filter((item) => owner || !item.ownerOnly);
+  const [area, setArea] = useState<Area>('overview');
+  const groups = GROUPS.map((group) => ({ ...group, areas: group.areas.filter((item) => owner || !item.ownerOnly) })).filter((group) => group.areas.length);
+  const current = groups.find((group) => group.areas.some((item) => item.value === area)) ?? groups[0]!;
   return (
     <>
       <div className="m-page-heading">
@@ -74,16 +120,27 @@ export function StaffWorkspace({ role }: { role: 'owner' | 'backup_reviewer' }) 
           {owner && ' Approve a payment only after you find the transfer in the real bank, Wise or PayPal statement.'}
         </span>
       </div>
-      <ReviewStats owner={owner} />
-      <Tabs value={area} onValueChange={(value) => setArea(value as Area)} className="m-tabs">
-        <TabsList>
-          {visible.map((item) => (
-            <TabsTrigger key={item.value} value={item.value}>
-              {item.value === 'audit' && !owner ? 'My activity' : item.label}
+      <Tabs value={current.value} onValueChange={(value) => setArea(groups.find((group) => group.value === value)!.areas[0]!.value)} className="m-tabs">
+        <TabsList aria-label="Workspace">
+          {groups.map((group) => (
+            <TabsTrigger key={group.value} value={group.value}>
+              {group.label}
             </TabsTrigger>
           ))}
         </TabsList>
       </Tabs>
+      {current.areas.length > 1 && (
+        <Tabs value={area} onValueChange={(value) => setArea(value as Area)} className="m-tabs">
+          <TabsList aria-label={current.label}>
+            {current.areas.map((item) => (
+              <TabsTrigger key={item.value} value={item.value}>
+                {item.value === 'audit' && !owner ? 'My activity' : item.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
+      {area === 'overview' && <Overview owner={owner} go={setArea} />}
       {area === 'documents' && <ReviewQueue />}
       {area === 'reports' && <ReportsQueue />}
       {area === 'photos' && <PhotosQueue />}
@@ -94,34 +151,9 @@ export function StaffWorkspace({ role }: { role: 'owner' | 'backup_reviewer' }) 
       {owner && area === 'service' && <ServiceAdmin />}
       {owner && area === 'team' && <TeamAdmin />}
       {area === 'audit' && <AuditLog owner={owner} />}
+      {owner && area === 'messages' && <MessagesAdmin />}
+      {owner && area === 'system' && <SystemAdmin />}
     </>
-  );
-}
-
-/** The demo's .m-review-stats: what waits for a decision, from the same lists the tabs show. */
-function ReviewStats({ owner }: { owner: boolean }) {
-  const documents = useCases('pending');
-  const reports = useStaffReports('open');
-  return (
-    <div className="m-review-stats">
-      {owner && <PaymentStat />}
-      <Stat label="Identity reviews" count={documents.data?.length} />
-      <Stat label="Open reports" count={reports.data?.length} />
-    </div>
-  );
-}
-
-function PaymentStat() {
-  const payments = useOwnerPayments('pending_review', '');
-  return <Stat label="Payment proofs" count={payments.data?.length} />;
-}
-
-function Stat({ label, count }: { label: string; count: number | undefined }) {
-  return (
-    <div>
-      <span>{label}</span>
-      <strong>{count ?? '–'}</strong>
-    </div>
   );
 }
 

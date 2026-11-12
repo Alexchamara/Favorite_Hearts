@@ -21,17 +21,18 @@ import { drainStorageDeletions, purgeExpiredDrafts } from '../lib/storage-cleanu
 import type { Messenger } from '../messaging/messenger.ts';
 import type { Storage } from '../storage/storage.ts';
 import { sendNotifications } from './notifications.ts';
+import { JOBS, pruneJobRuns, recordRun } from './runs.ts';
 import { queueExpiryWarnings } from './plan-expiry.ts';
 import { purgeDocuments } from './purge-documents.ts';
 import { sweepRetention } from './retention.ts';
 
 export const QUEUES = {
-  documentsPurge: 'documents.purge',
-  retentionSweep: 'retention.sweep',
-  storageCleanup: 'storage.cleanup',
-  notificationsSend: 'notifications.send',
-  planExpiry: 'plans.expiry_warnings',
-  auditChain: 'audit.chain_check',
+  documentsPurge: JOBS.documentsPurge.name,
+  retentionSweep: JOBS.retentionSweep.name,
+  storageCleanup: JOBS.storageCleanup.name,
+  notificationsSend: JOBS.notificationsSend.name,
+  planExpiry: JOBS.planExpiry.name,
+  auditChain: JOBS.auditChain.name,
 } as const;
 
 type JobDeps = { db: Db; storage: Storage; messenger: Messenger; config: Config };
@@ -52,29 +53,39 @@ export async function startJobs(deps: JobDeps, connectionString: string): Promis
   // 21:00 UTC = 02:30 Sri Lanka time, after the retention sweep (whose deletes leave tombstones).
   await boss.schedule(QUEUES.auditChain, '0 21 * * *');
 
+  // Every run is recorded in job_run (jobs/runs.ts) for the admin site's System screen.
+  const { db } = deps;
   await boss.work(QUEUES.documentsPurge, async () => {
-    const result = await purgeDocuments(deps);
-    // Failed items stay due and are retried on the next run; make the run visible as failed too.
-    if (result.failed) throw new Error(`documents.purge: ${result.failed} file(s) not deleted (run ${result.runId})`);
+    await recordRun(db, QUEUES.documentsPurge, async () => {
+      const result = await purgeDocuments(deps);
+      // Failed items stay due and are retried on the next run; make the run visible as failed too.
+      if (result.failed) throw new Error(`documents.purge: ${result.failed} file(s) not deleted (run ${result.runId})`);
+      return result;
+    });
   });
   await boss.work(QUEUES.retentionSweep, async () => {
-    const result = await sweepRetention(deps);
-    // Files that failed stay queued for storage.cleanup; make the run visible as failed too.
-    if (result.files.failed) throw new Error(`retention.sweep: ${result.files.failed} file(s) not deleted (run ${result.runId})`);
+    await recordRun(db, QUEUES.retentionSweep, async () => {
+      const result = await sweepRetention(deps);
+      // Files that failed stay queued for storage.cleanup; make the run visible as failed too.
+      if (result.files.failed) throw new Error(`retention.sweep: ${result.files.failed} file(s) not deleted (run ${result.runId})`);
+      return { ...result, jobRunsPruned: await pruneJobRuns(db) };
+    });
   });
   await boss.work(QUEUES.storageCleanup, async () => {
-    await purgeExpiredDrafts(deps);
-    await drainStorageDeletions(deps);
+    await recordRun(db, QUEUES.storageCleanup, async () => ({ draftsRemoved: await purgeExpiredDrafts(deps), ...(await drainStorageDeletions(deps)) }));
   });
   await boss.work(QUEUES.planExpiry, async () => {
-    await queueExpiryWarnings(deps);
+    await recordRun(db, QUEUES.planExpiry, () => queueExpiryWarnings(deps));
   });
   await boss.work(QUEUES.notificationsSend, async () => {
-    await sendNotifications(deps);
+    await recordRun(db, QUEUES.notificationsSend, () => sendNotifications(deps));
   });
   await boss.work(QUEUES.auditChain, async () => {
-    const result = await checkAuditChain(deps);
-    if (!result.ok) throw new Error('audit.chain_check: the audit trail does not check out (owner alerted)');
+    await recordRun(db, QUEUES.auditChain, async () => {
+      const result = await checkAuditChain(deps);
+      if (!result.ok) throw new Error('audit.chain_check: the audit trail does not check out (owner alerted)');
+      return result;
+    });
   });
 
   log.info('jobs.started', { queues: Object.values(QUEUES).join(',') });
