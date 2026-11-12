@@ -44,6 +44,65 @@ export const keys = {
   teamSessions: (userId: string) => ['team', 'sessions', userId] as const,
   audit: (filters: AuditFilters) => ['audit', filters] as const,
   auditChain: ['audit', 'chain'] as const,
+  memberSearch: (q: string) => ['members', 'search', q] as const,
+  member: (userId: string) => ['members', 'one', userId] as const,
+  photos: (show: string) => ['moderation', 'photos', show] as const,
+};
+
+export type MemberHit = { userId: string; name: string | null; email: string | null; phone: string | null; status: string; createdAt: string; profiles: number };
+export type MemberDetail = {
+  account: {
+    userId: string;
+    name: string | null;
+    email: string | null;
+    emailVerified: boolean;
+    phone: string | null;
+    phoneVerified: boolean;
+    status: 'active' | 'suspended' | 'deleted';
+    locale: string;
+    residenceCountry: string | null;
+    maxManagedProfiles: number;
+    suspendedAt: string | null;
+    suspensionReason: string | null;
+    createdAt: string;
+    activeSessions: number;
+    blocksMade: number;
+    dismissedReports: number;
+  };
+  profiles: {
+    id: string;
+    displayName: string | null;
+    status: string;
+    management: string;
+    role: 'candidate' | 'manager';
+    hidden: boolean;
+    suspendedFrom: string | null;
+    suspendedAt: string | null;
+    suspensionReason: string | null;
+    suspendedWithAccount: boolean;
+    firstPublishedAt: string | null;
+    photos: number;
+    hiddenPhotos: number;
+    openReports: number;
+    plan: { planId: string; endsAt: string | null } | null;
+  }[];
+  verification: { id: string; documentType: string; status: string; submittedAt: string; reviewedAt: string | null; decisionReason: string | null }[];
+  reports: { id: string; category: string; status: string; createdAt: string; made: boolean; targetProfileId: string | null }[];
+  payments: { id: string; reference: string; status: string; planName: string | null; createdAt: string }[] | null;
+};
+export type ModerationPhoto = {
+  id: string;
+  profileId: string;
+  profileName: string | null;
+  slot: number;
+  isCover: boolean;
+  hidden: boolean;
+  staffHidden: boolean;
+  openReports: number;
+  upheldReports: number;
+  categories: string[];
+  firstReportedAt: string | null;
+  url: string;
 };
 
 export type TeamMember = {
@@ -163,4 +222,21 @@ export function useAudit(filters: AuditFilters) {
 
 export function useAuditChain(enabled: boolean) {
   return useQuery({ queryKey: keys.auditChain, queryFn: async () => (await api<{ latest: ChainCheck | null }>('/audit/chain')).latest, enabled });
+}
+
+export function useMemberSearch(q: string) {
+  return useQuery({
+    queryKey: keys.memberSearch(q),
+    queryFn: async () => (await api<{ members: MemberHit[] }>(`/members?q=${encodeURIComponent(q)}`)).members,
+    enabled: q.trim().length >= 3,
+    staleTime: 0,
+  });
+}
+
+export function useMember(userId: string) {
+  return useQuery({ queryKey: keys.member(userId), queryFn: () => api<MemberDetail>(`/members/${encodeURIComponent(userId)}`), staleTime: 0 });
+}
+
+export function useModerationPhotos(show: 'attention' | 'hidden') {
+  return useQuery({ queryKey: keys.photos(show), queryFn: async () => (await api<{ photos: ModerationPhoto[] }>(`/moderation/photos?show=${show}`)).photos });
 }

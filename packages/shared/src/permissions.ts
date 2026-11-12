@@ -29,6 +29,14 @@ export const PERMISSIONS = {
   'audit.read': ['owner', 'backup_reviewer'],
   /** All of it, exported as a file, and the chain check. */
   'audit.manage': ['owner'],
+  /** Members: search, the member page, revealing a contact (logged). */
+  'members.read': ['owner', 'backup_reviewer'],
+  /** Suspend or lift (account or profile), sign a member out, hide or restore photos and profiles. */
+  'members.moderate': ['owner', 'backup_reviewer'],
+  /** A ban: the account deleted now, its email and phone barred for 6 months (decision A6). */
+  'members.ban': ['owner'],
+  /** More than 3 managed profiles for one manager (section 5: only with the owner's approval). */
+  'members.capacity': ['owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

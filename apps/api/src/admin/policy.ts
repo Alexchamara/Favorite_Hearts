@@ -78,6 +78,25 @@ export const ADMIN_ROUTES: RoutePolicy[] = [
   { method: 'GET', path: r('/audit/export'), permission: 'audit.manage', stepUp: true },
   { method: 'GET', path: r('/audit/chain'), permission: 'audit.manage' },
   { method: 'POST', path: r('/audit/chain/check'), permission: 'audit.manage' },
+
+  // Members (routes/admin/members.ts). Looking is logged in the routes themselves; suspending, lifting, the
+  // owner's capacity change and ban need step-up.
+  { method: 'GET', path: r('/members'), permission: 'members.read' },
+  { method: 'GET', path: r('/members/:id'), permission: 'members.read' },
+  { method: 'POST', path: r('/members/:id/reveal'), permission: 'members.read' },
+  { method: 'POST', path: r('/members/:id/suspend'), permission: 'members.moderate', stepUp: true },
+  { method: 'POST', path: r('/members/:id/unsuspend'), permission: 'members.moderate', stepUp: true },
+  { method: 'POST', path: r('/members/:id/sign-out'), permission: 'members.moderate' },
+  { method: 'PUT', path: r('/members/:id/capacity'), permission: 'members.capacity', stepUp: true },
+  { method: 'POST', path: r('/members/:id/ban'), permission: 'members.ban', stepUp: true },
+
+  // Content (routes/admin/moderation.ts).
+  { method: 'GET', path: r('/moderation/photos'), permission: 'members.moderate', viewed: { action: 'photo.queue_viewed', entityType: 'photo' } },
+  { method: 'POST', path: r('/moderation/photos/:id/hide'), permission: 'members.moderate' },
+  { method: 'POST', path: r('/moderation/photos/:id/restore'), permission: 'members.moderate' },
+  { method: 'POST', path: r('/moderation/profiles/:id/restore'), permission: 'members.moderate' },
+  { method: 'POST', path: r('/moderation/profiles/:id/suspend'), permission: 'members.moderate', stepUp: true },
+  { method: 'POST', path: r('/moderation/profiles/:id/unsuspend'), permission: 'members.moderate', stepUp: true },
 ];
 
 export function routePolicy(method: string, path: string): RoutePolicy | null {

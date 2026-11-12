@@ -20,8 +20,10 @@ import { keys, useOwnerPayments } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { ENGLISH_LABELS } from '@/features/profile/options';
 import { AuditLog } from './AuditLog';
+import { MembersAdmin } from './MembersAdmin';
 import { PaymentDetailsAdmin } from './PaymentDetailsAdmin';
 import { PaymentsQueue } from './PaymentsQueue';
+import { PhotosQueue } from './PhotosQueue';
 import { PlansAdmin } from './PlansAdmin';
 import { ReportsQueue, useStaffReports } from './ReportsQueue';
 import { ServiceAdmin } from './ServiceAdmin';
@@ -30,12 +32,14 @@ import { Empty } from './Empty';
 
 const { documentLabels } = ENGLISH_LABELS;
 
-type Area = 'documents' | 'reports' | 'payments' | 'plans' | 'details' | 'service' | 'team' | 'audit';
+type Area = 'documents' | 'reports' | 'photos' | 'members' | 'payments' | 'plans' | 'details' | 'service' | 'team' | 'audit';
 
 const areas: { value: Area; label: string; ownerOnly?: boolean }[] = [
   { value: 'payments', label: 'Payments', ownerOnly: true },
   { value: 'documents', label: 'Verification' },
   { value: 'reports', label: 'Reports' },
+  { value: 'photos', label: 'Photos' },
+  { value: 'members', label: 'Members' },
   { value: 'plans', label: 'Plans', ownerOnly: true },
   { value: 'details', label: 'Payment details', ownerOnly: true },
   { value: 'service', label: 'Service', ownerOnly: true },
@@ -82,6 +86,8 @@ export function StaffWorkspace({ role }: { role: 'owner' | 'backup_reviewer' }) 
       </Tabs>
       {area === 'documents' && <ReviewQueue />}
       {area === 'reports' && <ReportsQueue />}
+      {area === 'photos' && <PhotosQueue />}
+      {area === 'members' && <MembersAdmin owner={owner} />}
       {owner && area === 'payments' && <PaymentsQueue />}
       {owner && area === 'plans' && <PlansAdmin />}
       {owner && area === 'details' && <PaymentDetailsAdmin />}

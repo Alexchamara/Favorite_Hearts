@@ -19,6 +19,7 @@ import {
   pgTable,
   smallint,
   text,
+  timestamp,
   uniqueIndex,
   uuid,
   varchar,
@@ -94,6 +95,9 @@ export const memberAccount = pgTable(
     maxManagedProfiles: smallint('max_managed_profiles').notNull().default(DEFAULT_MANAGER_CAPACITY),
     /** §8: when the member deleted the account; the retention sweep removes what is left 6 months later. */
     deletedAt: at('deleted_at'),
+    /** Admin panel (decision A5): when staff suspended the account, and why (drizzle/0021). */
+    suspendedAt: at('suspended_at'),
+    suspensionReason: text('suspension_reason'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -117,6 +121,14 @@ export const profile = pgTable(
     /** The candidate's own account: the creator when self-managed, set when an invited candidate joins. */
     candidateUserId: text('candidate_user_id').references(() => user.id, { onDelete: 'set null' }),
     status: profileStatus('status').notNull().default('draft'),
+    /**
+     * Admin panel (decision A5): a suspended profile's status before it, so it comes back as it was; when and why; and
+     * whether it went with its account's suspension (it comes back with the account). Plan time stops meanwhile.
+     */
+    suspendedFrom: profileStatus('suspended_from'),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    suspensionReason: text('suspension_reason'),
+    suspendedWithAccount: boolean('suspended_with_account').notNull().default(false),
     displayName: text('display_name'),
     gender: gender('gender'),
     /** Assumption pending owner decision (spec 5.3: date-of-birth handling). */
@@ -273,6 +285,8 @@ export const photo = pgTable(
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     moderationStatus: photoModerationStatus('moderation_status').notNull().default('visible'),
+    /** Staff hid this photo themselves (admin panel), whatever its reports say; cleared when they restore it. */
+    staffHiddenAt: timestamp('staff_hidden_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

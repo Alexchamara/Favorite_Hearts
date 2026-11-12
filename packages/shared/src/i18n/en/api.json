@@ -171,5 +171,11 @@
   "api.staff.memberNotFound": "No such staff member.",
   "api.staff.inviteNotFound": "No open invitation with this id.",
   "api.staff.emailIsMember": "A member account already uses this email. Use another address for staff.",
-  "api.staff.alreadyRevoked": "This staff member has no access already."
+  "api.staff.alreadyRevoked": "This staff member has no access already.",
+  "api.staff.memberAccountNotFound": "No member account with this id.",
+  "api.staff.profileNotFound": "Profile not found.",
+  "api.staff.photoNotFound": "Photo not found.",
+  "api.staff.accountNotActive": "This account is not active, so it cannot be suspended.",
+  "api.staff.accountNotSuspended": "This account is not suspended.",
+  "api.staff.accountSuspendedFirst": "This profile was suspended with its account: lift the account's suspension instead."
 }

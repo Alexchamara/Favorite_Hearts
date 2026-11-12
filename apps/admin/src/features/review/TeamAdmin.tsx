@@ -7,10 +7,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
-import { TextAreaField, TextField } from '@/components/form/fields';
+import { TextField } from '@/components/form/fields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatWhen } from '@/lib/format';
+import { ReasonAction } from '@admin/components/reason-action';
 import { Card, Loading, Notice } from '@admin/components/shell';
 import { del, errorMessage, post } from '@admin/lib/api';
 import { keys, useTeam, useTeamSessions, type TeamMember } from '@admin/lib/queries';
@@ -90,9 +91,10 @@ function StaffRow({ member, onLink }: { member: TeamMember; onLink: (link: { lin
             title={`Reset ${member.name}'s two-step login?`}
             explain="For a lost or stolen phone. Their authenticator app, backup codes, passkeys and sessions stop working, and you get a new invitation link to give them, where they set everything up again."
             run={(reason) => post<{ link: string; expiresAt: string }>(`/team/${member.userId}/reset`, { reason })}
-            done={(result) => {
+            done={async (result) => {
               onLink({ ...result, for: member.name });
               toast.success('Two-step login reset. Give them the new link.');
+              await refresh();
             }}
           />
           <ReasonAction
@@ -101,7 +103,10 @@ function StaffRow({ member, onLink }: { member: TeamMember; onLink: (link: { lin
             explain="Their sessions end at once and they cannot sign in again. Use this the day they leave."
             destructive
             run={(reason) => post(`/team/${member.userId}/revoke`, { reason })}
-            done={() => toast.success('Access removed.')}
+            done={async () => {
+              toast.success('Access removed.');
+              await refresh();
+            }}
           />
         </div>
       )}
@@ -183,57 +188,6 @@ function WithdrawInvite({ id }: { id: string }) {
   );
 }
 
-/** A change that needs a written reason (kept in the audit trail and the alert). */
-function ReasonAction<T>({
-  label,
-  title,
-  explain,
-  run,
-  done,
-  destructive,
-}: {
-  label: string;
-  title: string;
-  explain: string;
-  run: (reason: string) => Promise<T>;
-  done: (result: T) => void;
-  destructive?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState('');
-  const action = useMutation({
-    mutationFn: () => run(reason.trim()),
-    onSuccess: async (result) => {
-      setOpen(false);
-      setReason('');
-      done(result);
-      await refresh();
-    },
-  });
-  return (
-    <>
-      <button type="button" className="m-btn m-secondary" onClick={() => setOpen(true)}>
-        {label}
-      </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{explain}</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-4">
-            {action.isError && <Notice tone="error">{errorMessage(action.error)}</Notice>}
-            <TextAreaField label="Reason (kept in the audit trail)" rows={3} maxLength={300} value={reason} onChange={setReason} />
-            <Button variant={destructive ? 'destructive' : 'default'} className="h-11 self-start" disabled={action.isPending || reason.trim().length < 3} onClick={() => action.mutate()}>
-              {label}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
-
 function SessionsButton({ member }: { member: TeamMember }) {
   const [open, setOpen] = useState(false);
   return (
@@ -283,6 +237,7 @@ function SessionsList({ member }: { member: TeamMember }) {
           done={async (result) => {
             toast.success(`${result.ended} session${result.ended === 1 ? '' : 's'} ended.`);
             await queryClient.invalidateQueries({ queryKey: keys.teamSessions(member.userId) });
+            await refresh();
           }}
         />
       )}

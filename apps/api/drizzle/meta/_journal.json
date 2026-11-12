@@ -141,6 +141,20 @@
       "when": 1794475906686,
       "tag": "0019_audit_anchor",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794477385465,
+      "tag": "0020_member_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794477385992,
+      "tag": "0021_member_moderation_rules",
+      "breakpoints": true
     }
   ]
 }

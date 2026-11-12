@@ -481,3 +481,72 @@ npm run build -w @fh/admin   built
 - **CSV export in the browser:** not clicked, because it saves a file to this Mac. It is covered in `admin-team.test.ts`.
 - **The reviewer's *My activity* tab:** not opened in the browser. The server side is in the tests.
 - **Migrations 0017–0019** have not been applied to Neon (only on request).
+
+### admin-4: Members and moderation, 12 November 2026
+
+**Built**
+
+- **Members** (both roles; `apps/api/src/routes/admin/members.ts`, the tab *Members*):
+  - **Search:** by name, email, phone, account id, or profile name or id, plus payment reference for the owner only. Staff accounts never appear.
+  - **The member page:** account, profiles (their own and those they manage), identity checks, reports made and received, sessions, blocks, and their earlier dismissed reports. The owner also sees plans and payments; the backup reviewer sees neither.
+  - **Contacts** are masked until revealed one at a time.
+  - **Logged:** every search (only its length and result count, never the words typed), every member opened and every reveal.
+- **Suspension** (decision A5; `app.suspend_account`, `app.unsuspend_account`, `app.suspend_profile`, `app.unsuspend_profile` in migration `0021`):
+  - **What it does:** the profile's status becomes `suspended`. It is gone from Discover and from connections, and members can't edit it. The member gets `ACCOUNT_SUSPENDED` on every request.
+  - **What stays:** connections and requests stay on record.
+  - **Lifting it:** the profile returns to its previous status, and a `replace` plan event moves the plan's end forward by the suspended time (`suspension_lifted`).
+  - **Which profiles go with an account:** those where it is the candidate, or that it created before any candidate joined. These come back only with the account (`ACCOUNT_SUSPENDED` if you try to lift one alone). A profile can also be suspended on its own.
+  - **Step-up and reason:** both needed every time.
+- **Ban** (decision A6, owner only, step-up, typed `BAN`):
+  - In one transaction it suspends the account and then runs the member's own deletion rules (`app.delete_account`).
+  - **Deleted now:** the profiles. A profile whose candidate joined passes to the candidate.
+  - **Kept for the 6-month retention period:** payments and reports, plus the scrambled email and phone, marked banned.
+  - **Result:** signing up again with them gives `ADDRESS_BANNED`.
+- **Other member actions:**
+  - *Sign out everywhere* ends all member-app sessions.
+  - *Change the profile limit* (owner, step-up) sets 1 to 10, for section 5.
+- **Content** (`routes/admin/moderation.ts`, the tab *Photos*):
+  - **The photo queue:** photos with open reports, or all hidden ones, each shown from a short-lived link to the original. Opening it is logged once per session every 15 minutes.
+  - **Hide:** `photo.staff_hidden_at` keeps a photo hidden whatever its reports say; `app.apply_moderation` now honours it.
+  - **Restore** (photo, or a profile hidden by reports): `app.restore_content` dismisses the open reports with the staff note and shows the content again, unless a report about it was upheld.
+- **Migrations:**
+  - `0020_member_moderation` adds the suspension columns (account and profile) and `photo.staff_hidden_at`.
+  - `0021_member_moderation_rules` adds the functions. The internal helpers can't be called by the API role.
+- **Shared reason dialog:** `components/reason-action.tsx`, with an optional typed confirmation word, used by Team, Members and Photos.
+
+**Checks**
+
+```
+npm test                     ℹ tests 220  ℹ pass 220  ℹ fail 0 (API: 212 + 8 in test/admin-members.test.ts); script tests pass
+npm run typecheck            all workspaces clean
+npm run build -w @fh/admin   built
+```
+
+The tests cover:
+
+- search and masking
+- the backup reviewer seeing no payments or plans
+- the reveal being logged
+- a suspension: hidden, member stopped, connection kept, lifted after 3 days with the plan end moved by 3.00 days
+- profile-only suspension
+- step-up being required
+- the photo queue and its original-photo link
+- restore dismissing reports
+- staff hide
+- a profile auto-hidden by a serious report, then restored
+- the owner-only profile limit
+- a ban: account deleted, hashes banned until about 6 months, sign-up refused, audited
+- signing a member out
+
+**Browser walkthrough** (sandbox, as the owner):
+
+- Search "amal" → the member page showed masked email and phone, the profile with its plan end, and the identity check.
+- *Suspend* with a reason → the account and its profile showed suspended "(with the account)", and *Lift the suspension* appeared.
+- Lifting it → the profile was Published again.
+- *Photos* showed its empty state; the sandbox has no reported photos.
+
+**Notes**
+
+- **Danger buttons:** the design system's "destructive" button looks like the normal one (the demo has no red button). Risky actions rely on the dialog wording, the reason, step-up and, for a ban, typing BAN.
+- **Tabs:** ten tabs now wrap to two rows on a laptop. The admin-5 dashboard is the place to group them.
+- **Neon:** migrations 0017–0021 have not been applied (only on request).

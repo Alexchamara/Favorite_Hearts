@@ -12,6 +12,8 @@ import { adminMe, adminPolicy, adminRequestGuard, loadAdminSession } from './mid
 import { loadSession } from './middleware/session.ts';
 import { turnstileGuard } from './middleware/turnstile.ts';
 import { auditTrail } from './routes/admin/audit.ts';
+import { members } from './routes/admin/members.ts';
+import { moderation } from './routes/admin/moderation.ts';
 import { team } from './routes/admin/team.ts';
 import { account } from './routes/account.ts';
 import { payments, plans, profileBilling } from './routes/billing.ts';
@@ -122,6 +124,14 @@ const RAISED: Record<string, Answer> = {
   hand_over_needs_candidate: [409, 'NO_CANDIDATE', 'api.rule.noCandidate'],
   account_not_found: [404, 'NOT_FOUND', 'api.rule.accountNotFound'],
   account_is_staff: [403, 'STAFF_ACCOUNT', 'api.staff.accountIsStaff'],
+  // Member moderation from the admin site (drizzle/0021_member_moderation_rules.sql).
+  moderation_staff_only: [403, 'FORBIDDEN', 'api.staff.notAllowed'],
+  moderation_reason_required: [400, 'REASON_REQUIRED', 'api.staff.reasonRequired'],
+  moderation_profile_not_found: [404, 'NOT_FOUND', 'api.staff.profileNotFound'],
+  moderation_photo_not_found: [404, 'NOT_FOUND', 'api.staff.photoNotFound'],
+  moderation_account_not_active: [409, 'ACCOUNT_NOT_ACTIVE', 'api.staff.accountNotActive'],
+  moderation_account_not_suspended: [409, 'ACCOUNT_NOT_SUSPENDED', 'api.staff.accountNotSuspended'],
+  moderation_account_suspended: [409, 'ACCOUNT_SUSPENDED', 'api.staff.accountSuspendedFirst'],
 };
 
 function databaseAnswer(err: PgError): Answer | null {
@@ -238,7 +248,9 @@ export function createApp(deps: Deps) {
     .route('/staff', staff)
     .route('/owner', owner)
     .route('/team', team)
-    .route('/audit', auditTrail);
+    .route('/audit', auditTrail)
+    .route('/members', members)
+    .route('/moderation', moderation);
   app.route('/api/admin', admin);
 
   // Every answer people read is rendered here, in the language the request asks for (text.ts).
