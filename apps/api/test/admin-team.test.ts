@@ -186,3 +186,32 @@ describe('the audit trail on the admin site', () => {
     assert.ok(flagged);
   });
 });
+
+describe('removing access also closes old links (security review, phase admin-7)', () => {
+  test('a reset link handed out before the removal no longer works, and could not bring the account back', async () => {
+    const t = await createTestApp();
+    const owner = await staffBrowser(t, 'owner@favoritehearts.test', 'owner');
+    const { link } = ok(await owner.post('/team/invites', { email: 'backup@favoritehearts.test', name: 'Backup' }), 201);
+    await join(t, link, 'backup@favoritehearts.test');
+    const backup = ok(await owner.get('/team')).staff.find((s: { email: string }) => s.email === 'backup@favoritehearts.test');
+    const { link: resetLink } = ok(await owner.post(`/team/${backup.userId}/reset`, { reason: 'Lost phone' }));
+    ok(await owner.post(`/team/${backup.userId}/revoke`, { reason: 'Changed my mind' }));
+    // The open link was withdrawn with the removal.
+    rejected(await t.adminClient().post('/auth/staff-invite/preview', { token: resetLink.split('#')[1] }), 410, 'INVITE_INVALID');
+    // Even if it had stayed open (say, removed with a database tool), it could not undo the removal.
+    await t.db.execute(sql`update staff_invite set revoked_at = null where email = 'backup@favoritehearts.test' and consumed_at is null`);
+    rejected(
+      await t.adminClient().post('/auth/staff-invite/accept', { token: resetLink.split('#')[1], password: STAFF_TEST_PASSWORD }),
+      410,
+      'INVITE_INVALID',
+    );
+    const still = (await t.db.execute(sql`select revoked_at from staff_member s join auth_user u on u.id = s.user_id where u.email = 'backup@favoritehearts.test'`)) as unknown as {
+      rows: { revoked_at: unknown }[];
+    };
+    assert.ok(still.rows[0]?.revoked_at, 'still removed');
+    // A new invitation made after the removal is how someone comes back.
+    const { link: again } = ok(await owner.post('/team/invites', { email: 'backup@favoritehearts.test', name: 'Backup' }), 201);
+    const back = await join(t, again, 'backup@favoritehearts.test');
+    ok(await back.get('/staff/verification'));
+  });
+});

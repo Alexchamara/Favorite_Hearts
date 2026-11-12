@@ -119,22 +119,39 @@ Reset   ─ POST /api/auth/request-password-reset {email} ─▶ link /app/reset
 3. Set `SMS_PROVIDER=<name>` (API) and `VITE_LOGIN_SMS_ENABLED=true` (member app).
 4. Test Sri Lankan and overseas numbers (Part 2 checklist).
 
-## Staff
+## Staff and the admin site
 
-The owner and the backup reviewer sign in with email, password and TOTP (Better-Auth `twoFactor`). There is no
-public password sign-up.
+Staff (the owner and one backup reviewer) work on their own site, `apps/admin`, at `admin.favoritehearts.com`. The full
+design is in docs/ADMIN-PANEL-PLAN.md and the operating steps in docs/ADMIN-RUNBOOK.md.
 
-- **Accounts.** The developer and the owner create staff accounts together with
-  `npm run staff -w @fh/api -- add --email … --name … --role owner|backup_reviewer`. The password is typed at a
-  hidden prompt.
-- **Two-step login.** At first sign-in, the staff member turns it on: `/api/auth/two-factor/enable` returns the
-  authenticator link and backup codes. Staff routes refuse to work until it is on.
-- **Route guards.** `requireStaff('owner')` guards payments; `requireStaff('owner', 'backup_reviewer')` guards documents
-  and reports. Both need two-step login, and the database re-checks role and two-step login in every policy.
-- **Leaving.** `npm run staff -w @fh/api -- revoke --email …` removes the role and ends every session at once.
-- **Lost authenticator.** Use a backup code first. If those are lost too, the developer and the owner run
-  `reset-2fa --email …` together. It turns two-step login off and ends all sessions, and staff powers stay locked until
-  it is set up again.
+- **One origin.** The admin site and its API share an address: a Cloudflare Pages Function
+  (`apps/admin/functions/api/admin/[[path]].ts`) forwards `/api/admin/*` to the API, so there is no CORS and the admin
+  cookie stays on that host. Cloudflare Access sits in front of the whole site, and the API checks Access's signed
+  token on every admin request (`src/admin/access.ts`).
+- **Its own sign-in.** A second Better-Auth instance at `/api/admin/auth` (`src/admin/auth.ts`) with its own key and
+  `fha.*` cookies. A member cookie means nothing there, and the member sign-in gives a staff address the
+  wrong-password answer. Staff join from a one-time invitation link (`src/admin/invites.ts`; the first owner's comes
+  from `npm run staff -w @fh/api -- invite …`), choose their own password, set up an authenticator app (with backup
+  codes) and then, ideally, a passkey. Sessions last 8 hours at most and end after 30 idle minutes; an authenticator
+  code works once; 5 wrong codes lock the account for 15 minutes.
+- **Every request** (`src/middleware/admin-session.ts`) needs the `X-FH-Admin` header, the admin origin on changes and
+  JSON bodies, then a session opened with a passkey or a code. Each route names one permission in `src/admin/policy.ts`
+  (`packages/shared/src/permissions.ts`); a route without one is refused. Risky actions need a passkey or code from the
+  last 5 minutes (step-up). The database's own rules (`app.is_staff`, `app.is_owner`, row-level security) still apply
+  underneath.
+- **Screens.** Overview; Review (identity documents, reports, photos); Members (search, member page, suspend, ban,
+  sign out, profile limit); Money (payments, plans, payment details); Settings (service switches, team, rules);
+  Records (audit log, emails, system). The backup reviewer sees Overview, Review, Members and their own activity.
+- **Audit trail.** Every staff action and sign-in is recorded with the session, a shortened address, the browser and
+  the request id. Rows are hash-chained and can only be deleted by the 6-month retention sweep (which leaves
+  tombstones); the nightly `audit.chain_check` job also confirms the newest entries are still there. Security alerts go
+  to `SECURITY_ALERT_EMAIL` through the outbox.
+- **Rules.** Eight limits the owner can change (`packages/shared/src/settings.ts`, table `platform_setting`) are read
+  by the database through `app.setting_int`, by the API through `src/lib/rules.ts`, and by the member app from the
+  public `GET /api/v1/rules`.
+- **Leaving, lost devices.** The owner removes access or resets two-step login in *Team* (the reset gives a new
+  invitation link). The owner's own account is reset only by the developer from the command line (`reset-2fa`, then
+  `invite`), both audited and alerted.
 
 ## Accounts, profiles and invitations (Stage 2)
 
@@ -169,18 +186,18 @@ member data only through `withActor(c, tx => …)` (`src/http.ts`).
 
 ## Member app screens (Stages 2b, 3b, 4b, 5a and 5b)
 
-One single-page app at `/app` (`apps/member`, react-router with base `/app`). Members and staff use the same app; the
-staff area is `/app/staff`.
+One single-page app at `/app` (`apps/member`, react-router with base `/app`) for members. Staff use the admin site
+(see "Staff and the admin site"); `/app/staff` only says so.
 
 | Route | Screen |
 | --- | --- |
 | `/` | The language and country step (first visit, or from "Join now"), Sign up / Log in (password; a code confirms a sign-up), then the dashboard: own and managed profiles, creating one, the verification summary, and the account itself (download my data, delete my account) |
 | `/profiles/:id` | Overview (badges, publishing, the plan with its expiry warning and remaining requests, "engaged or married", deleting the profile), Details in four steps, Photos, Contacts, Requests (received, sent), Connections (with blocked profiles), Plan (the plan in force, what each plan would do now, the payment step, receipts and past payments), and for guardian-managed profiles the candidate's or manager's panel (the manager's includes handing the profile over) |
-| `/browse` | Discovery with filters, for verified members |
+| `/browse` | Discovery with filters, for every signed-in member (owner decision, 12 Nov 2026) |
 | `/members/:id` | Another member's profile: photos (blurred unless allowed), where the acting profile stands, sending a request after seeing what will be shared, blocking and reporting |
 | `/verify` | Phone check by SMS code and the identity-document upload |
 | `/invite#…` | The candidate's invitation: the invitation code, then accept (signed in already, or creating an account with a password, or logging in) or decline (no account) |
-| `/staff` | Staff sign-in with password and two-step login, enrolment, the document review queue and the report queue; for the owner only, the payment queue with its decisions, plans and prices, payment details, and the service switches |
+| `/staff` | A note that staff work is on the admin site |
 
 - **Acting profile.** A manager may run several profiles, so `/browse` and `/members/:id` act for the profile in
   `?as=`. The server checks that the account really operates it.

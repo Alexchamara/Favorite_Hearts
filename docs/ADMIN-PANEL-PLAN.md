@@ -662,3 +662,49 @@ All earlier tests pass unchanged with the rules read live, so at the defaults th
 - **The public website** (Astro) is built ahead of time, so its pages still name the decided values until it is rebuilt. The Rules screen says so.
 - **Other running API processes** pick up a change within 30 seconds; the database rules use it at once.
 - **Neon:** migrations 0017–0024 have not been applied (only on request).
+
+### admin-7: Hardening, 12 November 2026
+
+**Built**
+
+- **The route-by-role matrix** (`apps/api/test/admin-matrix.test.ts`):
+  - Every admin route (61) is called by a visitor, a member's browser, a member session with the admin header, an invitation's setup session, revoked staff, the backup reviewer and the owner. Each role reaches exactly what its permissions name.
+  - The app's own route table must match the policy, so a route can't go live without a permission.
+  - Owner-path routes are never the backup reviewer's.
+  - Every flagged route refuses a stale step-up.
+- **The visitor's address behind the proxy:**
+  - `x-fh-client-ip` is trusted only after Cloudflare Access has verified the request.
+  - It then replaces `CLIENT_IP_HEADER` for rate limits, sessions and audit rows.
+  - Without Access it is ignored.
+- **Authenticator codes work once:** `config.adminCodeReplayGuard` keeps a used code spent for 120 seconds, at sign-in and at step-up alike.
+- **Trusted Types:** the admin CSP now has `require-trusted-types-for 'script'`.
+  - A default policy (`apps/admin/src/lib/trusted-types.ts`, loaded first by `src/boot.ts`) allows script URLs only from `challenges.cloudflare.com` and never turns a string into code.
+  - Zod runs jitless, so nothing probes eval.
+  - In the built site: the Turnstile widget loads, sign-in works, and the console is clean.
+- **Security review** of the whole admin diff (summary in `docs/ADMIN-SECURITY-CHECKLIST.md`).
+  - It found nothing high-severity, and one medium-severity issue: removing a staff member didn't withdraw a reset or invitation link made earlier, and accepting it restored their access.
+  - **The fix:** `revokeStaff` withdraws open links, and `/staff-invite/accept` refuses to reinstate an account removed after the link was made. Tested.
+- **Docs:**
+  - `docs/ADMIN-SECURITY-CHECKLIST.md`: the OWASP ASVS level-2 checklist, with what is open and accepted, and the pack for the independent reviewer.
+  - `docs/ARCHITECTURE.md`: the Staff section rewritten for the admin site.
+  - `docs/OWNER-DECISIONS.md` section 10: decisions A1–A9 and the editable rules.
+
+**Checks**
+
+```
+npm test                     ℹ tests 240  ℹ pass 240  ℹ fail 0 (API); 5 + 9 script tests pass
+npm run typecheck            all workspaces clean
+npm run build -w @fh/admin   built;  npm run build:site  "No problems found."
+```
+
+**For the owner before launch**
+
+1. **Create the accounts:**
+   - the Cloudflare Pages project for `admin.favoritehearts.com`, with `API_ORIGIN`
+   - the Access application
+   - the security@ mailbox
+   - Turnstile keys for the admin host
+2. **Set the API settings:** `ADMIN_URL`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `SECURITY_ALERT_EMAIL`.
+3. **Apply migrations 0017–0024:** staging first, then production.
+4. **Invite the first owner** (`npm run staff -w @fh/api -- invite …`) and try a passkey on a real device.
+5. **Independent review:** hand the reviewer pack in `docs/ADMIN-SECURITY-CHECKLIST.md` to the independent security reviewer.

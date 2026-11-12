@@ -10,7 +10,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { normalizeEmail } from '@fh/shared';
 import type { Config } from '../config.ts';
 import { passkey, session, twoFactor, user } from '../db/schema/auth.ts';
-import { staffMember } from '../db/schema/staff.ts';
+import { staffInvite, staffMember } from '../db/schema/staff.ts';
 import type { Db } from '../db/types.ts';
 import { auditSystem, type AuditOrigin } from './audit.ts';
 import { securityAlert } from './security-alerts.ts';
@@ -29,7 +29,7 @@ type Recorded = { db: Db; config?: Pick<Config, 'securityAlertEmail'> };
  */
 type Done = { by?: { userId: string; role: string } | null; reason?: string; origin?: AuditOrigin };
 
-/** Immediate removal (spec S05): role revoked and every session ended. */
+/** Immediate removal (spec S05): role revoked, every session ended, and any open invitation link withdrawn. */
 export async function revokeStaff({ db, config }: Recorded, email: string, { by = null, reason, origin }: Done = {}): Promise<void> {
   const { row } = await findUser(db, email);
   if (!row) throw new Error('No account with this email.');
@@ -38,6 +38,11 @@ export async function revokeStaff({ db, config }: Recorded, email: string, { by 
     .set({ revokedAt: new Date() })
     .where(and(eq(staffMember.userId, row.id), isNull(staffMember.revokedAt)));
   await db.delete(session).where(eq(session.userId, row.id));
+  // A link handed out earlier (an invitation or a reset) must not bring the account back.
+  await db
+    .update(staffInvite)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(staffInvite.email, row.email), isNull(staffInvite.consumedAt), isNull(staffInvite.revokedAt)));
   await auditSystem(db, { action: 'staff.revoked', entityType: 'staff_member', entityId: row.id, actor: by, reason, origin, metadata: { byCommandLine: by === null } });
   if (config) await securityAlert(db, config, { key: `revoked:${row.id}:${Date.now()}`, kind: 'staff_revoked', staff: { name: row.name, email: row.email } });
 }

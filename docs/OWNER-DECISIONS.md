@@ -109,6 +109,17 @@ Signup: by SMS or by email, the member's choice.
 - Promise review of documents and payments within 48 hours at launch, and tighten it only after real volume shows it is realistic.
 - The admin side needs a control to pause new signups or document submissions if the review queue is overwhelmed.
 - Plan a recovery path for the owner's own admin account if the phone with two-step login is lost.
+- Admin panel (decided 12 Nov 2026, A1–A9; how it is built is in docs/ADMIN-PANEL-PLAN.md, how to run it in docs/ADMIN-RUNBOOK.md):
+  - A1: a separate admin site, admin.favoritehearts.com, behind Cloudflare Access (only the staff emails can open it).
+  - A2: still only two roles, the owner and one backup reviewer. The backup reviewer never sees payments, plans or prices.
+  - A3: staff sign in with a passkey, or a password and an authenticator code; backup codes for a lost phone.
+  - A4: the panel covers members and content, an overview and logs, staff management, and the rules below.
+  - A5: suspending a member hides their profiles and stops them, keeps their connections, and pauses plan time until it is lifted.
+  - A6: a ban deletes the account and bars its email and phone from signing up again for 6 months.
+  - A7: security alerts go to a dedicated mailbox (security@favoritehearts.com, to be created).
+  - A8: no limit on where staff sign in from.
+  - A9: built security first, in seven phases.
+  - The owner can change these rules on the admin site, within set bounds, and every change is recorded: the wait before the same pair can ask again, saved profiles without a plan, photos per profile, how many reports hide content (serious and other), when renewal opens, the renewal grace, and how many profiles a new manager account can run.
 - Member sign-in (decided 11 Nov 2026, replacing the email-code sign-in): members sign up with an email address or phone number and a password, and confirm the address once with a code at sign-up (an email holds the code and a one-step link; a phone gets an SMS code). After that they log in with the address and password, with no code. Passwords are at least 8 characters, and common passwords are refused, checked on our own server. Repeated wrong passwords lock the address for a while. A forgotten password is reset by an email link; phone-only accounts reset through support until SMS is set up. The email-code sign-in is removed, and the candidate's invitation asks for a password instead of a code.
 - Discover and after log-in (decided 12 Nov 2026, replacing "only verified members browse" of 29 Oct 2026): every signed-in member can browse Discover and open published profiles without verification. Photos stay blurred and contact details private until both accept, as before. Publishing still needs the phone verified by SMS and the identity document reviewed, so sending requests and filing reports still need verification. After a new account is confirmed, the member goes straight to creating their profile; after every log-in, to Discover.
 - Support channels: email, WhatsApp (WhatsApp Business app, two-step verification on) and phone, all on a new dedicated SIM. The site lists the official numbers and states that staff never ask for passwords or verification codes.

@@ -117,6 +117,10 @@ export function staffInvites({ db, config }: { db: Db; config: Config }) {
           // two-step login, passkeys and sessions all stop working.
           const [staff] = await db.select().from(staffMember).where(eq(staffMember.userId, existing.id));
           if (!staff) throw new APIError('CONFLICT', { code: 'STAFF_EMAIL_IN_USE', message: 'A member account already uses this email.' });
+          // Access removed after this invitation was made: only a newer invitation can bring the person back.
+          if (staff.revokedAt && staff.revokedAt.getTime() > invite.createdAt.getTime()) {
+            throw new APIError('GONE', { code: 'INVITE_INVALID', message: 'This invitation link has expired or was already used. Ask the owner for a new one.' });
+          }
           userId = existing.id;
           await db.delete(session).where(eq(session.userId, userId));
           await db.delete(twoFactor).where(eq(twoFactor.userId, userId));
