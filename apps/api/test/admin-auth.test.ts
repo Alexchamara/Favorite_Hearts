@@ -329,3 +329,44 @@ describe('admin site: audit trail and alerts', () => {
 function rowsOf(result: unknown): any[] {
   return (result as { rows: any[] }).rows;
 }
+
+describe('admin site: hardening (phase admin-7)', () => {
+  test('an authenticator code works once: not again at sign-in, nor for a step-up', async () => {
+    const t = await createTestApp({ adminCodeReplayGuard: true });
+    const { totpURI } = await enrol(t, 'once@favoritehearts.test', 'owner');
+    const now = Date.now();
+    // The code that turned two-step login on is spent.
+    const browser = t.adminClient();
+    ok(await browser.post('/auth/sign-in/email', { email: 'once@favoritehearts.test', password: PASSWORD }));
+    rejected(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now) }), 401, 'CODE_ALREADY_USED');
+    ok(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now + 30_000) }));
+    rejected(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now + 30_000) }), 401, 'CODE_ALREADY_USED');
+    ok(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now - 30_000) }));
+  });
+
+  test('behind Cloudflare Access the proxy’s visitor address is used; without Access it is ignored', async () => {
+    const t = await createTestApp({ accessVerifier: async (token) => (token === 'signed' ? { email: 'owner@favoritehearts.test' } : null) });
+    const { link } = await createStaffInvite(t.deps, { email: 'owner@favoritehearts.test', name: 'Owner', role: 'owner', invitedBy: null });
+    const browser = t.adminClient();
+    browser.headers = { 'cf-access-jwt-assertion': 'signed', 'x-fh-client-ip': '203.0.113.9' };
+    ok(await browser.post('/auth/staff-invite/accept', { token: tokenOf(link), password: PASSWORD }));
+    const { totpURI } = ok(await browser.post('/auth/two-factor/enable', { password: PASSWORD }));
+    ok(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI) }));
+    ok(await browser.post('/auth/sign-in/email', { email: 'owner@favoritehearts.test', password: PASSWORD }));
+    ok(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, Date.now() + 30_000) }));
+    ok(await browser.put('/owner/operations/signups_paused', { enabled: false, reason: 'Proxy address check' }));
+    const [row] = await t.db.select().from(auditEvent).where(eq(auditEvent.reason, 'Proxy address check'));
+    assert.equal(row?.ip, '203.0.113.0/24', 'the visitor, not the proxy');
+    const [signedIn] = await t.db.select().from(session).where(eq(session.realm, 'admin')).orderBy(sql`created_at desc`).limit(1);
+    assert.equal(signedIn?.ipAddress, '203.0.113.9');
+
+    // No Access in front (development): the header means nothing.
+    const plain = await createTestApp();
+    const { totpURI: other } = await enrol(plain, 'owner@favoritehearts.test', 'owner');
+    const direct = await signIn(plain, 'owner@favoritehearts.test', other);
+    direct.headers = { 'x-fh-client-ip': '203.0.113.9' };
+    ok(await direct.put('/owner/operations/signups_paused', { enabled: false, reason: 'No proxy here' }));
+    const [plainRow] = await plain.db.select().from(auditEvent).where(eq(auditEvent.reason, 'No proxy here'));
+    assert.equal(plainRow?.ip, '198.51.100.0/24');
+  });
+});

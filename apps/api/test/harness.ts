@@ -41,7 +41,9 @@ type FetchApp = { request: (input: string, init?: RequestInit) => Response | Pro
  * `turnstile`: a fake bot check (the real one asks Cloudflare); none by default, as in development.
  * `rateLimit`: on only in the tests of the limits themselves; the client's x-forwarded-for is the trusted address.
  */
-export async function createTestApp(options: { turnstile?: Turnstile; rateLimit?: boolean; accessVerifier?: AccessVerifier } = {}) {
+export async function createTestApp(
+  options: { turnstile?: Turnstile; rateLimit?: boolean; accessVerifier?: AccessVerifier; adminCodeReplayGuard?: boolean } = {},
+) {
   const db = drizzle({ client: new PGlite(), schema });
   await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
 
@@ -81,6 +83,8 @@ export async function createTestApp(options: { turnstile?: Turnstile; rateLimit?
     adminOrigin: ADMIN_ORIGIN,
     cloudflareAccess: null,
     securityAlertEmail: SECURITY_MAILBOX,
+    // Off by default here: the tests sign one account in many times within the same 30 seconds.
+    adminCodeReplayGuard: options.adminCodeReplayGuard ?? false,
   };
   const auth = createAuth({ db, config, messenger });
   const adminAuth = createAdminAuth({ db, config });

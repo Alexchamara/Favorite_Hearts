@@ -92,6 +92,7 @@ const config: Config = {
   adminOrigin: ADMIN_ORIGIN,
   cloudflareAccess: null,
   securityAlertEmail: 'security@sandbox.test',
+  adminCodeReplayGuard: true,
 };
 const auth = createAuth({ db, config, messenger });
 const deps: Deps = {

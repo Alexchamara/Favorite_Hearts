@@ -115,6 +115,8 @@ const CHANGE_ALERTS: Record<string, SecurityAlertKind> = {
 };
 
 const refuse = (status: 'UNAUTHORIZED' | 'FORBIDDEN', code: string, message: string) => new APIError(status, { code, message });
+/** An authenticator code is valid for up to 90 seconds (the 30-second step either side): it stays spent for 120. */
+const USED_CODE = { window: 120, max: 1 };
 const WRONG_PASSWORD = () => refuse('UNAUTHORIZED', 'INVALID_EMAIL_OR_PASSWORD', 'Invalid email or password');
 
 type SessionLike = { id: string; userId: string; amr?: string | null; stepUpAt?: Date | null; realm?: string | null };
@@ -124,6 +126,7 @@ export function createAdminAuth({ db, config }: { db: Db; config: Config }) {
   if (!origin) throw new Error('createAdminAuth needs config.adminOrigin');
   const hash = hasherFor(config.authSecret);
   const deviceKey = hasherFor(`${config.authSecret}:staff-device`);
+  const usedCodeKey = (userId: string, code: string) => `admin-code-used:${hash(`${userId}:${code}`)}`;
   const ipOf = (headers: Headers | undefined) =>
     (config.clientIpHeader ? headers?.get(config.clientIpHeader)?.split(',')[0]?.trim() : undefined) ?? null;
   const originOf = (headers: Headers | undefined, sessionId?: string | null): AuditOrigin => ({
@@ -258,6 +261,14 @@ export function createAdminAuth({ db, config }: { db: Db; config: Config }) {
           }
           return;
         }
+        // An authenticator code works once (config.adminCodeReplayGuard), at sign-in and at step-up alike.
+        if (ctx.path === '/two-factor/verify-totp' && config.adminCodeReplayGuard && typeof body.code === 'string') {
+          const owner = (await getSessionFromCtx(ctx).catch(() => null))?.user.id ?? (await challengeUser(ctx));
+          if (owner) {
+            const used = await overLimit(db, usedCodeKey(owner, body.code), USED_CODE);
+            if (!used.allowed) throw refuse('UNAUTHORIZED', 'CODE_ALREADY_USED', 'That code was just used. Wait for the next one in your app.');
+          }
+        }
         if (NO_SESSION_PATHS.has(ctx.path)) return;
 
         const current = await getSessionFromCtx(ctx);
@@ -329,6 +340,13 @@ export function createAdminAuth({ db, config }: { db: Db; config: Config }) {
 
         const created = ctx.context.newSession;
         const current = created ? null : await getSessionFromCtx(ctx).catch(() => null);
+
+        // The code that just worked is spent for its 90 seconds.
+        if (ctx.path === '/two-factor/verify-totp' && config.adminCodeReplayGuard) {
+          const code = (ctx.body as Record<string, unknown> | undefined)?.code;
+          const owner = created?.user.id ?? current?.user.id;
+          if (owner && typeof code === 'string') await consume(db, usedCodeKey(owner, code), USED_CODE);
+        }
 
         // A right code with a session already open is a step-up: risky actions are allowed for the next 5 minutes.
         if ((ctx.path === '/two-factor/verify-totp' || ctx.path === '/two-factor/verify-backup-code') && current) {

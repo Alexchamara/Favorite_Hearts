@@ -25,6 +25,8 @@ import { audit } from '../lib/audit.ts';
 import { securityAlert } from '../lib/security-alerts.ts';
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+/** Set by the admin site's proxy to the visitor's address (functions/api/admin/[[path]].ts). */
+export const ADMIN_CLIENT_IP_HEADER = 'x-fh-client-ip';
 /** A list opened again within this time in the same session is not logged again. */
 const LIST_VIEW_MINUTES = 15;
 /** How often last-activity is written back (not on every request). */
@@ -41,6 +43,15 @@ export const adminRequestGuard = createMiddleware<AppEnv>(async (c, next) => {
     const identity = await accessVerifier(c.req.header(ACCESS_HEADER));
     if (!identity) return deny(403, 'ACCESS_REQUIRED', 'Open the admin site through its own address.');
     c.set('accessEmail', identity.email);
+    // Behind the admin site's proxy (functions/api/admin) the API sees the proxy's address; the proxy passes the
+    // visitor's own in x-fh-client-ip. It is trusted only here, once Access has vouched for the request, and is put
+    // where the rate limits, sessions and audit rows read the address (CLIENT_IP_HEADER).
+    const visitor = c.req.header(ADMIN_CLIENT_IP_HEADER)?.trim();
+    if (visitor && config.clientIpHeader && /^[0-9a-fA-F:.]{3,45}$/.test(visitor)) {
+      const headers = new Headers(c.req.raw.headers);
+      headers.set(config.clientIpHeader, visitor);
+      c.req.raw = new Request(c.req.raw, { headers });
+    }
   }
 
   // Layer 7: the admin site's own requests only. A link or form on another site cannot add this header, and a

@@ -31,4 +31,9 @@ export type Config = {
   cloudflareAccess: { teamDomain: string; audience: string } | null;
   /** The owner's dedicated mailbox for security alerts (decision A7). Null = alerts are only logged and audited. */
   securityAlertEmail: string | null;
+  /**
+   * Admin sign-in: an authenticator code works once (a code seen over someone's shoulder or phished cannot be used
+   * again in its 90 seconds). Always on, except in tests that sign the same account in many times within seconds.
+   */
+  adminCodeReplayGuard: boolean;
 };

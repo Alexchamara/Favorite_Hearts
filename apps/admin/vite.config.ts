@@ -27,6 +27,8 @@ function contentSecurityPolicy(): Plugin {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
+    // Script sinks (innerHTML and the like) only take typed values: an injected string cannot become script.
+    "require-trusted-types-for 'script'",
   ].join('; ');
   return {
     name: 'fh-admin-content-security-policy',

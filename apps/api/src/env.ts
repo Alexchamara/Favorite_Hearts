@@ -121,5 +121,6 @@ export function configFromEnv(): Config {
     cloudflareAccess:
       env.CF_ACCESS_TEAM_DOMAIN && env.CF_ACCESS_AUD ? { teamDomain: env.CF_ACCESS_TEAM_DOMAIN, audience: env.CF_ACCESS_AUD } : null,
     securityAlertEmail: env.SECURITY_ALERT_EMAIL ?? null,
+    adminCodeReplayGuard: true,
   };
 }
