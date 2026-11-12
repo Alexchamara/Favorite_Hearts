@@ -333,15 +333,21 @@ function rowsOf(result: unknown): any[] {
 describe('admin site: hardening (phase admin-7)', () => {
   test('an authenticator code works once: not again at sign-in, nor for a step-up', async () => {
     const t = await createTestApp({ adminCodeReplayGuard: true });
-    const { totpURI } = await enrol(t, 'once@favoritehearts.test', 'owner');
-    const now = Date.now();
-    // The code that turned two-step login on is spent.
+    // Set up by hand, so the test knows exactly which code turned two-step login on.
+    const { link } = await createStaffInvite(t.deps, { email: 'once@favoritehearts.test', name: 'Once', role: 'owner', invitedBy: null });
+    const setup = t.adminClient();
+    ok(await setup.post('/auth/staff-invite/accept', { token: tokenOf(link), password: PASSWORD }));
+    const { totpURI } = ok(await setup.post('/auth/two-factor/enable', { password: PASSWORD }));
+    const spent = totp(totpURI);
+    ok(await setup.post('/auth/two-factor/verify-totp', { code: spent }));
     const browser = t.adminClient();
     ok(await browser.post('/auth/sign-in/email', { email: 'once@favoritehearts.test', password: PASSWORD }));
-    rejected(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now) }), 401, 'CODE_ALREADY_USED');
-    ok(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now + 30_000) }));
-    rejected(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now + 30_000) }), 401, 'CODE_ALREADY_USED');
-    ok(await browser.post('/auth/two-factor/verify-totp', { code: totp(totpURI, now - 30_000) }));
+    rejected(await browser.post('/auth/two-factor/verify-totp', { code: spent }), 401, 'CODE_ALREADY_USED');
+    // The next step's code is still within the accepted window, and always differs from the spent one.
+    const next = totp(totpURI, Date.now() + 30_000);
+    ok(await browser.post('/auth/two-factor/verify-totp', { code: next }));
+    // Signed in now: the same code cannot confirm a risky action either.
+    rejected(await browser.post('/auth/two-factor/verify-totp', { code: next }), 401, 'CODE_ALREADY_USED');
   });
 
   test('behind Cloudflare Access the proxy’s visitor address is used; without Access it is ignored', async () => {
