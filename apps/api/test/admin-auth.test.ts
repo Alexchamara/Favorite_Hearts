@@ -290,6 +290,8 @@ describe('admin site: audit trail and alerts', () => {
     assert.equal((await actions(t, 'payment.queue_viewed')).length, 0);
     ok(await browser.get('/owner/payments'));
     assert.equal((await actions(t, 'payment.queue_viewed')).length, 1, 'opening the payment list is audited');
+    ok(await browser.get('/owner/payments'));
+    assert.equal((await actions(t, 'payment.queue_viewed')).length, 1, 'once per session every 15 minutes, not on every refresh');
   });
 
   test('changing payment details emails the owner; alerts go out from the outbox to the security mailbox', async () => {

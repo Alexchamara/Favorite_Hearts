@@ -229,6 +229,8 @@ const SECURITY_ALERT_TITLES: Record<string, string> = {
   staff_revoked: 'A staff member lost access to the admin site',
   staff_two_factor_reset: "A staff member's two-step login was reset",
   payment_details_changed: 'The payment details members pay into were changed',
+  staff_sessions_ended: "A staff member's sessions were ended by the owner",
+  audit_chain_broken: 'The audit trail check found rows changed or missing',
 };
 
 /** One security alert, in English. Facts only: never a code, password, document or member contact detail. */

@@ -11,19 +11,22 @@
  * It sets the same request variables as the member pipeline (user, session, staffRole, actor), so the staff and owner
  * routes and the database's row-level security work unchanged underneath.
  */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { createMiddleware } from 'hono/factory';
 import { ADMIN_IDLE_MINUTES, ADMIN_REQUEST_HEADER, hasPermission, permissionsOf } from '@fh/shared';
 import { ACCESS_HEADER } from '../admin/access.ts';
 import { isStrongFactor, stepUpFresh, type AdminSession } from '../admin/auth.ts';
 import { routePolicy } from '../admin/policy.ts';
 import { session as sessionTable } from '../db/schema/auth.ts';
+import { auditEvent } from '../db/schema/operations.ts';
 import { staffMember } from '../db/schema/staff.ts';
 import { withActor, type AppEnv } from '../http.ts';
 import { audit } from '../lib/audit.ts';
 import { securityAlert } from '../lib/security-alerts.ts';
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+/** A list opened again within this time in the same session is not logged again. */
+const LIST_VIEW_MINUTES = 15;
 /** How often last-activity is written back (not on every request). */
 const TOUCH_SECONDS = 60;
 
@@ -117,7 +120,26 @@ export const adminPolicy = createMiddleware<AppEnv>(async (c, next) => {
   if (c.res.status >= 400) return;
   if (policy.viewed && c.req.method === 'GET') {
     const entityId = path.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)?.at(-1);
-    await withActor(c, (tx) => audit(c, tx, { action: policy.viewed!.action, entityType: policy.viewed!.entityType, entityId }));
+    // Opening one item is always logged. A list (the workspace's counters load them on every visit) is logged once
+    // per session every LIST_VIEW_MINUTES, so the trail shows who looked without filling up with refreshes.
+    const sessionId = c.var.session?.id ?? null;
+    const recent =
+      !entityId && sessionId
+        ? await c.var.deps.db
+            .select({ id: auditEvent.id })
+            .from(auditEvent)
+            .where(
+              and(
+                eq(auditEvent.action, policy.viewed.action),
+                eq(auditEvent.sessionId, sessionId),
+                gt(auditEvent.createdAt, new Date(Date.now() - LIST_VIEW_MINUTES * 60_000)),
+              ),
+            )
+            .limit(1)
+        : [];
+    if (!recent.length) {
+      await withActor(c, (tx) => audit(c, tx, { action: policy.viewed!.action, entityType: policy.viewed!.entityType, entityId }));
+    }
   }
   if (policy.alert) {
     const user = c.var.user!;

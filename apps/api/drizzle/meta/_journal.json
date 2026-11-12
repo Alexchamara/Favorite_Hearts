@@ -134,6 +134,13 @@
       "when": 1794467582222,
       "tag": "0018_admin_security_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794475906686,
+      "tag": "0019_audit_anchor",
+      "breakpoints": true
     }
   ]
 }

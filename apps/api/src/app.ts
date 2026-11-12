@@ -11,6 +11,8 @@ import { randomUUID } from 'node:crypto';
 import { adminMe, adminPolicy, adminRequestGuard, loadAdminSession } from './middleware/admin-session.ts';
 import { loadSession } from './middleware/session.ts';
 import { turnstileGuard } from './middleware/turnstile.ts';
+import { auditTrail } from './routes/admin/audit.ts';
+import { team } from './routes/admin/team.ts';
 import { account } from './routes/account.ts';
 import { payments, plans, profileBilling } from './routes/billing.ts';
 import { discover } from './routes/discover.ts';
@@ -234,7 +236,9 @@ export function createApp(deps: Deps) {
     .use(adminPolicy)
     .get('/me', adminMe)
     .route('/staff', staff)
-    .route('/owner', owner);
+    .route('/owner', owner)
+    .route('/team', team)
+    .route('/audit', auditTrail);
   app.route('/api/admin', admin);
 
   // Every answer people read is rendered here, in the language the request asks for (text.ts).

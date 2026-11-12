@@ -12,7 +12,7 @@ import type { Config } from '../config.ts';
 import { passkey, session, twoFactor, user } from '../db/schema/auth.ts';
 import { staffMember } from '../db/schema/staff.ts';
 import type { Db } from '../db/types.ts';
-import { auditSystem } from './audit.ts';
+import { auditSystem, type AuditOrigin } from './audit.ts';
 import { securityAlert } from './security-alerts.ts';
 
 async function findUser(db: Db, email: string) {
@@ -23,11 +23,14 @@ async function findUser(db: Db, email: string) {
 }
 
 type Recorded = { db: Db; config?: Pick<Config, 'securityAlertEmail'> };
-/** Who did it: the owner's account on the admin site, or null for the developer's command line. */
-type By = { userId: string; role: string } | null;
+/**
+ * Who did it (the owner's account on the admin site, or nobody for the developer's command line), why, and from which
+ * request.
+ */
+type Done = { by?: { userId: string; role: string } | null; reason?: string; origin?: AuditOrigin };
 
 /** Immediate removal (spec S05): role revoked and every session ended. */
-export async function revokeStaff({ db, config }: Recorded, email: string, by: By = null): Promise<void> {
+export async function revokeStaff({ db, config }: Recorded, email: string, { by = null, reason, origin }: Done = {}): Promise<void> {
   const { row } = await findUser(db, email);
   if (!row) throw new Error('No account with this email.');
   await db
@@ -35,7 +38,7 @@ export async function revokeStaff({ db, config }: Recorded, email: string, by: B
     .set({ revokedAt: new Date() })
     .where(and(eq(staffMember.userId, row.id), isNull(staffMember.revokedAt)));
   await db.delete(session).where(eq(session.userId, row.id));
-  await auditSystem(db, { action: 'staff.revoked', entityType: 'staff_member', entityId: row.id, actor: by, metadata: { byCommandLine: by === null } });
+  await auditSystem(db, { action: 'staff.revoked', entityType: 'staff_member', entityId: row.id, actor: by, reason, origin, metadata: { byCommandLine: by === null } });
   if (config) await securityAlert(db, config, { key: `revoked:${row.id}:${Date.now()}`, kind: 'staff_revoked', staff: { name: row.name, email: row.email } });
 }
 
@@ -44,13 +47,13 @@ export async function revokeStaff({ db, config }: Recorded, email: string, by: B
  * the owner run this together; it turns two-step login off and ends all sessions, and staff powers
  * stay blocked until the person sets it up again at their next sign-in.
  */
-export async function resetTwoFactor({ db, config }: Recorded, email: string, by: By = null): Promise<void> {
+export async function resetTwoFactor({ db, config }: Recorded, email: string, { by = null, reason, origin }: Done = {}): Promise<void> {
   const { row } = await findUser(db, email);
   if (!row) throw new Error('No account with this email.');
   await db.delete(twoFactor).where(eq(twoFactor.userId, row.id));
   await db.delete(passkey).where(eq(passkey.userId, row.id));
   await db.update(user).set({ twoFactorEnabled: false }).where(eq(user.id, row.id));
   await db.delete(session).where(eq(session.userId, row.id));
-  await auditSystem(db, { action: 'staff.two_factor_reset', entityType: 'staff_member', entityId: row.id, actor: by, metadata: { byCommandLine: by === null } });
+  await auditSystem(db, { action: 'staff.two_factor_reset', entityType: 'staff_member', entityId: row.id, actor: by, reason, origin, metadata: { byCommandLine: by === null } });
   if (config) await securityAlert(db, config, { key: `reset:${row.id}:${Date.now()}`, kind: 'staff_two_factor_reset', staff: { name: row.name, email: row.email } });
 }

@@ -23,6 +23,8 @@ export const SECURITY_ALERT_KINDS = [
   'staff_revoked',
   'staff_two_factor_reset',
   'payment_details_changed',
+  'staff_sessions_ended',
+  'audit_chain_broken',
 ] as const;
 export type SecurityAlertKind = (typeof SECURITY_ALERT_KINDS)[number];
 

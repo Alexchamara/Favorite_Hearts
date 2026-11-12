@@ -1,5 +1,5 @@
 /** The admin site's server state, through TanStack Query: who is signed in, and the staff and owner lists. */
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type {
   OperationsFlagView,
   OwnerPaymentDetail,
@@ -40,6 +40,49 @@ export const keys = {
   ownerOperations: ['owner', 'operations'] as const,
   passkeys: ['admin', 'passkeys'] as const,
   sessions: ['admin', 'sessions'] as const,
+  team: ['team'] as const,
+  teamSessions: (userId: string) => ['team', 'sessions', userId] as const,
+  audit: (filters: AuditFilters) => ['audit', filters] as const,
+  auditChain: ['audit', 'chain'] as const,
+};
+
+export type TeamMember = {
+  userId: string;
+  name: string;
+  email: string;
+  role: StaffRole;
+  grantedAt: string;
+  revokedAt: string | null;
+  twoFactorEnabled: boolean;
+  passkeys: number;
+  activeSessions: number;
+  lastSignInAt: string | null;
+  you: boolean;
+};
+export type TeamInvite = { id: string; email: string; name: string; role: StaffRole; createdAt: string; expiresAt: string };
+export type StaffSession = { id: string; createdAt: string; lastActiveAt: string; expiresAt: string; factor: string | null; network: string | null; browser: string | null };
+
+export type AuditFilters = { actor?: string; action?: string; entity?: string; from?: string; to?: string };
+export type AuditRow = {
+  seq: number;
+  at: string;
+  actor: { kind: 'staff'; id: string; name: string; role: string | null } | { kind: 'member' | 'account'; id: string } | { kind: 'system' };
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown> | null;
+  network: string | null;
+  browser: string | null;
+  requestId: string | null;
+};
+export type ChainCheck = { ok: boolean; rows: number; edited: number[]; broken: number[]; forked: number[]; headFound: boolean; previousHeadFound: boolean; checkedAt: string };
+
+export const auditQuery = (filters: AuditFilters, before?: number) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters)) if (value) params.set(name, value);
+  if (before) params.set('before', String(before));
+  return params.toString();
 };
 
 /** Null when signed out (or signed out by the 30-minute idle limit). */
@@ -98,4 +141,26 @@ export function useOwnerProfilePlan(profileId: string) {
 
 export function useOwnerOperations() {
   return useQuery({ queryKey: keys.ownerOperations, queryFn: async () => (await api<{ flags: OperationsFlagView[] }>('/owner/operations')).flags });
+}
+
+export function useTeam() {
+  return useQuery({ queryKey: keys.team, queryFn: () => api<{ staff: TeamMember[]; invites: TeamInvite[] }>('/team') });
+}
+
+export function useTeamSessions(userId: string) {
+  return useQuery({ queryKey: keys.teamSessions(userId), queryFn: async () => (await api<{ sessions: StaffSession[] }>(`/team/${userId}/sessions`)).sessions });
+}
+
+/** Newest first, 50 at a time. */
+export function useAudit(filters: AuditFilters) {
+  return useInfiniteQuery({
+    queryKey: keys.audit(filters),
+    initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam }) => api<{ events: AuditRow[]; next: number | null }>(`/audit?${auditQuery(filters, pageParam)}`),
+    getNextPageParam: (last) => last.next ?? undefined,
+  });
+}
+
+export function useAuditChain(enabled: boolean) {
+  return useQuery({ queryKey: keys.auditChain, queryFn: async () => (await api<{ latest: ChainCheck | null }>('/audit/chain')).latest, enabled });
 }

@@ -19,7 +19,7 @@ import { session, twoFactor, user } from '../db/schema/auth.ts';
 import { passkey } from '../db/schema/auth.ts';
 import { staffInvite, staffMember } from '../db/schema/staff.ts';
 import type { Db } from '../db/types.ts';
-import { auditSystem } from '../lib/audit.ts';
+import { auditSystem, type AuditOrigin } from '../lib/audit.ts';
 import { newInvitationToken, tokenDigest } from '../lib/invitation-tokens.ts';
 import { securityAlert } from '../lib/security-alerts.ts';
 
@@ -31,7 +31,7 @@ export const inviteLink = (adminOrigin: string, token: string) => `${adminOrigin
  */
 export async function createStaffInvite(
   { db, config }: { db: Db; config: Pick<Config, 'adminOrigin' | 'securityAlertEmail'> },
-  input: { email: string; name: string; role: StaffRole; invitedBy: { userId: string; role: string } | null },
+  input: { email: string; name: string; role: StaffRole; invitedBy: { userId: string; role: string } | null; origin?: AuditOrigin },
 ): Promise<{ link: string; expiresAt: Date }> {
   if (!config.adminOrigin) throw new Error('ADMIN_URL is not set: there is no admin site to invite to.');
   const email = normalizeEmail(input.email);
@@ -62,6 +62,7 @@ export async function createStaffInvite(
       entityType: 'staff_invite',
       entityId: created!.id,
       actor: input.invitedBy,
+      origin: input.origin,
       metadata: { role: input.role, byCommandLine: input.invitedBy === null },
     });
     await securityAlert(tx, config, { key: `invite:${created!.id}`, kind: 'staff_invited', staff: { name, email }, details: { role: input.role } });

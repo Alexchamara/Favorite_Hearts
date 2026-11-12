@@ -164,5 +164,12 @@
   "api.signUpCodeWrong": "That code is not right. Check the latest code we sent you.",
   "api.signUpTooManyTries": "Too many wrong codes. Ask for a new one.",
   "api.accountExists": "This email address or phone number already has an account. Log in instead.",
-  "api.loginLocked": "Too many wrong passwords for this account. Try again in {loginLockMinutes} minutes, or reset your password."
+  "api.loginLocked": "Too many wrong passwords for this account. Try again in {loginLockMinutes} minutes, or reset your password.",
+  "api.staff.backupExists": "There is already a backup reviewer, or an open invitation for one. Revoke them first: the owner has one trusted backup.",
+  "api.staff.notYourself": "You cannot do this to your own account here. Use My security.",
+  "api.staff.ownerByDeveloper": "The owner's account is changed with the developer (docs/ADMIN-RUNBOOK.md), not here.",
+  "api.staff.memberNotFound": "No such staff member.",
+  "api.staff.inviteNotFound": "No open invitation with this id.",
+  "api.staff.emailIsMember": "A member account already uses this email. Use another address for staff.",
+  "api.staff.alreadyRevoked": "This staff member has no access already."
 }

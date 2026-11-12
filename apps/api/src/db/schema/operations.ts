@@ -35,8 +35,28 @@ export const auditEvent = pgTable(
     prevHash: text('prev_hash'),
     rowHash: text('row_hash'),
   },
-  (t) => [index('audit_event_entity_idx').on(t.entityType, t.entityId), index('audit_event_actor_idx').on(t.actorUserId, t.createdAt)],
+  (t) => [
+    index('audit_event_entity_idx').on(t.entityType, t.entityId),
+    index('audit_event_actor_idx').on(t.actorUserId, t.createdAt),
+    index('audit_event_seq_idx').on(t.seq),
+  ],
 );
+
+/**
+ * Each check of the audit chain (jobs/audit-chain.ts, and the owner's "Check now"): its result and the newest hash at
+ * that moment. The next check makes sure that hash still exists, so removing the newest rows (which the chain alone
+ * cannot show) is caught too.
+ */
+export const auditAnchor = pgTable('audit_anchor', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  checkedAt: at('checked_at').notNull().defaultNow(),
+  ok: boolean('ok').notNull(),
+  headHash: text('head_hash'),
+  rows: integer('rows').notNull(),
+  result: jsonb('result').$type<Record<string, unknown>>().notNull(),
+  /** Who asked: a staff account, or null for the daily job. */
+  checkedByUserId: text('checked_by_user_id'),
+});
 
 /**
  * What the retention sweep removed from the audit trail (the only delete allowed): the row's place and hash, so the

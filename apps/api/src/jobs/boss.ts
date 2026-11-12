@@ -8,12 +8,14 @@
  *   storage.cleanup       every 10 min – retry file deletions that failed straight after a deletion   Stage 5
  *   notifications.send    every 2 min  – deliver queued email/SMS notifications (outbox)             Stage 3-4
  *   plans.expiry_warnings daily        – plan expiry emails (D3)                                       Stage 4
+ *   audit.chain_check     daily        – the audit trail's hash chain still holds (docs/ADMIN-PANEL-PLAN.md) admin-3
  *
  * Every run must log a run id, counts and failures, never document contents (spec 10.2).
  */
 import PgBoss from 'pg-boss';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/types.ts';
+import { checkAuditChain } from '../lib/audit-chain.ts';
 import { log } from '../lib/log.ts';
 import { drainStorageDeletions, purgeExpiredDrafts } from '../lib/storage-cleanup.ts';
 import type { Messenger } from '../messaging/messenger.ts';
@@ -29,6 +31,7 @@ export const QUEUES = {
   storageCleanup: 'storage.cleanup',
   notificationsSend: 'notifications.send',
   planExpiry: 'plans.expiry_warnings',
+  auditChain: 'audit.chain_check',
 } as const;
 
 type JobDeps = { db: Db; storage: Storage; messenger: Messenger; config: Config };
@@ -46,6 +49,8 @@ export async function startJobs(deps: JobDeps, connectionString: string): Promis
   // 03:30 UTC = 09:00 Sri Lanka time, so warnings arrive in the morning.
   await boss.schedule(QUEUES.planExpiry, '30 3 * * *');
   await boss.schedule(QUEUES.notificationsSend, '*/2 * * * *');
+  // 21:00 UTC = 02:30 Sri Lanka time, after the retention sweep (whose deletes leave tombstones).
+  await boss.schedule(QUEUES.auditChain, '0 21 * * *');
 
   await boss.work(QUEUES.documentsPurge, async () => {
     const result = await purgeDocuments(deps);
@@ -66,6 +71,10 @@ export async function startJobs(deps: JobDeps, connectionString: string): Promis
   });
   await boss.work(QUEUES.notificationsSend, async () => {
     await sendNotifications(deps);
+  });
+  await boss.work(QUEUES.auditChain, async () => {
+    const result = await checkAuditChain(deps);
+    if (!result.ok) throw new Error('audit.chain_check: the audit trail does not check out (owner alerted)');
   });
 
   log.info('jobs.started', { queues: Object.values(QUEUES).join(',') });

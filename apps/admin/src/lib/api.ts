@@ -57,3 +57,25 @@ export function errorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message;
   return 'Something went wrong. Try again.';
 }
+
+/** Downloads a file from the admin API (the audit export), with the same step-up retry, and hands it to the browser. */
+export async function download(path: string, fallbackName: string): Promise<void> {
+  let res = await send(path, {});
+  if (res.status === 403 && stepUp) {
+    const body = (await res.clone().json().catch(() => null)) as { code?: string } | null;
+    if (body?.code === 'STEP_UP_REQUIRED' && (await stepUp())) res = await send(path, {});
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { code?: string; message?: string } | null;
+    throw new ApiError(res.status, body?.code ?? 'UNKNOWN', body?.message ?? 'The download did not work.');
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}

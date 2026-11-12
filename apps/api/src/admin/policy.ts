@@ -62,6 +62,22 @@ export const ADMIN_ROUTES: RoutePolicy[] = [
   { method: 'GET', path: r('/owner/profiles/:id/plan'), permission: 'entitlements.manage', viewed: { action: 'plan.viewed', entityType: 'profile' } },
   { method: 'POST', path: r('/owner/profiles/:id/plan/grant'), permission: 'entitlements.manage', stepUp: true },
   { method: 'POST', path: r('/owner/profiles/:id/plan/revoke'), permission: 'entitlements.manage', stepUp: true },
+
+  // Staff accounts (routes/admin/team.ts): the owner's alone; every change needs step-up.
+  { method: 'GET', path: r('/team'), permission: 'staff.manage' },
+  { method: 'POST', path: r('/team/invites'), permission: 'staff.manage', stepUp: true },
+  { method: 'DELETE', path: r('/team/invites/:id'), permission: 'staff.manage', stepUp: true },
+  { method: 'POST', path: r('/team/:id/revoke'), permission: 'staff.manage', stepUp: true },
+  { method: 'POST', path: r('/team/:id/reset'), permission: 'staff.manage', stepUp: true },
+  { method: 'GET', path: r('/team/:id/sessions'), permission: 'staff.manage' },
+  { method: 'POST', path: r('/team/:id/sessions/end'), permission: 'staff.manage', stepUp: true },
+
+  // The audit trail (routes/admin/audit.ts): both read (the backup reviewer only their own); export and the chain
+  // check are the owner's, and an export needs step-up.
+  { method: 'GET', path: r('/audit'), permission: 'audit.read' },
+  { method: 'GET', path: r('/audit/export'), permission: 'audit.manage', stepUp: true },
+  { method: 'GET', path: r('/audit/chain'), permission: 'audit.manage' },
+  { method: 'POST', path: r('/audit/chain/check'), permission: 'audit.manage' },
 ];
 
 export function routePolicy(method: string, path: string): RoutePolicy | null {

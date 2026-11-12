@@ -23,6 +23,12 @@ export const PERMISSIONS = {
   'operations.manage': ['owner'],
   /** Your own sign-in: who you are, your sessions, passkeys and two-step login. */
   'self.manage': ['owner', 'backup_reviewer'],
+  /** Staff accounts: invite the backup reviewer, revoke, reset two-step login, end sessions. */
+  'staff.manage': ['owner'],
+  /** The audit trail. The backup reviewer reads only their own actions (and never payment rows). */
+  'audit.read': ['owner', 'backup_reviewer'],
+  /** All of it, exported as a file, and the chain check. */
+  'audit.manage': ['owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -49,6 +55,10 @@ export const ADMIN_FACTOR_FAILURE_LIMIT = 5;
 export const ADMIN_FACTOR_LOCK_MINUTES = 15;
 /** The header every admin-site request carries; a form on another site cannot send it (layer 7). */
 export const ADMIN_REQUEST_HEADER = 'x-fh-admin';
+/** The backup reviewers there may be at once (OWNER-DECISIONS section 10: the owner plus one trusted backup). */
+export const MAX_BACKUP_REVIEWERS = 1;
+/** Rows in one audit export. */
+export const AUDIT_EXPORT_LIMIT = 10_000;
 /** How a staff member proved who they are in this session. 'enrolment' only sets up two-step login. */
 export const ADMIN_STRONG_FACTORS = ['passkey', 'totp', 'backup_code'] as const;
 export type AdminFactor = (typeof ADMIN_STRONG_FACTORS)[number] | 'enrolment' | 'password';

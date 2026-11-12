@@ -429,3 +429,55 @@ npm run build -w @fh/admin   built;  npm run build:site  "No problems found."
 - **Sandbox alerts:** the sandbox runs no jobs, so security alerts are queued but not printed there. Delivery is tested.
 - **Visitor address behind the proxy:** the Pages Function passes it as `x-fh-client-ip`, but the API doesn't trust that header yet. Decide it with the real hosts in admin-7 (until then admin rate limits and audit rows see the proxy's address).
 - **Still waiting on the owner:** a Cloudflare Pages project for `admin.favoritehearts.com` (with `API_ORIGIN`), the Access application, and the security@ mailbox.
+
+### admin-3: Staff management and the audit trail, 12 November 2026
+
+**Built**
+
+- **Team** (owner only: `apps/api/src/routes/admin/team.ts`, the admin tab *Team*):
+  - A list of staff, past and present, showing two-step status, passkeys, sessions and last sign-in.
+  - Inviting the backup reviewer gives a one-time link that is shown once, with a copy button. There is at most one backup reviewer, counting open invitations (OWNER-DECISIONS section 10).
+  - Withdraw an invitation.
+  - *Reset two-step login*: removes the authenticator app, backup codes, passkeys and sessions, and gives a new link.
+  - *Remove access*.
+  - A staff member's sessions, and *Sign them out everywhere*.
+  - Every change needs a reason and step-up, is audited with the request's origin, and emails the security mailbox.
+  - The owner's own account, and owner accounts in general, are never changed here (`NOT_YOURSELF`, `OWNER_BY_DEVELOPER`); that stays with the developer (runbook 2).
+- **Audit log** (`routes/admin/audit.ts`, the tab *Audit log*; the backup reviewer sees *My activity*):
+  - Newest first, 50 at a time, with filters by area, days (Sri Lanka) and who. Staff are shown by name, members only by a short id.
+  - The backup reviewer reads only their own actions; row-level security still hides payment rows from them.
+  - **CSV export** (owner, step-up, itself audited, at most 10 000 rows): UTF-8 with a byte-order mark, and a leading `= + - @` made inert so a spreadsheet never runs a formula.
+- **Chain check** (`lib/audit-chain.ts`; migration `0019_audit_anchor`):
+  - `app.audit_chain_check()` plus a new check: the newest hash from the previous check must still exist. Each check is kept in `audit_anchor`.
+  - It runs nightly as the job `audit.chain_check` (02:30 Sri Lanka time, after the retention sweep), and on demand with *Check now*.
+  - A failure is audited (`audit.chain_broken`) and emails the owner. This closes the admin-1 gap: deleting the newest rows is now caught.
+- **List views** (the payment, document and report queues) are logged once per session every 15 minutes, not on every refresh; opening one item is always logged.
+- **Runbook:** `docs/ADMIN-RUNBOOK.md` covers:
+  - setup: Pages, Access, API settings, the first owner, the backup reviewer
+  - a lost device, for staff and for the owner (the break-glass steps)
+  - someone leaving
+  - what each security email means
+  - a failed chain check
+  - a suspected break-in
+- **The CLI** was already audited and sets `grantedBy` through the invitation since admin-1.
+
+**Checks**
+
+```
+npm test                     ℹ tests 212  ℹ pass 212  ℹ fail 0 (API: 203 + 9 in test/admin-team.test.ts); 5 + 9 script tests pass
+npm run typecheck            all workspaces clean (astro check: 0 errors)
+npm run build -w @fh/admin   built
+```
+
+**Browser walkthrough** (`admin-sandbox-api` and `admin-sandbox`), as the owner:
+
+- *Team* listed the owner and the sandbox's open reviewer invitation. *Withdraw* worked, and the invite form appeared.
+- Inviting "New Sandbox Reviewer" showed the one-time link with its expiry. It first appeared above the fold, so it now scrolls into view and takes focus.
+- *Audit log* listed the 11 entries with names, and *Check now* answered "All 11 entries check out".
+- The repeated queue-view entries that the walkthrough showed led to the once-per-15-minutes rule.
+
+**Not covered yet**
+
+- **CSV export in the browser:** not clicked, because it saves a file to this Mac. It is covered in `admin-team.test.ts`.
+- **The reviewer's *My activity* tab:** not opened in the browser. The server side is in the tests.
+- **Migrations 0017–0019** have not been applied to Neon (only on request).

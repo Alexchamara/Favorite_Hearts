@@ -19,16 +19,18 @@ import { formatWhen } from '@/lib/format';
 import { keys, useOwnerPayments } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { ENGLISH_LABELS } from '@/features/profile/options';
+import { AuditLog } from './AuditLog';
 import { PaymentDetailsAdmin } from './PaymentDetailsAdmin';
 import { PaymentsQueue } from './PaymentsQueue';
 import { PlansAdmin } from './PlansAdmin';
 import { ReportsQueue, useStaffReports } from './ReportsQueue';
 import { ServiceAdmin } from './ServiceAdmin';
+import { TeamAdmin } from './TeamAdmin';
 import { Empty } from './Empty';
 
 const { documentLabels } = ENGLISH_LABELS;
 
-type Area = 'documents' | 'reports' | 'payments' | 'plans' | 'details' | 'service';
+type Area = 'documents' | 'reports' | 'payments' | 'plans' | 'details' | 'service' | 'team' | 'audit';
 
 const areas: { value: Area; label: string; ownerOnly?: boolean }[] = [
   { value: 'payments', label: 'Payments', ownerOnly: true },
@@ -37,6 +39,8 @@ const areas: { value: Area; label: string; ownerOnly?: boolean }[] = [
   { value: 'plans', label: 'Plans', ownerOnly: true },
   { value: 'details', label: 'Payment details', ownerOnly: true },
   { value: 'service', label: 'Service', ownerOnly: true },
+  { value: 'team', label: 'Team', ownerOnly: true },
+  { value: 'audit', label: 'Audit log' },
 ];
 
 /**
@@ -71,7 +75,7 @@ export function StaffWorkspace({ role }: { role: 'owner' | 'backup_reviewer' }) 
         <TabsList>
           {visible.map((item) => (
             <TabsTrigger key={item.value} value={item.value}>
-              {item.label}
+              {item.value === 'audit' && !owner ? 'My activity' : item.label}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -82,6 +86,8 @@ export function StaffWorkspace({ role }: { role: 'owner' | 'backup_reviewer' }) 
       {owner && area === 'plans' && <PlansAdmin />}
       {owner && area === 'details' && <PaymentDetailsAdmin />}
       {owner && area === 'service' && <ServiceAdmin />}
+      {owner && area === 'team' && <TeamAdmin />}
+      {area === 'audit' && <AuditLog owner={owner} />}
     </>
   );
 }
