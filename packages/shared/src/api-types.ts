@@ -45,7 +45,8 @@ export type MeView = {
   phoneNumberVerified: boolean;
   staffRole: StaffRole | null;
   twoFactorEnabled: boolean;
-  memberAccount: { status: string; locale: (typeof LOCALES)[number] } | null;
+  /** `maxManagedProfiles`: this account's own limit (3 by default; the owner may raise it, section 5). */
+  memberAccount: { status: string; locale: (typeof LOCALES)[number]; maxManagedProfiles: number } | null;
 };
 
 /** The three badges (OWNER-DECISIONS section 5), each meaning exactly one thing. */

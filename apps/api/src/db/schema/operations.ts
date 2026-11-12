@@ -174,3 +174,19 @@ export const jobRun = pgTable(
   },
   (t) => [index('job_run_name_started_idx').on(t.name, t.startedAt)],
 );
+
+/**
+ * Rules the owner changes on the admin site (packages/shared/src/settings.ts; phase admin-6). Seeded with the decided
+ * values; the database rules read them through app.setting_int, the API and the member app through GET /api/v1/rules.
+ * Every change is in the audit trail with the value before and after.
+ */
+export const platformSetting = pgTable(
+  'platform_setting',
+  {
+    key: text('key').primaryKey(),
+    value: integer('value').notNull(),
+    updatedByUserId: text('updated_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('platform_setting_value_range', sql`${t.value} between 0 and 1000`)],
+);

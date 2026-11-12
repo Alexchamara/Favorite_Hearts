@@ -104,6 +104,10 @@ export const ADMIN_ROUTES: RoutePolicy[] = [
   { method: 'POST', path: r('/messages/:id/retry'), permission: 'messages.manage' },
   { method: 'POST', path: r('/messages/:id/cancel'), permission: 'messages.manage' },
   { method: 'GET', path: r('/system'), permission: 'system.read' },
+
+  // The owner's rules (routes/admin/settings.ts).
+  { method: 'GET', path: r('/settings'), permission: 'settings.manage' },
+  { method: 'PUT', path: r('/settings/:id'), permission: 'settings.manage', stepUp: true },
 ];
 
 export function routePolicy(method: string, path: string): RoutePolicy | null {

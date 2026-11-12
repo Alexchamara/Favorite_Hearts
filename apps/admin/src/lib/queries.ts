@@ -50,7 +50,23 @@ export const keys = {
   overview: ['overview'] as const,
   messages: (status: string) => ['messages', status] as const,
   system: ['system'] as const,
+  settings: ['settings'] as const,
 };
+
+export type RuleSetting = {
+  key: string;
+  label: string;
+  help: string;
+  unit: string;
+  min: number;
+  max: number;
+  default: number;
+  source: string;
+  value: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+export type RuleChange = { key: string; at: string; reason: string | null; before: number | null; after: number | null; by: string | null };
 
 export type QueueStat = { count: number; oldestAt: string | null };
 export type OverviewView = {
@@ -283,4 +299,8 @@ export function useMessages(status: string) {
 
 export function useSystem() {
   return useQuery({ queryKey: keys.system, queryFn: () => api<SystemView>('/system') });
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: () => api<{ settings: RuleSetting[]; changes: RuleChange[] }>('/settings') });
 }

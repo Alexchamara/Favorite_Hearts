@@ -10,7 +10,6 @@ import { ArrowRight, Check, Clock, Copy, Crown, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   MAX_PAYMENT_PROOFS,
-  RENEWAL_WINDOW_DAYS,
   type BillingOverview,
   type PaymentView,
   type PlanOption,
@@ -26,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { errorMessage, post } from '@/lib/api';
 import { formatDay, formatMoney, formatWhen } from '@/lib/format';
 import { say, useI18n, type Translate } from '@/lib/i18n';
-import { refreshBilling, useBilling, usePlan } from '@/lib/queries';
+import { refreshBilling, useBilling, usePlan, useRules } from '@/lib/queries';
 import { useCountries } from '@/features/profile/options';
 import { useBillingLabels, type PaymentChannel } from './labels';
 
@@ -36,6 +35,7 @@ const DAY = 86_400_000;
 /** Section 3: a clear warning before the plan ends, with the date and what will be hidden. */
 export function ExpiryNotice({ usage }: { usage: PlanUsage }) {
   const { t } = useI18n();
+  const renewalWindowDays = useRules().renewal_window_days;
   if (!usage.active || !usage.endsAt) return null;
   if (usage.inGrace) {
     return (
@@ -44,7 +44,7 @@ export function ExpiryNotice({ usage }: { usage: PlanUsage }) {
       </Notice>
     );
   }
-  if (new Date(usage.endsAt).getTime() - Date.now() > RENEWAL_WINDOW_DAYS * DAY) return null;
+  if (new Date(usage.endsAt).getTime() - Date.now() > renewalWindowDays * DAY) return null;
   return (
     <Notice tone="warning" title={t('plan.ending.title', { date: formatWhen(usage.endsAt) })}>
       {t('plan.ending.body')}

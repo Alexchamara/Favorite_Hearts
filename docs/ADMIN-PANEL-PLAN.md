@@ -600,3 +600,65 @@ npm run build -w @fh/admin   built
 
 - **Real job runs:** the sandbox runs no jobs, so job runs were only checked in the tests.
 - **Neon:** migrations 0017–0022 have not been applied (only on request).
+
+### admin-6: Editable rules, 12 November 2026
+
+**Built**
+
+- **The rules** (`packages/shared/src/settings.ts`): eight rules, each with bounds, the decided default, the decision it comes from, and the text placeholder it fills.
+
+  | Rule | Default | Bounds |
+  |---|---|---|
+  | Wait before asking the same profile again | 7 days | 1–60 |
+  | Saved profiles without a plan | 20 | 5–100 |
+  | Photos per profile | 5 | 1–5 (the profile has five photo places) |
+  | Reports that hide content: serious categories | 1 | 1–5 |
+  | Reports that hide content: other categories | 3 | 2–10 |
+  | Renewal opens before the plan ends | 7 days | 1–30 |
+  | Access while a renewal waits for review | 3 days | 0–14 |
+  | Profiles a manager can run (new accounts) | 3 | 1–10 |
+
+- **Database** (migrations `0023_platform_settings`, `0024_platform_setting_rules`):
+  - `platform_setting` is seeded with the defaults. Anyone may read it; only the owner updates it, naming themselves, under row-level security.
+  - `app.setting_int(key, fallback)` replaces the numbers that were written into the rules: `app.pair_cooldown_until`, `app.report_threshold_met` (both thresholds now count different members), `app.has_active_entitlement` (grace), `app.plan_change` (window), `app.shortlist_add`, the manager-limit trigger and insert policy, and the default of `member_account.max_managed_profiles`.
+  - The history is in the audit trail (`setting.changed` with before and after), not a separate table, so it is hash-chained like everything else.
+- **API** (`apps/api/src/lib/rules.ts`):
+  - Live values are read at most every 30 seconds per database and are on every request (`c.var.rules`).
+  - They are filled into the text placeholders (`applyRulesToTexts`), so error messages and emails name the current number.
+  - Photo uploads and the shortlist limit use them; the plan grace end is now computed in SQL from the live rule.
+  - `GET /api/v1/rules` is public.
+- **Member app:**
+  - `useRules()` loads the live values once and fills the texts; the photo count, the profile page's photo line, the plan-ending notice and the shortlist page follow them.
+  - The manager limit on Home and the new-profile page is now the account's own (`/me` gives `memberAccount.maxManagedProfiles`). This also fixes admin-4's raised limits not showing in the app.
+- **Admin site:**
+  - *Settings → Rules*: each rule with what it does, its source, the live value and the decided one, a new value within its bounds and a reason, and *Back to the decided value*. The changes list shows who changed what, when and why.
+  - `PUT /api/admin/settings/:key` is owner-only, needs step-up and is audited.
+
+**Checks**
+
+```
+npm test                     ℹ tests 231  ℹ pass 231  ℹ fail 0 (API: 224 + 7 in test/admin-rules.test.ts); script tests pass
+npm run typecheck            all workspaces clean
+npm run build -w @fh/admin   built;  npm run build:site  "No problems found."
+```
+
+All earlier tests pass unchanged with the rules read live, so at the defaults the database behaves as before. The new tests change each rule and check its effect:
+
+- **Shortlist:** 5 → the 6th save is refused, the texts say 5, and the change is audited before and after.
+- **Photos:** 1 → the 2nd upload is refused, and 6 is refused as out of bounds.
+- **Other reports:** 2 → a profile is hidden at the second reporter.
+- **Request wait:** 1 day → a pair can ask again after 2 days.
+- **Manager limit:** 4 → new accounts get 4 and existing ones keep 3.
+- **Renewal window and grace:** read by the SQL rules.
+- **Access:** only the owner, within bounds, with a reason and step-up.
+
+**Browser walkthrough** (sandbox):
+
+- As the owner, *Settings → Rules* listed the eight rules as decided. Changing "Saved profiles without a plan" to 25, with a reason, showed "now 25 profiles", and the change list showed 20 → 25 by Sandbox Owner.
+- `GET /api/v1/rules` then answered 25, and the member app's *Shortlist* said "0 of 25 saved" (launch config `admin-sandbox-member`, :5185).
+
+**Not covered yet, or for the owner**
+
+- **The public website** (Astro) is built ahead of time, so its pages still name the decided values until it is rebuilt. The Rules screen says so.
+- **Other running API processes** pick up a change within 30 seconds; the database rules use it at once.
+- **Neon:** migrations 0017–0024 have not been applied (only on request).

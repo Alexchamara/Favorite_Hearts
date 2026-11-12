@@ -4,7 +4,6 @@
  */
 import { asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
-  RENEWAL_GRACE_DAYS,
   type CurrentPlan,
   type EntitlementView,
   type PaymentView,
@@ -64,10 +63,12 @@ export async function currentPlan(tx: Tx, profileId: string): Promise<CurrentPla
     ends_at: string | Date;
     active: boolean;
     ended: boolean;
+    grace_ends_at: string | Date;
   }>(
     await tx.execute(sql`
       select e.kind, e.plan_id, p.name as plan_name, p.level, e.starts_at, e.ends_at,
-        app.has_active_entitlement(${profileId}) as active, e.ends_at <= now() as ended
+        app.has_active_entitlement(${profileId}) as active, e.ends_at <= now() as ended,
+        e.ends_at + make_interval(days => app.setting_int('renewal_grace_days', 3)) as grace_ends_at
       from entitlement_event e left join plan p on p.id = e.plan_id
       where e.profile_id = ${profileId} order by e.seq desc limit 1`),
   );
@@ -80,7 +81,7 @@ export async function currentPlan(tx: Tx, profileId: string): Promise<CurrentPla
     startsAt: isoDate(row.starts_at),
     endsAt: endsAt.toISOString(),
     inGrace: row.ended,
-    graceEndsAt: row.ended ? new Date(endsAt.getTime() + RENEWAL_GRACE_DAYS * 86_400_000).toISOString() : null,
+    graceEndsAt: row.ended ? isoDate(row.grace_ends_at) : null,
   };
 }
 

@@ -7,6 +7,7 @@ import { HttpError, pgError, type AppEnv, type Deps, type PgError } from './http
 import { render, requestLanguage, text, toRef, type Say } from './text.ts';
 import { log } from './lib/log.ts';
 import { rateLimits } from './lib/rate-limit.ts';
+import { rulesForRequest } from './lib/rules.ts';
 import { randomUUID } from 'node:crypto';
 import { adminMe, adminPolicy, adminRequestGuard, loadAdminSession } from './middleware/admin-session.ts';
 import { loadSession } from './middleware/session.ts';
@@ -15,6 +16,7 @@ import { auditTrail } from './routes/admin/audit.ts';
 import { members } from './routes/admin/members.ts';
 import { moderation } from './routes/admin/moderation.ts';
 import { messages, overview, system } from './routes/admin/operations.ts';
+import { settings } from './routes/admin/settings.ts';
 import { team } from './routes/admin/team.ts';
 import { account } from './routes/account.ts';
 import { payments, plans, profileBilling } from './routes/billing.ts';
@@ -169,6 +171,8 @@ export function createApp(deps: Deps) {
     // One id per request, returned as X-Request-Id and kept in the audit trail as the correlation id.
     c.set('requestId', randomUUID());
     c.header('X-Request-Id', c.var.requestId);
+    // The owner's rules as they are now, also in every text this request renders (lib/rules.ts).
+    if (c.req.path.startsWith('/api/')) c.set('rules', await rulesForRequest(deps.db));
     await next();
   });
   // The member app's origins only. The admin site never uses CORS: it reaches /api/admin through its own proxy, on
@@ -218,6 +222,8 @@ export function createApp(deps: Deps) {
     .use(loadSession)
     .use(rateLimits)
     .route('/service-status', serviceStatus)
+    // The rules the owner can change, for the member app (public, like the service switches).
+    .get('/rules', (c) => c.json({ rules: c.var.rules }))
     .route('/me', me)
     .route('/account', account)
     .route('/plans', plans)
@@ -254,7 +260,8 @@ export function createApp(deps: Deps) {
     .route('/moderation', moderation)
     .route('/overview', overview)
     .route('/messages', messages)
-    .route('/system', system);
+    .route('/system', system)
+    .route('/settings', settings);
   app.route('/api/admin', admin);
 
   // Every answer people read is rendered here, in the language the request asks for (text.ts).

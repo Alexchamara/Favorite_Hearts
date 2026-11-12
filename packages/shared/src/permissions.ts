@@ -43,6 +43,8 @@ export const PERMISSIONS = {
   'messages.manage': ['owner'],
   /** Migrations, background jobs and failed file deletions. */
   'system.read': ['owner'],
+  /** The rules: request wait, shortlist size, photos, report thresholds, renewal window and grace, manager limit. */
+  'settings.manage': ['owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

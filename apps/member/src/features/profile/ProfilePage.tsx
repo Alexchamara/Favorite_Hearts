@@ -8,13 +8,13 @@ import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Camera, Heart, ShieldCheck, UserRound, Users } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { ageOn, MAX_PHOTOS, type ProfileView } from '@fh/shared';
+import { ageOn, type ProfileView } from '@fh/shared';
 import { TrustBadges } from '@/components/badges';
 import { AppShell, Card, Loading, Notice, PageTitle } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ApiError, errorMessage, post } from '@/lib/api';
-import { keys, storeProfile, usePhotos, useProfile } from '@/lib/queries';
+import { keys, storeProfile, usePhotos, useProfile, useRules } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { PlanPanel } from '@/features/billing/PlanPanel';
 import { ContactsPanel } from './ContactsPanel';
@@ -322,6 +322,7 @@ function TrustAside({ profile, peopleLabel, onOpen }: { profile: ProfileView; pe
  * the demo's sections) beside the context cards and this app's publishing, plan and delete panels.
  */
 function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileView; peopleLabel: string | null; onOpen: (section: ProfileSection) => void }) {
+  const rules = useRules();
   const { t } = useI18n();
   const navigate = useNavigate();
   const labels = useLabels();
@@ -401,7 +402,7 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
             <p>{t('photos.notice')}</p>
             {edit && (
               <button type="button" className="m-btn m-secondary" onClick={() => setPhotosOpen(true)}>
-                {t('profile.dash.photos.manage', { count: photos.data?.length ?? 0, max: MAX_PHOTOS })}
+                {t('profile.dash.photos.manage', { count: photos.data?.length ?? 0, max: rules.max_photos })}
               </button>
             )}
           </section>

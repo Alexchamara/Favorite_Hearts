@@ -74,7 +74,8 @@ function Dashboard() {
   const managed = list.filter((p) => p.me.role === 'manager');
   const latestCase = cases.data?.[0];
 
-  const atLimit = managed.length >= DEFAULT_MANAGER_CAPACITY;
+  // This account's own limit (the owner may raise it, section 5).
+  const atLimit = managed.length >= (me.memberAccount?.maxManagedProfiles ?? DEFAULT_MANAGER_CAPACITY);
   const canCreate = !ownProfile || !atLimit;
 
   return (

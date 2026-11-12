@@ -3,6 +3,7 @@
  * The API is the source of truth; screens never keep their own copy of it.
  */
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { applyRulesToTexts, DEFAULT_RULES, type RuleValues } from '@fh/shared';
 import type {
   ShortlistView,
   AccountDeletionPreview,
@@ -45,6 +46,7 @@ export const keys = {
   photos: (profileId: string) => ['photos', profileId] as const,
   billing: (profileId: string) => ['billing', profileId] as const,
   serviceStatus: ['service-status'] as const,
+  rules: ['rules'] as const,
   accountDeletion: ['account', 'deletion'] as const,
 };
 
@@ -246,6 +248,24 @@ export function useBilling(profileId: string) {
 }
 
 // --- Service switches, deletion and export (Stage 5a) ------------------------------------------------------
+
+/**
+ * The rules the owner can change on the admin site (packages/shared/src/settings.ts): the decided defaults until the
+ * API answers, then the live values, also filled into every text that names them (applyRulesToTexts).
+ */
+export function useRules(): RuleValues {
+  const rules = useQuery({
+    queryKey: keys.rules,
+    queryFn: async () => {
+      const { rules: values } = await api<{ rules: RuleValues }>('/rules');
+      applyRulesToTexts(values);
+      return values;
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  return rules.data ?? DEFAULT_RULES;
+}
 
 /** Whether the owner has paused new sign-ups or document submissions (section 10). */
 export function useServiceStatus() {

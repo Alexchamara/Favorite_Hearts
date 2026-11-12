@@ -9,10 +9,8 @@ import { z } from 'zod';
 import {
   blockSchema,
   engagedSchema,
-  RENEWAL_GRACE_DAYS,
   sendInterestSchema,
   SHARING_POLICY_VERSION,
-  SHORTLIST_LIMIT,
   shortlistSchema,
   type BlockView,
   type ConnectionView,
@@ -258,7 +256,7 @@ profileRequests.get('/:id/shortlist', async (c) => {
     const hasPlan = await scalar<boolean>(tx, sql`app.has_active_entitlement(${id})`);
     return {
       items: saved.map((s) => ({ profileId: s.targetProfileId, savedAt: s.createdAt, profile: cards.get(s.targetProfileId) ?? null })),
-      limit: hasPlan ? null : SHORTLIST_LIMIT,
+      limit: hasPlan ? null : c.var.rules.shortlist_limit,
     };
   });
   return c.json(view);
@@ -299,10 +297,12 @@ profileRequests.get('/:id/plan', async (c) => {
       daily_cap: number | null;
       monthly_cap: number | null;
       daily_used: number;
+      grace_ends_at: string | Date | null;
       monthly_used: number;
     }>(
       await tx.execute(sql`
         select app.has_active_entitlement(${id}) as active, e.plan_id, p.name as plan_name, e.ends_at, e.ends_at <= now() as ended,
+               e.ends_at + make_interval(days => app.setting_int('renewal_grace_days', 3)) as grace_ends_at,
           coalesce(e.daily_request_cap, p.daily_request_cap) as daily_cap,
           coalesce(e.monthly_request_cap, p.monthly_request_cap) as monthly_cap,
           (select count(*)::int from quota_ledger q where q.profile_id = ${id}
@@ -323,7 +323,7 @@ profileRequests.get('/:id/plan', async (c) => {
       endsAt: endsAt.toISOString(),
       // Section 3 (owner decision, 29 Oct 2026): ended, but a renewal receipt sent in time is waiting for review.
       inGrace: row.ended,
-      graceEndsAt: row.ended ? new Date(endsAt.getTime() + RENEWAL_GRACE_DAYS * 86_400_000).toISOString() : null,
+      graceEndsAt: row.ended ? isoDate(row.grace_ends_at) : null,
       daily: row.daily_cap === null ? null : { used: row.daily_used, cap: row.daily_cap },
       monthly: row.monthly_cap === null ? null : { used: row.monthly_used, cap: row.monthly_cap },
     };

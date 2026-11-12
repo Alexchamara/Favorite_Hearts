@@ -6,13 +6,13 @@
 import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { MAX_PHOTOS, type ProfileView } from '@fh/shared';
+import type { ProfileView } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
 import { Card, Loading, Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { del, errorMessage, post } from '@/lib/api';
-import { keys, usePhotos } from '@/lib/queries';
+import { keys, usePhotos, useRules } from '@/lib/queries';
 import { say, useI18n } from '@/lib/i18n';
 import { queryClient } from '@/lib/query-client';
 
@@ -58,7 +58,8 @@ export function PhotosPanel({ profile, inDialog = false }: { profile: ProfileVie
   });
   const canEdit = profile.me.canEdit;
   const list = photos.data ?? [];
-  const room = MAX_PHOTOS - list.length;
+  const maxPhotos = useRules().max_photos;
+  const room = maxPhotos - list.length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -109,7 +110,7 @@ export function PhotosPanel({ profile, inDialog = false }: { profile: ProfileVie
             ))}
           </ul>
         )}
-        {canEdit && list.length < MAX_PHOTOS && (
+        {canEdit && list.length < maxPhotos && (
           <div className="mt-5">
             <input
               ref={input}

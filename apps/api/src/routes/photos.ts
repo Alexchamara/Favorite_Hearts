@@ -7,7 +7,7 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { coverVisibilitySchema, MAX_PHOTOS, type PhotoView } from '@fh/shared';
+import { coverVisibilitySchema, type PhotoView } from '@fh/shared';
 import { photo, photoOriginal, profile } from '../db/schema/members.ts';
 import { fail, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { log } from '../lib/log.ts';
@@ -50,7 +50,8 @@ profilePhotos.post('/:id/photos', async (c) => {
   await withActor(c, async (tx) => {
     await requireEditor(tx, id);
     const [{ count } = { count: 0 }] = await tx.select({ count: sql<number>`count(*)::int` }).from(photo).where(eq(photo.profileId, id));
-    if (count >= MAX_PHOTOS) fail(409, 'PHOTO_LIMIT', 'api.photos.limit');
+    // The owner may lower the number (admin Rules); the database's five slots stay the most there can be.
+    if (count >= c.var.rules.max_photos) fail(409, 'PHOTO_LIMIT', 'api.photos.limit');
   });
   if (!storage.configured) fail(503, 'STORAGE_UNAVAILABLE', 'api.photos.uploadUnavailable');
 

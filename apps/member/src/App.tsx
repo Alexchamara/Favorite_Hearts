@@ -4,7 +4,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { AppLoading, AppShell, Loading, Notice, PageTitle } from '@/components/layout';
 import { ToastLayer } from '@/components/toast-host';
 import { EnglishOnly, useI18n } from '@/lib/i18n';
-import { useMe } from '@/lib/queries';
+import { useMe, useRules } from '@/lib/queries';
 import Home from '@/features/home/Home';
 
 const ProfilePage = lazy(() => import('@/features/profile/ProfilePage'));
@@ -46,6 +46,8 @@ export default function App() {
   const background = (location.state as { background?: Location } | null)?.background;
   const { pathname } = background ?? location;
   const { t, rich } = useI18n();
+  // The owner's live rules: once they arrive, the app renders again with them in every text.
+  useRules();
   return (
     <>
       <ToastLayer position="top-center" containerAriaLabel={t('common.notifications')} />

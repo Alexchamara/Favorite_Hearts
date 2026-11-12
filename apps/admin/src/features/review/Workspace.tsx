@@ -28,6 +28,7 @@ import { PlansAdmin } from './PlansAdmin';
 import { MessagesAdmin } from './MessagesAdmin';
 import { Overview } from './Overview';
 import { ReportsQueue } from './ReportsQueue';
+import { RulesAdmin } from './RulesAdmin';
 import { SystemAdmin } from './SystemAdmin';
 import { ServiceAdmin } from './ServiceAdmin';
 import { TeamAdmin } from './TeamAdmin';
@@ -46,6 +47,7 @@ export type Area =
   | 'details'
   | 'service'
   | 'team'
+  | 'rules'
   | 'audit'
   | 'messages'
   | 'system';
@@ -80,6 +82,7 @@ const GROUPS: Group[] = [
     areas: [
       { value: 'service', label: 'Service switches', ownerOnly: true },
       { value: 'team', label: 'Team', ownerOnly: true },
+      { value: 'rules', label: 'Rules', ownerOnly: true },
     ],
   },
   {
@@ -150,6 +153,7 @@ export function StaffWorkspace({ role }: { role: 'owner' | 'backup_reviewer' }) 
       {owner && area === 'details' && <PaymentDetailsAdmin />}
       {owner && area === 'service' && <ServiceAdmin />}
       {owner && area === 'team' && <TeamAdmin />}
+      {owner && area === 'rules' && <RulesAdmin />}
       {area === 'audit' && <AuditLog owner={owner} />}
       {owner && area === 'messages' && <MessagesAdmin />}
       {owner && area === 'system' && <SystemAdmin />}

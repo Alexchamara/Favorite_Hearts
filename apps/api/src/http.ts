@@ -5,7 +5,7 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
-import { issueText, type StaffRole, type TextRef } from '@fh/shared';
+import { issueText, type RuleValues, type StaffRole, type TextRef } from '@fh/shared';
 import type { AccessVerifier } from './admin/access.ts';
 import type { AdminAuth } from './admin/auth.ts';
 import type { Auth, AuthSession } from './auth.ts';
@@ -44,6 +44,8 @@ export type AppEnv = {
     actor: Actor | null;
     /** This request's id (X-Request-Id), kept in the audit trail as its correlation id. */
     requestId: string;
+    /** The owner's rules as they are now (lib/rules.ts). */
+    rules: RuleValues;
     /** Admin requests: the email Cloudflare Access signed in, when Access is configured. */
     accessEmail?: string | null;
   };

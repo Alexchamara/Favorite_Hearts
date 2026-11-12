@@ -53,8 +53,11 @@ export type TextVars = Readonly<Record<string, string | number>>;
 /** A text to show later, in whatever language the reader uses. */
 export type TextRef = { key: string; vars?: TextVars };
 
-/** Limits any text may name, so the words never drift from the rules: "Enter an age between {minAge} and {maxAge}." */
-export const TEXT_CONSTANTS: TextVars = {
+/**
+ * Limits any text may name, so the words never drift from the rules: "Enter an age between {minAge} and {maxAge}."
+ * The rules the owner can change (settings.ts) are filled in with their live values by applyRulesToTexts.
+ */
+export const TEXT_CONSTANTS: Record<string, string | number> = {
   minAge: MIN_AGE,
   maxAge: MAX_AGE,
   minHeightCm: MIN_HEIGHT_CM,

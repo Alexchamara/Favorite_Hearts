@@ -12,7 +12,7 @@ import { DEFAULT_MANAGER_CAPACITY, MANAGER_RELATIONSHIPS, type ProfileView } fro
 import { CheckboxField } from '@/components/form/fields';
 import { AppShell, Loading, Notice } from '@/components/layout';
 import { errorMessage, post } from '@/lib/api';
-import { storeProfile, useProfiles } from '@/lib/queries';
+import { storeProfile, useMe, useProfiles } from '@/lib/queries';
 import { useI18n } from '@/lib/i18n';
 import { Onboarding } from './Onboarding';
 
@@ -31,7 +31,9 @@ function RoleStep({ profiles }: { profiles: ProfileView[] }) {
   const [declared, setDeclared] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ownExists = profiles.some((p) => p.me.role === 'candidate');
-  const atLimit = profiles.filter((p) => p.me.role === 'manager').length >= DEFAULT_MANAGER_CAPACITY;
+  // This account's own limit (the owner may raise it, section 5).
+  const capacity = useMe().data?.memberAccount?.maxManagedProfiles ?? DEFAULT_MANAGER_CAPACITY;
+  const atLimit = profiles.filter((p) => p.me.role === 'manager').length >= capacity;
   const self = role === 'self';
   const create = useMutation({
     mutationFn: () =>
@@ -83,7 +85,7 @@ function RoleStep({ profiles }: { profiles: ProfileView[] }) {
                 <i aria-hidden="true">{chosen && <Check size={14} />}</i>
               </span>
               <strong>{t(`create.role.${option}`)}</strong>
-              <small>{off ? (option === 'self' ? t('create.role.self.taken') : t('dashboard.limit', { count: DEFAULT_MANAGER_CAPACITY })) : t(`create.role.${option}.hint`)}</small>
+              <small>{off ? (option === 'self' ? t('create.role.self.taken') : t('dashboard.limit', { count: capacity })) : t(`create.role.${option}.hint`)}</small>
             </button>
           );
         })}
