@@ -7,7 +7,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { contactSchema, type ContactInput, type ContactView, type ProfileView } from '@fh/shared';
+import { contactSchema, MAX_SOCIAL_LINKS, type ContactInput, type ContactView, type ProfileView } from '@fh/shared';
 import { PhoneField, SelectField, TextField } from '@/components/form/fields';
 import { Card, Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -18,12 +18,9 @@ import { queryClient } from '@/lib/query-client';
 import { issueMessage, say, useI18n } from '@/lib/i18n';
 import { options, useLabels } from './options';
 
-export function ContactsPanel({ profile, children }: { profile: ProfileView; children?: ReactNode }) {
-  const managed = profile.management === 'manager';
-  const sharingIsTheCandidates = profile.candidate.joined && profile.me.role !== 'candidate';
+/** Sharing and removing one contact; once the candidate has joined, only they decide what is shared. */
+function useContactActions(profile: ProfileView) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.profile(profile.id) });
-  const { t } = useI18n();
-  const { contactKindLabels, platformLabels } = useLabels();
   const share = useMutation({
     mutationFn: (contact: ContactView) =>
       patch<ContactView>(`/profiles/${profile.id}/contacts/${contact.id}`, { shareWithConnections: !contact.shareWithConnections }),
@@ -35,6 +32,52 @@ export function ContactsPanel({ profile, children }: { profile: ProfileView; chi
     onSuccess: refresh,
     onError: (error) => toast.error(errorMessage(error)),
   });
+  return { share, remove, sharingIsTheCandidates: profile.candidate.joined && profile.me.role !== 'candidate' };
+}
+
+function ContactRow({ profile, contact, actions }: { profile: ProfileView; contact: ContactView; actions: ReturnType<typeof useContactActions> }) {
+  const { t } = useI18n();
+  const { contactKindLabels, platformLabels } = useLabels();
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-muted-foreground uppercase">
+          {contact.kind === 'social' && contact.platform ? platformLabels[contact.platform] : contactKindLabels[contact.kind]}
+        </p>
+        <p className="break-all">{contact.value}</p>
+        {contact.kind !== 'social' && (
+          <p className="text-xs text-muted-foreground">
+            {t(contact.verified ? 'contacts.verified' : contact.notVerifiedByCandidate ? 'contacts.notVerifiedByCandidate' : 'contacts.notVerified')}
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <Switch
+            checked={contact.shareWithConnections}
+            disabled={actions.sharingIsTheCandidates || actions.share.isPending}
+            onCheckedChange={() => actions.share.mutate(contact)}
+            aria-label={t('contacts.shareWith', { value: contact.value })}
+          />
+          {t('contacts.share')}
+        </label>
+        {profile.me.canEdit && (
+          <Button variant="ghost" size="icon" aria-label={t('contacts.remove', { value: contact.value })} disabled={actions.remove.isPending} onClick={() => actions.remove.mutate(contact)}>
+            <Trash2 />
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function ContactsPanel({ profile, children }: { profile: ProfileView; children?: ReactNode }) {
+  const managed = profile.management === 'manager';
+  const actions = useContactActions(profile);
+  const { sharingIsTheCandidates } = actions;
+  const { t } = useI18n();
+  // Phone and email here; social accounts have their own section (owner, 20 Nov 2026).
+  const direct = profile.contacts.filter((contact) => contact.kind !== 'social');
 
   const groups = managed
     ? ([
@@ -43,7 +86,7 @@ export function ContactsPanel({ profile, children }: { profile: ProfileView; chi
       ] as const)
     : ([['candidate', t('contacts.contacts')]] as const);
 
-  const hasAny = profile.contacts.length > 0;
+  const hasAny = direct.length > 0;
   return (
     // One card for everything about reaching this person (owner, 6 Nov 2026): what is saved, adding more, and
     // (passed in as children) verifying the account holder's phone.
@@ -53,7 +96,7 @@ export function ContactsPanel({ profile, children }: { profile: ProfileView; chi
         {t('contacts.notice')} {sharingIsTheCandidates && t('contacts.candidateDecides')}
       </p>
       {groups.map(([person, title]) => {
-        const contacts = profile.contacts.filter((contact) => contact.person === person);
+        const contacts = direct.filter((contact) => contact.person === person);
         return (
           <section key={person} className="mt-5" aria-label={title}>
             {managed && <h3 className="text-sm font-semibold">{title}</h3>}
@@ -62,33 +105,7 @@ export function ContactsPanel({ profile, children }: { profile: ProfileView; chi
             ) : (
               <ul className="mt-1 divide-y rounded-[12px] border px-4">
                 {contacts.map((contact) => (
-                  <li key={contact.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-muted-foreground uppercase">
-                        {contact.kind === 'social' && contact.platform ? platformLabels[contact.platform] : contactKindLabels[contact.kind]}
-                      </p>
-                      <p className="break-all">{contact.value}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t(contact.verified ? 'contacts.verified' : contact.notVerifiedByCandidate ? 'contacts.notVerifiedByCandidate' : 'contacts.notVerified')}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <label className="flex items-center gap-2 text-sm">
-                        <Switch
-                          checked={contact.shareWithConnections}
-                          disabled={sharingIsTheCandidates || share.isPending}
-                          onCheckedChange={() => share.mutate(contact)}
-                          aria-label={t('contacts.shareWith', { value: contact.value })}
-                        />
-                        {t('contacts.share')}
-                      </label>
-                      {profile.me.canEdit && (
-                        <Button variant="ghost" size="icon" aria-label={t('contacts.remove', { value: contact.value })} disabled={remove.isPending} onClick={() => remove.mutate(contact)}>
-                          <Trash2 />
-                        </Button>
-                      )}
-                    </div>
-                  </li>
+                  <ContactRow key={contact.id} profile={profile} contact={contact} actions={actions} />
                 ))}
               </ul>
             )}
@@ -133,12 +150,11 @@ function UseVerifiedPhone({ profile }: { profile: ProfileView }) {
 function AddContact({ profile, startOpen }: { profile: ProfileView; startOpen: boolean }) {
   const [open, setOpen] = useState(startOpen);
   const [person, setPerson] = useState<ContactInput['person']>(profile.me.role === 'manager' ? 'manager' : 'candidate');
-  const [kind, setKind] = useState<ContactInput['kind']>('phone');
-  const [platform, setPlatform] = useState<NonNullable<ContactInput['platform']> | ''>('');
+  const [kind, setKind] = useState<'phone' | 'email'>('phone');
   const [value, setValue] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { t } = useI18n();
-  const { contactKindLabels, platformLabels } = useLabels();
+  const { contactKindLabels } = useLabels();
   const add = useMutation({
     mutationFn: (input: ContactInput) => post<ContactView>(`/profiles/${profile.id}/contacts`, input),
     onSuccess: async () => {
@@ -152,7 +168,7 @@ function AddContact({ profile, startOpen }: { profile: ProfileView; startOpen: b
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    const input = { person, kind, value, ...(kind === 'social' && platform ? { platform } : {}) };
+    const input = { person, kind, value };
     const checked = contactSchema.safeParse(input);
     if (!checked.success) {
       setErrors(
@@ -200,11 +216,8 @@ function AddContact({ profile, startOpen }: { profile: ProfileView; startOpen: b
             setKind(next);
             setValue('');
           }}
-          options={options(contactKindLabels)}
+          options={(['phone', 'email'] as const).map((value) => ({ value, label: contactKindLabels[value] }))}
         />
-        {kind === 'social' && (
-          <SelectField label={t('contacts.add.platform')} value={platform} onChange={setPlatform} options={options(platformLabels)} error={errors.platform} />
-        )}
         {kind === 'phone' ? (
           <PhoneField
             className="sm:col-span-2"
@@ -217,8 +230,8 @@ function AddContact({ profile, startOpen }: { profile: ProfileView; startOpen: b
         ) : (
           <TextField
             className="sm:col-span-2"
-            label={t(kind === 'email' ? 'contacts.add.email' : 'contacts.add.social')}
-            type={kind === 'email' ? 'email' : 'text'}
+            label={t('contacts.add.email')}
+            type="email"
             value={value}
             onChange={setValue}
             error={errors.value}
@@ -236,5 +249,76 @@ function AddContact({ profile, startOpen }: { profile: ProfileView; startOpen: b
         </div>
       </form>
     </section>
+  );
+}
+
+/**
+ * Social handles (owner, 20 Nov 2026): the candidate's accounts on Facebook, Instagram, X, a website and the like, as a
+ * username or a link, below the contact details. Private like every contact: shared with a connection only if switched
+ * on, after both sides accept.
+ */
+export function SocialHandles({ profile }: { profile: ProfileView }) {
+  const { t } = useI18n();
+  const { platformLabels } = useLabels();
+  const actions = useContactActions(profile);
+  const socials = profile.contacts.filter((contact) => contact.kind === 'social');
+  const [platform, setPlatform] = useState<NonNullable<ContactInput['platform']> | ''>('');
+  const [value, setValue] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const full = socials.length >= MAX_SOCIAL_LINKS;
+  const add = useMutation({
+    mutationFn: (input: ContactInput) => post<ContactView>(`/profiles/${profile.id}/contacts`, input),
+    onSuccess: async () => {
+      setValue('');
+      setPlatform('');
+      setErrors({});
+      toast.success(say('contacts.added'));
+      await queryClient.invalidateQueries({ queryKey: keys.profile(profile.id) });
+    },
+    onError: (error) => setErrors(error instanceof ApiError ? { ...error.fields, _: error.code === 'VALIDATION' ? '' : error.message } : { _: errorMessage(error) }),
+  });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!platform) return setErrors({ platform: say('validation.chooseOption') });
+    const input: ContactInput = { person: 'candidate', kind: 'social', platform, value };
+    const checked = contactSchema.safeParse(input);
+    if (!checked.success) {
+      setErrors(Object.fromEntries(checked.error.issues.map((issue) => [issue.path.join('.') || '_', issueMessage(issue as Parameters<typeof issueMessage>[0])])));
+      return;
+    }
+    add.mutate(input);
+  }
+  return (
+    <Card>
+      <h2 className="font-serif text-2xl">{t('contacts.social.title')}</h2>
+      <p className="mt-2 text-sm text-muted-foreground">{t('contacts.social.intro', { max: MAX_SOCIAL_LINKS })}</p>
+      {socials.length > 0 ? (
+        <ul className="mt-4 divide-y rounded-[12px] border px-4" aria-label={t('contacts.social.title')}>
+          {socials.map((contact) => (
+            <ContactRow key={contact.id} profile={profile} contact={contact} actions={actions} />
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground">{t('contacts.social.none')}</p>
+      )}
+      {profile.me.canEdit && !full && (
+        <form onSubmit={submit} className="mt-5 grid gap-5 border-t pt-5 sm:grid-cols-2">
+          {errors._ && (
+            <div className="sm:col-span-2">
+              <Notice tone="error">{errors._}</Notice>
+            </div>
+          )}
+          <SelectField label={t('contacts.add.platform')} value={platform} onChange={setPlatform} options={options(platformLabels)} error={errors.platform} />
+          <TextField label={t('contacts.social.value')} hint={t('contacts.social.valueHint')} maxLength={300} value={value} onChange={setValue} error={errors.value} />
+          <div className="sm:col-span-2">
+            <Button type="submit" variant="outline" className="h-11" disabled={add.isPending || !value.trim()}>
+              <Plus aria-hidden="true" />
+              {add.isPending ? t('contacts.add.adding') : t('contacts.social.add')}
+            </Button>
+          </div>
+        </form>
+      )}
+      {full && <p className="mt-4 text-sm text-muted-foreground">{t('contacts.social.full', { max: MAX_SOCIAL_LINKS })}</p>}
+    </Card>
   );
 }

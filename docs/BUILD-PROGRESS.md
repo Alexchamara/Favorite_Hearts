@@ -2645,3 +2645,41 @@ CAUGHT a button with no name  — /pricing/: a button has no name ((empty))
 - `npm audit` still reports the two moderate findings noted before (`@hono/node-server`, and esbuild inside
   drizzle-kit's development tools); the `@hono/node-server` upgrade is proposed for Stage 6.
 - Pushing to GitHub and Neon migrations 0008–0011: on request, as before (5e adds no migration).
+
+## Profile setup rework (20 Nov 2026): the owner's "Account creation requirements"
+
+The five setup steps each have their own address, and a step opens only once the ones before it are done:
+`/profiles/new` (role), then `/profiles/:id/role`, `/essentials`, `/story`, `/privacy`, `/review`. A locked step's
+address, and the older ones (`details`, `verify`, `publish`), lead to the right step; a reload stays put.
+
+- Owner decisions D1–D4 (docs/OWNER-DECISIONS.md §5, §6): age instead of a birth date (an approximate birth date is
+  stored); the candidate's email is invited when the manager finishes; Finish publishes now or by itself once staff
+  approve the document or the phone is verified; one profile per account, enforced in the database (migrations
+  0025–0026). The per-manager profile limit and its admin setting are retired.
+- Step 1: a manager gives their own name and, optionally, the candidate's email (kept private). Step 2: searchable
+  country, occupation and languages; age 18–75 and height 120–215 cm (with feet and inches) as scrolling lists;
+  education levels; city optional. Step 3: "About the candidate", "Life Beyond Work" (up to 6 hobbies, own words
+  allowed), lifestyle answers required, parents' professions from the list; no photos. Step 4: contacts, phone check,
+  social handles (up to 7), identity document. Step 5: the whole profile in one scrolling preview, a confirmation, and
+  Finish into Discover. Plans and editing are in the menu.
+- Lists (occupations, education levels, hobbies, languages) and their Sinhala are drafts for the owner and the
+  translator to review (`packages/shared/src/lists.ts`).
+
+### Checks
+
+- `npm test`: api 248, website 5, scripts 9, all passing (new: `apps/api/test/profile-setup.test.ts`).
+- `npm run typecheck`: exit 0. `npm run build:site`: "No problems found."
+- Sandbox walkthrough (desktop and 375 px, English and Sinhala): a new account's manager path through all five
+  addresses; locked and old addresses redirect; Finish without the confirmation is refused; Finish lands on Discover
+  with "goes live once approved" and "invitation sent", and the candidate's invitation email is in the sandbox log;
+  the menu shows "Edit my profile" and "Membership and plans"; `/profiles/new` leads to the existing profile.
+  axe-core: no violations on steps 2–5.
+- Fixed during the walkthrough: a searchable field now selects its text on focus, so typing replaces the choice; the
+  hobby picker offers list matches before "Add your own" (Enter on "cook" takes "Cooking"); a field's "Required."
+  clears once answered; on phones the setup page keeps its level-one heading for screen readers.
+
+### Not done
+
+- `npm run db:migrate` for 0025–0026 on Neon dev: for the owner to run.
+- The Myself path was not walked end to end in the browser (the API tests cover it); the candidate's invitation
+  acceptance with the new `HAS_PROFILE` rule is covered by tests only.

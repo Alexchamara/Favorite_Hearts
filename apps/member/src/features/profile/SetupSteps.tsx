@@ -19,8 +19,8 @@ type StepKey = 'details' | 'photos' | 'verify' | 'publish';
 type StepState = 'done' | 'waiting' | 'todo';
 export type SetupStep = { key: StepKey; state: StepState };
 
-/** The guide is for setting up: shown on a draft the viewer can edit. */
-export const inSetup = (profile: ProfileView) => profile.status === 'draft' && profile.me.canEdit;
+import { essentialsDone, inSetup } from './wizard-steps';
+export { essentialsDone, inSetup };
 
 export function useSetupSteps(profile: ProfileView): { steps: SetupStep[]; next: StepKey | null } {
   const photos = usePhotos(profile.id);
@@ -191,6 +191,3 @@ export function NextStep({ profile, after, onOpen }: { profile: ProfileView; aft
     </Card>
   );
 }
-
-/** The details the wizard's The essentials asks for are all there (the story's bio and the contacts come later). */
-export const essentialsDone = (profile: ProfileView) => !profile.missing.some((key) => key !== 'contactPhone' && key !== 'bio');

@@ -58,7 +58,9 @@ Signup: by SMS or by email, the member's choice.
 **Guardian-managed profile:**
 
 - A manager may publish for a candidate. Only the manager's identity document is reviewed, and the manager verifies their own phone.
-- Each manager may run up to 3 profiles. More only with the owner's approval. Agencies are not supported in v1.
+- One profile per account, own or managed (decided 20 Nov 2026, replacing "up to 3 per manager"); the database enforces it, and accounts that already held several keep them. Agencies are not supported in v1.
+- A manager gives their own name and, optionally, the candidate's email at step 1; that email is kept private and the candidate is invited there when the manager finishes setup (20 Nov 2026).
+- Finishing setup publishes the profile if the checks are done; otherwise it publishes automatically once staff approve the document or the phone is verified (20 Nov 2026).
 - The manager invites the candidate by link. The link is single-use, expires in 24 hours, and requires a code sent to the phone or email the manager entered for the candidate. The candidate contact must differ from the manager's. Sending a new link cancels the old one, with a limit on resends.
 - The candidate can accept and confirm, verify their identity later, set privacy options, decline, or take over the profile by removing the manager.
 - On takeover, the manager's paid time carries over to the candidate until it expires. The manager loses all access to that profile immediately, including requests, connections and contact details. This needs its own test.
@@ -71,6 +73,7 @@ Signup: by SMS or by email, the member's choice.
 - Religion, marital status: kept as in the demo, optional where possible.
 - Caste: optional, shown on the profile if the member chooses, and others can filter by it. Requires explicit consent when entered, a "prefer not to say" option, never visible to anonymous visitors, removable any time. Likely special-category data: lawyer to confirm.
 - Income: optional, entered as a range, shown on the profile, labelled "self-declared".
+- Age (20 Nov 2026): members choose an age (18-75), not a birth date; we store an approximate birth date (today minus the age) and only ever show the age. City is optional. Occupation, education level, languages and hobbies come from lists (drafts, with Sinhala, for the owner and translator to review); lifestyle answers are required to finish setup.
 - Photos: up to 5 per profile, one of them the cover photo.
 
 ### 7. Photos, reporting and moderation
@@ -119,7 +122,7 @@ Signup: by SMS or by email, the member's choice.
   - A7: security alerts go to a dedicated mailbox (security@favoritehearts.com, to be created).
   - A8: no limit on where staff sign in from.
   - A9: built security first, in seven phases.
-  - The owner can change these rules on the admin site, within set bounds, and every change is recorded: the wait before the same pair can ask again, saved profiles without a plan, photos per profile, how many reports hide content (serious and other), when renewal opens, the renewal grace, and how many profiles a new manager account can run.
+  - The owner can change these rules on the admin site, within set bounds, and every change is recorded: the wait before the same pair can ask again, saved profiles without a plan, photos per profile, how many reports hide content (serious and other), when renewal opens, the renewal grace, (the manager profile limit was retired on 20 Nov 2026: one profile per account).
 - Member sign-in (decided 11 Nov 2026, replacing the email-code sign-in): members sign up with an email address or phone number and a password, and confirm the address once with a code at sign-up (an email holds the code and a one-step link; a phone gets an SMS code). After that they log in with the address and password, with no code. Passwords are at least 8 characters, and common passwords are refused, checked on our own server. Repeated wrong passwords lock the address for a while. A forgotten password is reset by an email link; phone-only accounts reset through support until SMS is set up. The email-code sign-in is removed, and the candidate's invitation asks for a password instead of a code.
 - Discover and after log-in (decided 12 Nov 2026, replacing "only verified members browse" of 29 Oct 2026): every signed-in member can browse Discover and open published profiles without verification. Photos stay blurred and contact details private until both accept, as before. Publishing still needs the phone verified by SMS and the identity document reviewed, so sending requests and filing reports still need verification. After a new account is confirmed, the member goes straight to creating their profile; after every log-in, to Discover.
 - Support channels: email, WhatsApp (WhatsApp Business app, two-step verification on) and phone, all on a new dedicated SIM. The site lists the official numbers and states that staff never ask for passwords or verification codes.

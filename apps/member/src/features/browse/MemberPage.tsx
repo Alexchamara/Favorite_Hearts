@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { errorMessage, post } from '@/lib/api';
 import { refreshRelations, useMember, usePhotos } from '@/lib/queries';
-import { suggestionLabel, useLabels } from '@/features/profile/options';
+import { formatHeight, suggestionLabel, useLabels } from '@/features/profile/options';
 import { formatDay } from '@/lib/format';
 import { say, useI18n, type AppTextKey } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
@@ -210,7 +210,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
             {view.occupation && (
               <span>
                 <BriefcaseBusiness size={14} aria-hidden="true" />
-                {view.occupation}
+                {suggestionLabel(t, 'occupation', view.occupation)}
               </span>
             )}
             {place && (
@@ -256,12 +256,12 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                 {view.bio && <p className="m-bio">{view.bio}</p>}
                 <Facts
                   items={[
-                    [t('details.education'), view.education],
+                    [t('details.education'), view.education ? suggestionLabel(t, 'education', view.education) : null],
                     [t('details.timeline'), label(labels.timelineLabels, view.timeline)],
                     [t('details.religion'), label(labels.religionLabels, view.religion)],
                     [t('memberPage.languages'), view.languages?.map((language) => suggestionLabel(t, 'spokenLanguage', language)).join(', ')],
                     [t('details.marital'), label(labels.maritalLabels, view.maritalStatus)],
-                    [t('details.height'), view.heightCm ? t('memberPage.heightValue', { height: view.heightCm }) : null],
+                    [t('details.height'), view.heightCm ? formatHeight(t, Number(view.heightCm)) : null],
                     [t('details.income'), view.incomeRange === 'prefer_not_to_say' ? null : label(labels.incomeLabels, view.incomeRange)],
                     [t('details.relocation'), label(labels.relocationLabels, view.relocation)],
                     [t('details.horoscope'), label(labels.horoscopeLabels, view.horoscopeImportance)],
@@ -271,14 +271,14 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               <section>
                 <h3>{t('profile.dash.beyond.title')}</h3>
                 <div className="m-values">
-                  {view.hobbies?.length ? view.hobbies.map((hobby) => <span key={hobby}>{hobby}</span>) : <p>{t('memberPage.noHobbies')}</p>}
+                  {view.hobbies?.length ? view.hobbies.map((hobby) => <span key={hobby}>{suggestionLabel(t, 'hobby', hobby)}</span>) : <p>{t('memberPage.noHobbies')}</p>}
                 </div>
               </section>
               <section>
                 <h3>{t('profile.dash.culture.title')}</h3>
                 <Facts
                   items={[
-                    [t('memberPage.motherTongue'), view.motherTongue],
+                    [t('memberPage.motherTongue'), view.motherTongue ? suggestionLabel(t, 'spokenLanguage', view.motherTongue) : null],
                     [t('details.diet'), label(labels.dietLabels, view.diet)],
                     [t('details.smoking'), label(labels.habitLabels, view.smoking)],
                     [t('details.drinking'), label(labels.habitLabels, view.drinking)],
@@ -306,8 +306,8 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                 <h3>{t('memberPage.parents')}</h3>
                 <Facts
                   items={[
-                    [t('memberPage.mother'), [view.family.motherName, view.family.motherOccupation].filter(Boolean).join(' · ') || null],
-                    [t('memberPage.father'), [view.family.fatherName, view.family.fatherOccupation].filter(Boolean).join(' · ') || null],
+                    [t('memberPage.mother'), [view.family.motherName, view.family.motherOccupation && suggestionLabel(t, 'occupation', view.family.motherOccupation)].filter(Boolean).join(' · ') || null],
+                    [t('memberPage.father'), [view.family.fatherName, view.family.fatherOccupation && suggestionLabel(t, 'occupation', view.family.fatherOccupation)].filter(Boolean).join(' · ') || null],
                     [t('memberPage.sisters'), view.family.sisters?.join(', ')],
                     [t('memberPage.brothers'), view.family.brothers?.join(', ')],
                     [t('details.involvement'), label(labels.involvementLabels, view.family.familyInvolvement)],

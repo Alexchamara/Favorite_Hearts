@@ -16,9 +16,18 @@ import { cn } from '@/lib/utils';
 // The demo's stylesheets size and colour controls inside .m-field; this only makes them fill the column.
 const control = 'block w-full';
 
-type FieldProps = { label: string; hint?: string; error?: string; className?: string; children: (id: string, describedBy?: string) => ReactNode };
+type FieldProps = {
+  label: string;
+  hint?: string;
+  error?: string;
+  className?: string;
+  /** Says "(optional)" after the label (owner, 20 Nov 2026: required fields are the rule, optional ones say so). */
+  optional?: boolean;
+  children: (id: string, describedBy?: string) => ReactNode;
+};
 
-export function Field({ label, hint, error, className, children }: FieldProps) {
+export function Field({ label, hint, error, className, optional, children }: FieldProps) {
+  const { t } = useI18n();
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
@@ -26,7 +35,10 @@ export function Field({ label, hint, error, className, children }: FieldProps) {
   return (
     <div className={cn('m-field', className)}>
       <span>
-        <label htmlFor={id}>{label}</label>
+        <label htmlFor={id}>
+          {label}
+          {optional && <span className="m-optional"> {t('fields.optional')}</span>}
+        </label>
       </span>
       {children(id, describedBy)}
       {hint && <small id={hintId}>{hint}</small>}
@@ -39,7 +51,7 @@ export function Field({ label, hint, error, className, children }: FieldProps) {
   );
 }
 
-type Common = { label: string; hint?: string; error?: string; className?: string; disabled?: boolean };
+type Common = { label: string; hint?: string; error?: string; className?: string; disabled?: boolean; optional?: boolean };
 
 export function TextField({
   value,
@@ -47,9 +59,9 @@ export function TextField({
   type = 'text',
   ...props
 }: Common & { value: string; onChange: (value: string) => void; type?: string; placeholder?: string; autoComplete?: string; inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel'; maxLength?: number; min?: number; max?: number; step?: string }) {
-  const { label, hint, error, className, ...input } = props;
+  const { label, hint, error, className, optional, ...input } = props;
   return (
-    <Field label={label} hint={hint} error={error} className={className}>
+    <Field label={label} hint={hint} error={error} className={className} optional={optional}>
       {(id, describedBy) => (
         <input
           id={id}
@@ -193,12 +205,21 @@ export function SelectField<T extends string>({
   onChange,
   options,
   placeholder,
-  ...props
-}: Common & { value: T | '' | null; onChange: (value: T | '') => void; options: { value: T; label: string }[]; placeholder?: string }) {
-  const { label, hint, error, className, disabled } = props;
+  keepUnknown = false,
+  ...rest
+}: Common & {
+  value: T | '' | null;
+  onChange: (value: T | '') => void;
+  options: { value: T; label: string }[];
+  placeholder?: string;
+  /** A stored value that is not one of the options (an older free-text answer) is kept and shown as written. */
+  keepUnknown?: boolean;
+}) {
+  const { label, hint, error, className, disabled, optional } = rest;
   const { t } = useI18n();
+  const unknown = keepUnknown && value && !options.some((option) => option.value === value) ? value : null;
   return (
-    <Field label={label} hint={hint} error={error} className={className}>
+    <Field label={label} hint={hint} error={error} className={className} optional={optional}>
       {(id, describedBy) => (
         <select
           id={id}
@@ -210,6 +231,7 @@ export function SelectField<T extends string>({
           className={control}
         >
           <option value="">{placeholder ?? t('fields.choose')}</option>
+          {unknown && <option value={unknown}>{unknown}</option>}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}

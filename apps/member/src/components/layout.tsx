@@ -9,6 +9,7 @@ import { useCallback, useRef, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   Bookmark,
+  CreditCard,
   CircleHelp,
   Compass,
   FileText,
@@ -18,6 +19,8 @@ import {
   Menu,
   MessageCircle,
   Moon,
+  PencilLine,
+  Plus,
   ShieldCheck,
   Sun,
   UserRound,
@@ -31,7 +34,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { put } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { useAccountLanguage, useI18n, type AppTextKey } from '@/lib/i18n';
-import { keys, resetSession, useMe, useMyCases } from '@/lib/queries';
+import { keys, resetSession, useMe, useMyCases, useProfiles } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -155,6 +158,10 @@ function MoreMenu({ onSignOut, onLanguage }: { onSignOut: () => void; onLanguage
   const { theme, toggleTheme } = useTheme();
   const attention = useVerificationNeeded();
   const page = (route: string) => (language === 'si' ? `/si${route}` : route);
+  // One profile per account (owner, 20 Nov 2026): the menu edits it and holds its membership (plans and prices).
+  const profiles = useProfiles();
+  const mine = (profiles.data ?? []).filter((profile) => profile.status !== 'deleted');
+  const own = mine.length === 1 ? mine[0]! : null;
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -197,6 +204,14 @@ function MoreMenu({ onSignOut, onLanguage }: { onSignOut: () => void; onLanguage
           {theme === 'dark' ? t('layout.lightTheme') : t('layout.darkTheme')}
         </button>
         <nav aria-label={t('layout.menu.nav')}>
+          {own ? (
+            <>
+              <MenuItem to={own.me.canEdit ? `/profiles/${own.id}/essentials` : `/profiles/${own.id}`} Icon={PencilLine} label={t('layout.menu.editProfile')} />
+              <MenuItem to={`/profiles/${own.id}/plan`} Icon={CreditCard} label={t('layout.menu.plans')} />
+            </>
+          ) : (
+            profiles.isSuccess && mine.length === 0 && <MenuItem to="/profiles/new" Icon={Plus} label={t('layout.menu.createProfile')} />
+          )}
           <MenuItem to="/verify" Icon={ShieldCheck} label={t('layout.menu.verification')} count={attention ? t('layout.menu.needsAttention') : undefined} />
           <MenuItem to="/privacy" Icon={LockKeyhole} label={t('layout.menu.privacy')} />
           <MenuItem to="/contact" Icon={MessageCircle} label={t('layout.menu.contact')} />

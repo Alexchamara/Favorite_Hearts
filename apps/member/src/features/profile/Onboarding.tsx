@@ -4,9 +4,10 @@
  * editorial aside (.m-onboard-aside) and the content (.m-onboard-content: step head, progress, step labels, the step,
  * and the wizard actions).
  *
- * The steps sit on this app's own sections and endpoints: Your role is the new-profile page (POST /profiles), The
- * essentials and Your story are the details form in parts (PATCH /profiles/:id) with photos at the end of the story,
- * Privacy is the private contacts and the account holder's own checks, Review is publishing.
+ * The steps sit on this app's own sections and endpoints (owner, 20 Nov 2026): Your role is the new-profile page
+ * (POST /profiles), The essentials and Your story are the details form in parts (PATCH /profiles/:id), Privacy is the
+ * private contacts, social handles and the account holder's own checks, Review is the whole profile and Finish
+ * (POST /profiles/:id/finish-setup). Photos are added later, from the profile page.
  */
 import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
@@ -30,6 +31,7 @@ export function Onboarding({
   nextLabel,
   busy = false,
   onSaveLater,
+  steps = WIZARD_STEPS,
 }: {
   step: WizardStep;
   /** Whether a step label may be followed (a step opens once the ones before it are complete). */
@@ -46,9 +48,11 @@ export function Onboarding({
   nextLabel?: string;
   busy?: boolean;
   onSaveLater?: () => void;
+  /** The steps shown (editing a finished profile leaves out Review). */
+  steps?: readonly WizardStep[];
 }) {
   const { t } = useI18n();
-  const index = WIZARD_STEPS.indexOf(step);
+  const index = steps.indexOf(step);
   return (
     <main id="main" className="m-onboarding">
       <aside className="m-onboard-aside">
@@ -73,11 +77,11 @@ export function Onboarding({
       </aside>
       <section className="m-onboard-content" aria-labelledby="onboard-title">
         <div className="m-step-head">
-          <span>{t('onboard.stepOf', { step: index + 1, count: WIZARD_STEPS.length })}</span>
+          <span>{t('onboard.stepOf', { step: index + 1, count: steps.length })}</span>
         </div>
-        <Progress value={(index + 1) * 20} className="m-progress" aria-label={t('onboard.stepOf', { step: index + 1, count: WIZARD_STEPS.length })} />
+        <Progress value={((index + 1) / steps.length) * 100} className="m-progress" aria-label={t('onboard.stepOf', { step: index + 1, count: steps.length })} />
         <nav className="m-step-labels" aria-label={t('onboard.steps')}>
-          {WIZARD_STEPS.map((option) => (
+          {steps.map((option) => (
             <button
               type="button"
               key={option}

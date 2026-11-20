@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import type { MemberCard, PhotoView, SharedContact } from '@fh/shared';
 import { TrustBadges } from '@/components/badges';
 import { cn } from '@/lib/utils';
-import { countriesIn, countryNameIn, useCountries, useLabels } from '@/features/profile/options';
+import { countriesIn, countryNameIn, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
 import { useI18n } from '@/lib/i18n';
 
 /** Staff screens only: the place with the country in English. */
@@ -68,7 +68,7 @@ export function MemberCardLink({ card, href, action }: { card: MemberCard; href:
           {card.occupation && (
             <p className="mt-1 flex items-start gap-1.5 text-[13px] text-muted-foreground">
               <BriefcaseBusiness className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-              <span className="min-w-0">{card.occupation}</span>
+              <span className="min-w-0">{suggestionLabel(t, 'occupation', card.occupation)}</span>
             </p>
           )}
         </div>
@@ -138,7 +138,7 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
           {card.occupation && (
             <p className="m-profession">
               <BriefcaseBusiness size={15} aria-hidden="true" />
-              {card.occupation}
+              {suggestionLabel(t, 'occupation', card.occupation)}
             </p>
           )}
         </div>
@@ -215,7 +215,7 @@ export function PersonRow({ card, href, actions, children }: { card: MemberCard 
             {card.occupation && (
               <span>
                 <BriefcaseBusiness size={14} aria-hidden="true" />
-                {card.occupation}
+                {suggestionLabel(t, 'occupation', card.occupation)}
               </span>
             )}
             {placeOf(card) && (

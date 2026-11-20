@@ -11,6 +11,7 @@ import {
   CONTACT_PERSONS,
   DIETS,
   DOCUMENT_TYPES,
+  EDUCATION_LEVELS,
   FAMILY_INVOLVEMENT,
   GENDERS,
   HABIT_FREQUENCIES,
@@ -27,6 +28,7 @@ import {
   SOCIAL_PLATFORMS,
   TIMELINES,
   VERIFICATION_STATUSES,
+  listKey,
   type Language,
 } from '@fh/shared';
 import { englishText, hasText, textIn, useI18n, type AppTextKey, type Translate } from '@/lib/i18n';
@@ -40,6 +42,8 @@ const LISTS = {
   timelineLabels: ['timeline', TIMELINES],
   relocationLabels: ['relocation', RELOCATION_PREFERENCES],
   incomeLabels: ['income', INCOME_RANGES],
+  /** Education levels (owner, 20 Nov 2026), stored as keys; older free-text answers show as written. */
+  educationLabels: ['education', EDUCATION_LEVELS],
   horoscopeLabels: ['horoscope', HOROSCOPE_IMPORTANCE],
   dietLabels: ['diet', DIETS],
   habitLabels: ['habit', HABIT_FREQUENCIES],
@@ -66,6 +70,7 @@ export type LabelSet = { [K in keyof typeof LISTS]: Record<(typeof LISTS)[K][1][
 const FIELDS = [
   'displayName', 'gender', 'birthDate', 'countryCode', 'region', 'city', 'occupation', 'education', 'heightCm',
   'maritalStatus', 'bio', 'adultDeclaredAt', 'contactPhone',
+  'diet', 'drinking', 'smoking', 'childrenPlan', 'familyInvolvement', 'communityOpenness',
 ] as const;
 
 export function labelsFor(t: Translate) {
@@ -89,10 +94,11 @@ export function useLabels() {
 }
 
 /**
- * Suggestions offered for spoken languages and Sri Lankan districts. The member's choice is stored in English, as it
- * always was; only the label is translated. Anything the member typed themselves is shown as written.
+ * Spoken languages, occupations, hobbies and education come from the shared lists (@fh/shared lists.ts); Sri Lankan
+ * districts are suggestions for the region. The stored value is the English word (or the education key); only the
+ * label is translated, and anything not in a list is shown as written.
  */
-export const SPOKEN_LANGUAGES = ['Sinhala', 'Tamil', 'English', 'Hindi', 'Arabic', 'French', 'German', 'Italian', 'Japanese', 'Korean', 'Malay', 'Urdu'];
+export { SPOKEN_LANGUAGES } from '@fh/shared';
 
 export const SRI_LANKA_DISTRICTS = [
   'Ampara', 'Anuradhapura', 'Badulla', 'Batticaloa', 'Colombo', 'Galle', 'Gampaha', 'Hambantota', 'Jaffna',
@@ -100,12 +106,43 @@ export const SRI_LANKA_DISTRICTS = [
   'Mullaitivu', 'Nuwara Eliya', 'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya',
 ];
 
-const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+type SuggestionList = 'spokenLanguage' | 'district' | 'occupation' | 'hobby' | 'education';
 
-/** A stored spoken language or district, in the reader's words when it is one of the suggestions. */
-export function suggestionLabel(t: Translate, list: 'spokenLanguage' | 'district', value: string): string {
-  const key = `option.${list}.${slug(value)}`;
+/** A stored list value in the reader's words when it is one of the list's, otherwise as written. */
+export function suggestionLabel(t: Translate, list: SuggestionList, value: string): string {
+  const key = `option.${list}.${listKey(value)}`;
   return hasText(key) ? t(key as AppTextKey) : value;
+}
+
+/** A shared list as picker options, in the reader's language and alphabetical order. */
+export function listOptions(t: Translate, list: SuggestionList, values: readonly string[]): { value: string; label: string }[] {
+  return values.map((value) => ({ value, label: suggestionLabel(t, list, value) })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Ages offered in step 2 (owner, 20 Nov 2026: a scrolling list, no birth date). The rules allow up to 100. */
+export const AGE_CHOICES = { min: 18, max: 75 } as const;
+
+export function ageOptions(t: Translate, current?: number | null): { value: string; label: string }[] {
+  const ages: number[] = [];
+  for (let age = AGE_CHOICES.min; age <= AGE_CHOICES.max; age += 1) ages.push(age);
+  if (current && !ages.includes(current)) ages.push(current);
+  return ages.sort((a, b) => a - b).map((age) => ({ value: String(age), label: t('details.ageOption', { age }) }));
+}
+
+/** Heights offered in step 2, every centimetre from 120 to 215, each with its feet and inches (owner, 20 Nov 2026). */
+export const HEIGHT_CHOICES = { min: 120, max: 215 } as const;
+
+/** "170 cm (5 ft 7 in)", in the reader's words. */
+export function formatHeight(t: Translate, cm: number): string {
+  const totalInches = Math.round(cm / 2.54);
+  return t('details.heightOption', { cm: Number.isInteger(cm) ? cm : cm.toFixed(1), feet: Math.floor(totalInches / 12), inches: totalInches % 12 });
+}
+
+export function heightOptions(t: Translate, current?: number | null): { value: string; label: string }[] {
+  const heights: number[] = [];
+  for (let cm = HEIGHT_CHOICES.min; cm <= HEIGHT_CHOICES.max; cm += 1) heights.push(cm);
+  if (current && !heights.includes(current)) heights.push(current);
+  return heights.sort((a, b) => a - b).map((cm) => ({ value: String(cm), label: formatHeight(t, cm) }));
 }
 
 /**

@@ -112,10 +112,10 @@ const reviewerInvite = await createStaffInvite(deps, { email: 'reviewer@sandbox.
 // --- Synthetic test members (sandbox only; never seeded anywhere else) ---------------------------------
 
 const SEED = [
-  { first: 'Amal', last: 'Perera', gender: 'man', birthDate: '1993-05-10', city: 'Colombo', region: 'Colombo', occupation: 'Software engineer', education: 'BSc Computer Science', heightCm: 175, religion: 'buddhist', plan: 'starter_1m', color: '#5b4a7a' },
-  { first: 'Bina', last: 'Silva', gender: 'woman', birthDate: '1996-08-21', city: 'Kandy', region: 'Kandy', occupation: 'Teacher', education: 'BEd', heightCm: 160, religion: 'christian', plan: 'premium_3m', color: '#9a6a4f', family: { motherName: 'Kamala', fatherName: 'Sunil', motherOccupation: 'Nurse', fatherOccupation: 'Accountant' } },
-  { first: 'Chathu', last: 'Fernando', gender: 'woman', birthDate: '1990-01-15', city: 'Galle', region: 'Galle', occupation: 'Doctor', education: 'MBBS', heightCm: 165, religion: 'buddhist', caste: 'Govigama' },
-  { first: 'Dinesh', last: 'Kumar', gender: 'man', birthDate: '1997-03-03', city: 'Jaffna', region: 'Jaffna', occupation: 'Accountant', education: 'BCom', heightCm: 170, religion: 'hindu' },
+  { first: 'Amal', last: 'Perera', gender: 'man', birthDate: '1993-05-10', city: 'Colombo', region: 'Colombo', occupation: 'Software engineer', education: 'bachelors', heightCm: 175, religion: 'buddhist', plan: 'starter_1m', color: '#5b4a7a' },
+  { first: 'Bina', last: 'Silva', gender: 'woman', birthDate: '1996-08-21', city: 'Kandy', region: 'Kandy', occupation: 'Teacher', education: 'bachelors', heightCm: 160, religion: 'christian', plan: 'premium_3m', color: '#9a6a4f', family: { motherName: 'Kamala', fatherName: 'Sunil', motherOccupation: 'Nurse', fatherOccupation: 'Accountant' } },
+  { first: 'Chathu', last: 'Fernando', gender: 'woman', birthDate: '1990-01-15', city: 'Galle', region: 'Galle', occupation: 'Doctor', education: 'bachelors', heightCm: 165, religion: 'buddhist', caste: 'Govigama' },
+  { first: 'Dinesh', last: 'Kumar', gender: 'man', birthDate: '1997-03-03', city: 'Jaffna', region: 'Jaffna', occupation: 'Accountant', education: 'bachelors', heightCm: 170, religion: 'hindu' },
 ] as const;
 
 /** A generated placeholder photo (a colour and an initial), stored like an uploaded one. */

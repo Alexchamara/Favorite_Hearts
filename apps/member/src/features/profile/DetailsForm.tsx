@@ -7,15 +7,18 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { PROFILE_VALUES, profileFieldsSchema, type ProfileFields, type ProfileView } from '@fh/shared';
-import { CheckboxField, ChipPicker, ListField, SelectField, TextAreaField, TextField } from '@/components/form/fields';
+import { ageOn, EDUCATION_LEVELS, HOBBIES, OCCUPATIONS, PARENT_OCCUPATIONS, PROFILE_VALUES, profileEditSchema, SPOKEN_LANGUAGES, type ProfileFields, type ProfileView } from '@fh/shared';
+import { ComboboxField } from '@/components/form/combobox';
+import { CountryCombobox } from '@/components/form/country-combobox';
+import { CheckboxField, ChipPicker, Field, ListField, SelectField, TextAreaField, TextField } from '@/components/form/fields';
+import { TagPickerField } from '@/components/form/tag-picker';
 import { Card, Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { ApiError, errorMessage, patch } from '@/lib/api';
 import { keys, storeProfile } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { issueMessage, say, useI18n } from '@/lib/i18n';
-import { options, SPOKEN_LANGUAGES, SRI_LANKA_DISTRICTS, suggestionLabel, useCountries, useLabels } from './options';
+import { ageOptions, heightOptions, listOptions, options, SRI_LANKA_DISTRICTS, suggestionLabel, useCountries, useLabels } from './options';
 
 type Key = Exclude<keyof ProfileFields, 'caste' | 'adultDeclaredAt'>;
 type FormValue = string | string[];
@@ -37,19 +40,31 @@ const saveFields = (profile: ProfileView, payload: Record<string, unknown>) =>
 const focusFirstProblem = () =>
   requestAnimationFrame(() => document.querySelector<HTMLElement>('.m-form-block [aria-invalid="true"], form [aria-invalid="true"]')?.focus());
 
-const REQUIRED = new Set<Key>(['displayName', 'gender', 'birthDate', 'countryCode', 'city', 'occupation', 'education', 'heightCm', 'maritalStatus', 'bio']);
+/**
+ * Required to go on (owner, 20 Nov 2026): the essentials (city is optional now), the bio, and the lifestyle answers,
+ * which are not optional any more. The caste stays optional.
+ */
+const REQUIRED = new Set<Key>([
+  'displayName', 'gender', 'birthDate', 'countryCode', 'occupation', 'education', 'heightCm', 'maritalStatus', 'bio',
+  'diet', 'drinking', 'smoking', 'childrenPlan', 'familyInvolvement', 'communityOpenness',
+]);
 
-const toForm = (value: unknown): FormValue => (Array.isArray(value) ? value : value === null || value === undefined ? '' : String(value));
+/**
+ * The form holds the age under the birth date's key (owner, 20 Nov 2026: an age list, no birth date); it is sent as
+ * `age`, and the API keeps the birth date that many years ago.
+ */
+const toForm = (key: Key, value: unknown): FormValue =>
+  Array.isArray(value) ? value : value === null || value === undefined ? '' : key === 'birthDate' ? String(ageOn(String(value))) : String(value);
 function fromForm(key: Key, value: FormValue): unknown {
   if (Array.isArray(value)) return value;
   const text = value.trim();
   if (!text) return null;
-  return key === 'heightCm' ? Number(text) : text;
+  return key === 'heightCm' || key === 'birthDate' ? Number(text) : text;
 }
 const same = (a: FormValue, b: FormValue) => JSON.stringify(a) === JSON.stringify(b);
 
 function useStep(profile: ProfileView, fields: Key[]) {
-  const initial = Object.fromEntries(fields.map((key) => [key, toForm(profile.fields[key])])) as Record<Key, FormValue>;
+  const initial = Object.fromEntries(fields.map((key) => [key, toForm(key, profile.fields[key])])) as Record<Key, FormValue>;
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
@@ -65,7 +80,15 @@ function useStep(profile: ProfileView, fields: Key[]) {
       }
     },
   });
-  const set = <K extends Key>(key: K) => (value: FormValue) => setValues((current) => ({ ...current, [key]: value }));
+  const set = <K extends Key>(key: K) => (value: FormValue) => {
+    setValues((current) => ({ ...current, [key]: value }));
+    // An answer given clears that field's message; the rest stay until the next Continue or Save.
+    setErrors((current) => {
+      if (!(key in current)) return current;
+      const { [key]: _cleared, ...rest } = current;
+      return rest;
+    });
+  };
   const text = (key: Key) => values[key] as string;
   const list = (key: Key) => values[key] as string[];
 
@@ -84,11 +107,15 @@ function useStep(profile: ProfileView, fields: Key[]) {
         continue;
       }
       if (same(values[key], initial[key])) continue;
-      payload[key] = value;
+      if (key === 'birthDate') payload.age = value;
+      else payload[key] = value;
     }
-    const checked = profileFieldsSchema.safeParse(payload);
+    const checked = profileEditSchema.safeParse(payload);
     if (!checked.success) {
-      for (const issue of checked.error.issues) found[issue.path.join('.')] ??= issueMessage(issue as Parameters<typeof issueMessage>[0]);
+      for (const issue of checked.error.issues) {
+        const path = issue.path.join('.');
+        found[path === 'age' ? 'birthDate' : path] ??= issueMessage(issue as Parameters<typeof issueMessage>[0]);
+      }
     }
     setErrors(found);
     if (Object.keys(found).length) {
@@ -106,7 +133,13 @@ function useStep(profile: ProfileView, fields: Key[]) {
   }
   /** The server's field messages that are this part's. */
   const fail = (all: Record<string, string>) =>
-    setErrors(Object.fromEntries(Object.entries(all).filter(([key]) => (fields as string[]).includes(key) || key === 'caste')));
+    setErrors(
+      Object.fromEntries(
+        Object.entries(all)
+          .map(([key, message]) => [key === 'age' ? 'birthDate' : key, message] as const)
+          .filter(([key]) => (fields as string[]).includes(key) || key === 'caste'),
+      ),
+    );
   /** The wizard's view of this part (see Part). */
   const part = (extra: Record<string, unknown> = {}): Part => ({ collect: () => collect(extra, true), fail });
   return { values, set, text, list, errors, submit, part, saving: save.isPending, failed: save.error };
@@ -117,7 +150,8 @@ function Step({ title, intro, children, onSave, saving, failed, canEdit, flow }:
   if (flow.register) {
     // In the wizard: the demo's form block, a heading per part, its fields in .m-form-grid; the wizard saves it.
     return (
-      <section className="m-form-block" aria-labelledby={flow.heading ? flow.id : 'onboard-title'}>
+      // Named (a landmark) only with its own heading; without one the step's own section already names it.
+      <section className="m-form-block" aria-labelledby={flow.heading ? flow.id : undefined}>
         {flow.heading && <h3 id={flow.id}>{title}</h3>}
         {flow.intro && intro && <p className="m-small-print">{intro}</p>}
         <form
@@ -188,28 +222,42 @@ function Step({ title, intro, children, onSave, saving, failed, canEdit, flow }:
 const full = 'sm:col-span-2';
 
 function Essentials({ profile, flow }: { profile: ProfileView; flow: Flow }) {
-  const f = useStep(profile, ['displayName', 'gender', 'birthDate', 'countryCode', 'region', 'city', 'occupation', 'education', 'heightCm', 'maritalStatus', 'religion', 'languages', 'motherTongue']);
+  // Owner, 20 Nov 2026: this order, with height after education and the monthly income under it.
+  const f = useStep(profile, [
+    'displayName', 'gender', 'birthDate', 'maritalStatus', 'countryCode', 'region', 'city', 'occupation', 'education',
+    'heightCm', 'incomeRange', 'religion', 'motherTongue', 'languages',
+  ]);
   const inSriLanka = f.text('countryCode') === 'LK';
   flow.register?.(f.part());
   const { t } = useI18n();
-  const { genderLabels, maritalLabels, religionLabels } = useLabels();
+  const { educationLabels, genderLabels, incomeLabels, maritalLabels, religionLabels } = useLabels();
   const countries = useCountries();
+  const self = profile.management === 'self';
+  const age = Number(f.text('birthDate')) || null;
+  const height = Number(f.text('heightCm')) || null;
   return (
     <Step title={t('details.essentials.title')} intro={t('details.essentials.intro')} onSave={() => f.submit({}, flow.onContinue)} flow={flow} saving={f.saving} failed={f.failed} canEdit={profile.me.canEdit}>
-      <TextField label={t('details.name')} maxLength={60} value={f.text('displayName')} onChange={f.set('displayName')} error={f.errors.displayName} />
+      <TextField label={t(self ? 'details.name.self' : 'details.name')} maxLength={60} value={f.text('displayName')} onChange={f.set('displayName')} error={f.errors.displayName} />
       <SelectField label={t('details.gender')} value={f.text('gender')} onChange={f.set('gender')} options={options(genderLabels)} error={f.errors.gender} />
-      <TextField label={t('details.birthDate')} type="date" value={f.text('birthDate')} onChange={f.set('birthDate')} error={f.errors.birthDate} hint={t('details.birthDate.hint')} />
+      <SelectField label={t('details.age')} hint={t('details.age.hint')} value={f.text('birthDate')} onChange={f.set('birthDate')} options={ageOptions(t, age)} error={f.errors.birthDate} />
       <SelectField label={t('details.marital')} value={f.text('maritalStatus')} onChange={f.set('maritalStatus')} options={options(maritalLabels)} error={f.errors.maritalStatus} />
-      <SelectField
-        label={t('details.country')}
-        value={f.text('countryCode')}
-        onChange={(value) => {
-          f.set('countryCode')(value);
-          f.set('region')('');
-        }}
-        options={countries.map((country) => ({ value: country.code, label: country.name }))}
-        error={f.errors.countryCode}
-      />
+      <Field label={t('details.country')} error={f.errors.countryCode}>
+        {(id, describedBy) => (
+          <CountryCombobox
+            id={id}
+            countries={countries}
+            value={f.text('countryCode')}
+            onChange={(code) => {
+              if (code === f.text('countryCode')) return;
+              f.set('countryCode')(code);
+              f.set('region')('');
+            }}
+            invalid={Boolean(f.errors.countryCode)}
+            describedBy={describedBy}
+            placeholder={t('fields.typeToSearch')}
+          />
+        )}
+      </Field>
       {inSriLanka ? (
         <SelectField
           label={t('details.district')}
@@ -217,23 +265,56 @@ function Essentials({ profile, flow }: { profile: ProfileView; flow: Flow }) {
           onChange={f.set('region')}
           options={SRI_LANKA_DISTRICTS.map((district) => ({ value: district, label: suggestionLabel(t, 'district', district) }))}
           error={f.errors.region}
+          keepUnknown
         />
       ) : (
         <TextField label={t('details.region')} maxLength={80} value={f.text('region')} onChange={f.set('region')} error={f.errors.region} />
       )}
-      <TextField label={t('details.city')} maxLength={80} value={f.text('city')} onChange={f.set('city')} error={f.errors.city} />
-      <TextField label={t('details.height')} type="number" inputMode="decimal" step="0.1" min={100} max={230} value={f.text('heightCm')} onChange={f.set('heightCm')} error={f.errors.heightCm} />
-      <TextField label={t('details.occupation')} maxLength={100} value={f.text('occupation')} onChange={f.set('occupation')} error={f.errors.occupation} />
-      <TextField label={t('details.education')} maxLength={200} value={f.text('education')} onChange={f.set('education')} error={f.errors.education} />
+      <TextField label={t('details.city')} optional maxLength={80} value={f.text('city')} onChange={f.set('city')} error={f.errors.city} />
+      <ComboboxField
+        label={t('details.occupation')}
+        options={listOptions(t, 'occupation', OCCUPATIONS)}
+        value={f.text('occupation')}
+        onChange={f.set('occupation')}
+        placeholder={t('fields.typeToSearch')}
+        error={f.errors.occupation}
+      />
+      <SelectField
+        label={t('details.education')}
+        value={f.text('education')}
+        onChange={f.set('education')}
+        options={EDUCATION_LEVELS.map((level) => ({ value: level, label: educationLabels[level] }))}
+        error={f.errors.education}
+        keepUnknown
+      />
+      <SelectField label={t('details.height')} value={f.text('heightCm')} onChange={f.set('heightCm')} options={heightOptions(t, height)} error={f.errors.heightCm} />
+      <SelectField
+        label={t('details.income')}
+        hint={t('details.income.hint')}
+        value={f.text('incomeRange')}
+        onChange={f.set('incomeRange')}
+        options={options(incomeLabels)}
+        error={f.errors.incomeRange}
+      />
       <SelectField label={t('details.religion')} value={f.text('religion')} onChange={f.set('religion')} options={options(religionLabels)} error={f.errors.religion} />
-      <TextField label={t('details.motherTongue')} maxLength={80} value={f.text('motherTongue')} onChange={f.set('motherTongue')} error={f.errors.motherTongue} />
+      <ComboboxField
+        label={t('details.motherTongue')}
+        optional
+        options={listOptions(t, 'spokenLanguage', SPOKEN_LANGUAGES)}
+        value={f.text('motherTongue')}
+        onChange={f.set('motherTongue')}
+        placeholder={t('fields.typeToSearch')}
+        error={f.errors.motherTongue}
+      />
       <div className={full}>
-        <ChipPicker
+        <TagPickerField
           label={t('details.languages')}
           max={10}
+          maxLength={40}
           value={f.list('languages')}
           onChange={f.set('languages')}
-          options={SPOKEN_LANGUAGES.map((language) => ({ value: language, label: suggestionLabel(t, 'spokenLanguage', language) }))}
+          options={listOptions(t, 'spokenLanguage', SPOKEN_LANGUAGES)}
+          placeholder={t('details.languages.placeholder')}
           error={f.errors.languages}
         />
       </div>
@@ -242,10 +323,10 @@ function Essentials({ profile, flow }: { profile: ProfileView; flow: Flow }) {
 }
 
 function About({ profile, flow }: { profile: ProfileView; flow: Flow }) {
-  const f = useStep(profile, ['bio', 'values', 'hobbies', 'timeline', 'relocation', 'horoscopeImportance', 'incomeRange']);
+  const f = useStep(profile, ['bio', 'values', 'timeline', 'relocation', 'horoscopeImportance']);
   flow.register?.(f.part());
   const { t } = useI18n();
-  const { horoscopeLabels, incomeLabels, relocationLabels, timelineLabels, valueLabels } = useLabels();
+  const { horoscopeLabels, relocationLabels, timelineLabels, valueLabels } = useLabels();
   return (
     <Step
       title={t('details.about.title')}
@@ -259,45 +340,59 @@ function About({ profile, flow }: { profile: ProfileView; flow: Flow }) {
       <div className={full}>
         <ChipPicker label={t('details.values')} max={5} value={f.list('values')} onChange={f.set('values')} options={PROFILE_VALUES.map((value) => ({ value, label: valueLabels[value] }))} error={f.errors.values} />
       </div>
-      <div className={full}>
-        <ListField label={t('details.hobbies')} max={6} maxLength={50} placeholder={t('details.hobbies.placeholder')} value={f.list('hobbies')} onChange={f.set('hobbies')} error={f.errors.hobbies} />
-      </div>
       <SelectField label={t('details.timeline')} value={f.text('timeline')} onChange={f.set('timeline')} options={options(timelineLabels)} error={f.errors.timeline} />
       <SelectField label={t('details.relocation')} value={f.text('relocation')} onChange={f.set('relocation')} options={options(relocationLabels)} error={f.errors.relocation} />
       <SelectField label={t('details.horoscope')} value={f.text('horoscopeImportance')} onChange={f.set('horoscopeImportance')} options={options(horoscopeLabels)} error={f.errors.horoscopeImportance} />
-      <SelectField
-        label={t('details.income')}
-        hint={t('details.income.hint')}
-        value={f.text('incomeRange')}
-        onChange={f.set('incomeRange')}
-        options={options(incomeLabels)}
-        error={f.errors.incomeRange}
-      />
+    </Step>
+  );
+}
+
+/** "Life Beyond Work" (owner, 20 Nov 2026): up to six hobbies or interests, from the list or the member's own words. */
+function Beyond({ profile, flow }: { profile: ProfileView; flow: Flow }) {
+  const f = useStep(profile, ['hobbies']);
+  flow.register?.(f.part());
+  const { t } = useI18n();
+  return (
+    <Step title={t('details.beyond.title')} intro={t('details.beyond.intro')} onSave={() => f.submit({}, flow.onContinue)} flow={flow} saving={f.saving} failed={f.failed} canEdit={profile.me.canEdit}>
+      <div className={full}>
+        <TagPickerField
+          label={t('details.hobbies')}
+          max={6}
+          maxLength={50}
+          allowCustom
+          value={f.list('hobbies')}
+          onChange={f.set('hobbies')}
+          options={listOptions(t, 'hobby', HOBBIES)}
+          placeholder={t('details.hobbies.placeholder')}
+          hint={t('details.hobbies.hint')}
+          error={f.errors.hobbies}
+        />
+      </div>
     </Step>
   );
 }
 
 function Family({ profile, flow }: { profile: ProfileView; flow: Flow }) {
-  const f = useStep(profile, ['familyStory', 'motherName', 'motherOccupation', 'fatherName', 'fatherOccupation', 'sisters', 'brothers', 'familyInvolvement']);
+  const f = useStep(profile, ['familyStory', 'motherName', 'motherOccupation', 'fatherName', 'fatherOccupation', 'sisters', 'brothers']);
   flow.register?.(f.part());
   const { t } = useI18n();
-  const { involvementLabels } = useLabels();
+  const parents = listOptions(t, 'occupation', PARENT_OCCUPATIONS);
   return (
     <Step title={t('details.family.title')} intro={t('details.family.intro')} onSave={() => f.submit({}, flow.onContinue)} flow={flow} saving={f.saving} failed={f.failed} canEdit={profile.me.canEdit}>
       <TextAreaField className={full} label={t('details.familyStory')} maxLength={600} value={f.text('familyStory')} onChange={f.set('familyStory')} error={f.errors.familyStory} />
       <TextField label={t('details.motherName')} maxLength={80} value={f.text('motherName')} onChange={f.set('motherName')} error={f.errors.motherName} />
-      <TextField label={t('details.motherOccupation')} maxLength={100} value={f.text('motherOccupation')} onChange={f.set('motherOccupation')} error={f.errors.motherOccupation} />
+      <ComboboxField label={t('details.motherOccupation')} options={parents} value={f.text('motherOccupation')} onChange={f.set('motherOccupation')} placeholder={t('fields.typeToSearch')} error={f.errors.motherOccupation} />
       <TextField label={t('details.fatherName')} maxLength={80} value={f.text('fatherName')} onChange={f.set('fatherName')} error={f.errors.fatherName} />
-      <TextField label={t('details.fatherOccupation')} maxLength={100} value={f.text('fatherOccupation')} onChange={f.set('fatherOccupation')} error={f.errors.fatherOccupation} />
+      <ComboboxField label={t('details.fatherOccupation')} options={parents} value={f.text('fatherOccupation')} onChange={f.set('fatherOccupation')} placeholder={t('fields.typeToSearch')} error={f.errors.fatherOccupation} />
       <ListField label={t('details.sisters')} max={12} maxLength={100} placeholder={t('details.sisters.placeholder')} value={f.list('sisters')} onChange={f.set('sisters')} error={f.errors.sisters} />
       <ListField label={t('details.brothers')} max={12} maxLength={100} placeholder={t('details.brothers.placeholder')} value={f.list('brothers')} onChange={f.set('brothers')} error={f.errors.brothers} />
-      <SelectField label={t('details.involvement')} value={f.text('familyInvolvement')} onChange={f.set('familyInvolvement')} options={options(involvementLabels)} error={f.errors.familyInvolvement} />
     </Step>
   );
 }
 
 function Lifestyle({ profile, flow }: { profile: ProfileView; flow: Flow }) {
-  const f = useStep(profile, ['diet', 'smoking', 'drinking', 'childrenPlan', 'communityOpenness']);
+  // Owner, 20 Nov 2026: required, in this order: diet, drinking, smoking, children, family involvement, community, caste.
+  const f = useStep(profile, ['diet', 'drinking', 'smoking', 'childrenPlan', 'familyInvolvement', 'communityOpenness']);
   const savedCaste = profile.fields.caste?.value ?? '';
   // Section 6: "prefer not to say" is an explicit choice, and the default.
   const [share, setShare] = useState<'prefer_not' | 'share'>(savedCaste ? 'share' : 'prefer_not');
@@ -307,8 +402,7 @@ function Lifestyle({ profile, flow }: { profile: ProfileView; flow: Flow }) {
   const casteChanged = wanted !== savedCaste;
   flow.register?.(f.part(casteChanged ? { caste: wanted ? { value: wanted, consent } : null } : {}));
   const { t } = useI18n();
-  const { childrenLabels, communityLabels, dietLabels, habitLabels } = useLabels();
-  const notShared = t('details.notShared');
+  const { childrenLabels, communityLabels, dietLabels, habitLabels, involvementLabels } = useLabels();
   return (
     <Step
       title={t('details.lifestyle.title')}
@@ -319,13 +413,16 @@ function Lifestyle({ profile, flow }: { profile: ProfileView; flow: Flow }) {
       failed={f.failed}
       canEdit={profile.me.canEdit}
     >
-      <SelectField label={t('details.diet')} value={f.text('diet')} onChange={f.set('diet')} options={options(dietLabels)} placeholder={notShared} />
-      <SelectField label={t('details.children')} value={f.text('childrenPlan')} onChange={f.set('childrenPlan')} options={options(childrenLabels)} placeholder={notShared} />
-      <SelectField label={t('details.smoking')} value={f.text('smoking')} onChange={f.set('smoking')} options={options(habitLabels)} placeholder={notShared} />
-      <SelectField label={t('details.drinking')} value={f.text('drinking')} onChange={f.set('drinking')} options={options(habitLabels)} placeholder={notShared} />
-      <SelectField className={full} label={t('details.community')} value={f.text('communityOpenness')} onChange={f.set('communityOpenness')} options={options(communityLabels)} placeholder={notShared} />
+      <SelectField label={t('details.diet')} value={f.text('diet')} onChange={f.set('diet')} options={options(dietLabels)} error={f.errors.diet} />
+      <SelectField label={t('details.drinking')} value={f.text('drinking')} onChange={f.set('drinking')} options={options(habitLabels)} error={f.errors.drinking} />
+      <SelectField label={t('details.smoking')} value={f.text('smoking')} onChange={f.set('smoking')} options={options(habitLabels)} error={f.errors.smoking} />
+      <SelectField label={t('details.children')} value={f.text('childrenPlan')} onChange={f.set('childrenPlan')} options={options(childrenLabels)} error={f.errors.childrenPlan} />
+      <SelectField label={t('details.involvement')} value={f.text('familyInvolvement')} onChange={f.set('familyInvolvement')} options={options(involvementLabels)} error={f.errors.familyInvolvement} />
+      <SelectField label={t('details.community')} value={f.text('communityOpenness')} onChange={f.set('communityOpenness')} options={options(communityLabels)} error={f.errors.communityOpenness} />
       <fieldset className={`${full} flex flex-col gap-3 rounded-[12px] border border-dashed p-4`}>
-        <legend className="px-1 text-[13px] font-semibold">{t('details.caste')}</legend>
+        <legend className="px-1 text-[13px] font-semibold">
+          {t('details.caste')} <span className="m-optional">{t('fields.optional')}</span>
+        </legend>
         {(
           [
             ['prefer_not', t('details.caste.preferNot')],
@@ -366,7 +463,7 @@ function Lifestyle({ profile, flow }: { profile: ProfileView; flow: Flow }) {
   );
 }
 
-const STEP_IDS = ['details-essentials', 'details-about', 'details-family', 'details-lifestyle'] as const;
+const STEP_IDS = ['details-essentials', 'details-about', 'details-beyond', 'details-lifestyle', 'details-family'] as const;
 
 /** Brings the next step into view and moves focus to its heading, so keyboard and screen-reader users follow too. */
 function showStep(id: string) {
@@ -428,9 +525,11 @@ export function DetailsForm({ profile, onDone, part, saves, onSaved }: { profile
       {!profile.me.canEdit && <Notice>{t('details.viewOnly')}</Notice>}
       {saves && step.error instanceof ApiError && step.error.code !== 'VALIDATION' && <Notice tone="error">{errorMessage(step.error)}</Notice>}
       {show('essentials') && <Essentials profile={profile} flow={flow(0)} />}
+      {/* Owner, 20 Nov 2026: about the candidate, life beyond work, lifestyle and community, then family. */}
       {show('story') && <About profile={profile} flow={flow(1)} />}
-      {show('story') && <Family profile={profile} flow={flow(2)} />}
+      {show('story') && <Beyond profile={profile} flow={flow(2)} />}
       {(show('story') || part === 'lifestyle') && <Lifestyle profile={profile} flow={flow(3)} />}
+      {show('story') && <Family profile={profile} flow={flow(4)} />}
     </div>
   );
 }

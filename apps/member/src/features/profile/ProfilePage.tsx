@@ -3,10 +3,10 @@
  * private contacts, requests, its plan and payments, and the manager/candidate panel for
  * guardian-managed profiles.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Camera, Heart, ShieldCheck, UserRound, Users } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ageOn, type ProfileView } from '@fh/shared';
 import { TrustBadges } from '@/components/badges';
@@ -14,28 +14,29 @@ import { AppShell, Card, Loading, Notice, PageTitle } from '@/components/layout'
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ApiError, errorMessage, post } from '@/lib/api';
-import { keys, storeProfile, usePhotos, useProfile, useRules } from '@/lib/queries';
-import { queryClient } from '@/lib/query-client';
+import { storeProfile, usePhotos, useProfile, useRules } from '@/lib/queries';
 import { PlanPanel } from '@/features/billing/PlanPanel';
 import { ContactsPanel } from './ContactsPanel';
-import { DetailsForm, type Save } from './DetailsForm';
-import { Onboarding, type WizardStep } from './Onboarding';
-import { suggestionLabel, useLabels } from './options';
+import { DetailsForm } from './DetailsForm';
+import { formatHeight, suggestionLabel, useLabels } from './options';
 import { say, useI18n, type Translate } from '@/lib/i18n';
 import { PeoplePanel } from './PeoplePanel';
 import { PhotosPanel } from './PhotosPanel';
 import { DocumentCheck, PhoneCheck } from '@/features/trust/VerifyPage';
-import { essentialsDone, firstOpenTodo, inSetup, NextStep, ProfileSteps, SECTION_SLUGS, sectionFromSlug, sectionOpen, useSetupSteps, type ProfileSection, type SetupTab } from './SetupSteps';
+import { firstOpenTodo, inSetup, NextStep, ProfileSteps, SECTION_SLUGS, sectionFromSlug, sectionOpen, useSetupSteps, type ProfileSection, type SetupTab } from './SetupSteps';
+import { SetupWizard } from './SetupWizard';
 import { DeleteProfileCard, EngagedCard, PlanCard } from './StandingCards';
+
+/** Addresses that open the setup steps on a finished profile (its "Edit profile"): the steps' own and the older ones. */
+const EDIT_SLUGS = new Set(['role', 'essentials', 'story', 'privacy', 'details', 'verify']);
 
 export default function ProfilePage() {
   const { id = '', section } = useParams();
   const profile = useProfile(id);
   const { t } = useI18n();
-  // The demo's wizard: for a draft being set up (all but its plan and manager/candidate sections), and for editing a
-  // published profile (its details, story and privacy steps; "Edit profile" opens it, as in the demo).
-  const editing = section === 'details' || section === 'story' || section === 'photos' || section === 'verify';
-  if (profile.data && profile.data.me.canEdit && (inSetup(profile.data) ? section !== 'plan' && section !== 'people' : editing))
+  // The setup wizard (SetupWizard.tsx): for a profile being set up (all but its plan and manager/candidate sections),
+  // and for editing a finished one (its steps; "Edit profile" opens it, as in the demo).
+  if (profile.data && profile.data.me.canEdit && (inSetup(profile.data) ? section !== 'plan' && section !== 'people' : EDIT_SLUGS.has(section ?? '')))
     return (
       <AppShell onboarding>
         <SetupWizard profile={profile.data} />
@@ -43,8 +44,7 @@ export default function ProfilePage() {
     );
   return (
     <AppShell width="wide">
-      {/* Not in the demo (one profile per account there): back to this account's profiles. The Membership page has its
-          own way back, to this profile. */}
+      {/* Not in the demo: back to this account's profile list. The Membership page has its own way back. */}
       {section !== 'plan' && (
         <Link to="/" className="m-text">
           {t('verify.back')}
@@ -60,107 +60,6 @@ export default function ProfilePage() {
         )}
       </div>
     </AppShell>
-  );
-}
-
-const WIZARD_OF: Partial<Record<ProfileSection, WizardStep>> = { details: 'essentials', story: 'story', verify: 'privacy', overview: 'review' };
-const SECTION_OF: Record<WizardStep, ProfileSection | null> = { role: null, essentials: 'details', story: 'story', privacy: 'verify', review: 'overview' };
-
-/**
- * A draft in the demo's five-step wizard (decision B3). Each step is an address of this page (…/details, …/story,
- * …/verify, …/publish), opens once the steps before it are complete, and saves as the member goes: Continue saves the
- * step's parts in turn, then opens the next step. Your role was chosen when the profile was created (/profiles/new).
- */
-function SetupWizard({ profile }: { profile: ProfileView }) {
-  const { section: slug } = useParams();
-  const navigate = useNavigate();
-  const { t } = useI18n();
-  const { steps } = useSetupSteps(profile);
-  const saves = useRef<Save | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const todo = firstOpenTodo(profile, steps);
-  const fallback: ProfileSection = todo === 'details' && essentialsDone(profile) ? 'story' : todo;
-  const asked = sectionFromSlug(slug);
-  const wanted: ProfileSection = asked === 'photos' ? 'story' : (asked ?? fallback);
-  const current: ProfileSection = WIZARD_OF[wanted] && sectionOpen(profile, steps, wanted) ? wanted : fallback;
-  const step = WIZARD_OF[current] ?? 'essentials';
-  useEffect(() => {
-    if (slug !== SECTION_SLUGS[current]) navigate(`/profiles/${profile.id}/${SECTION_SLUGS[current]}`, { replace: true });
-  }, [slug, current, profile.id, navigate]);
-  const isOpen = (option: WizardStep) => {
-    const target = SECTION_OF[option];
-    return target !== null && sectionOpen(profile, steps, target);
-  };
-  const go = (next: ProfileSection) => {
-    setError(null);
-    navigate(`/profiles/${profile.id}/${SECTION_SLUGS[next]}`, { state: { stepChanged: true } });
-  };
-  // A step opened from the wizard (not a fresh page load): back to the top and focus on its title, so keyboard and
-  // screen-reader users follow. The page remounts on every address (App's error boundary is keyed by it), so the
-  // navigation carries the flag.
-  const { state } = useLocation();
-  const stepChanged = Boolean((state as { stepChanged?: boolean } | null)?.stepChanged);
-  useEffect(() => {
-    if (!stepChanged) return;
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    document.getElementById('onboard-title')?.focus({ preventScroll: true });
-  }, [step, stepChanged]);
-  const save = (after: () => void) => (saves.current ? saves.current(after) : after());
-  const heads: Record<WizardStep, { kicker: string; title: string; lead?: string }> = {
-    role: { kicker: t('onboard.role.kicker'), title: t('create.who.title') },
-    essentials: { kicker: t('onboard.essentials.kicker'), title: t('onboard.essentials.title'), lead: t('details.essentials.intro') },
-    story: { kicker: t('onboard.story.kicker'), title: t('onboard.story.title'), lead: t('details.about.intro') },
-    privacy: { kicker: t('onboard.privacy.kicker'), title: t('onboard.privacy.title') },
-    review: { kicker: t('onboard.review.kicker'), title: t('onboard.review.title') },
-  };
-  // A published profile being edited: every step is open, Review is its profile page, and leaving goes back there.
-  const home = inSetup(profile) ? '/' : `/profiles/${profile.id}`;
-  const back: Record<WizardStep, () => void> = {
-    role: () => navigate(home),
-    essentials: () => navigate(home),
-    story: () => go('details'),
-    privacy: () => go('story'),
-    review: () => go('verify'),
-  };
-  const next: Partial<Record<WizardStep, () => void>> = {
-    // Saved: on to the next step, or (if the server still finds something missing) say so instead of staying silently.
-    essentials: () =>
-      save(() => (essentialsDone(queryClient.getQueryData<ProfileView>(keys.profile(profile.id)) ?? profile) ? go('story') : setError(t('onboard.notOpen')))),
-    story: () => save(() => go('verify')),
-    privacy: () => (isOpen('review') ? go('overview') : setError(t('onboard.notOpen'))),
-  };
-  saves.current = null;
-  return (
-    <Onboarding
-      step={step}
-      isOpen={isOpen}
-      onStep={(option) => {
-        const target = SECTION_OF[option];
-        if (target) go(target);
-      }}
-      {...heads[step]}
-      error={error}
-      back={back[step]}
-      next={next[step]}
-      onSaveLater={() => (step === 'essentials' || step === 'story' ? save(() => navigate(home)) : navigate(home))}
-    >
-      {step === 'essentials' && <DetailsForm profile={profile} part="essentials" saves={saves} />}
-      {step === 'story' && (
-        <>
-          <DetailsForm profile={profile} part="story" saves={saves} />
-          <PhotosPanel profile={profile} />
-        </>
-      )}
-      {step === 'privacy' && (
-        <>
-          <ContactsPanel profile={profile}>
-            {profile.publisher?.isMe && <PhoneCheck embedded suggested={profile.contacts.find((c) => c.kind === 'phone' && c.person === profile.me.role)?.value} />}
-          </ContactsPanel>
-          {profile.publisher?.isMe && <DocumentCheck />}
-        </>
-      )}
-      {step === 'review' && <Overview profile={profile} onOpenPlans={() => navigate(`/profiles/${profile.id}/plan`)} onOpen={go} />}
-    </Onboarding>
   );
 }
 
@@ -336,9 +235,9 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
   const notShared = t('details.notShared');
   const listOr = (items: string[] | undefined | null) => (items?.length ? items.join(', ') : notShared);
   const facts: [string, string][] = [
-    [t('details.height'), f.heightCm ? `${f.heightCm} cm` : notShared],
+    [t('details.height'), f.heightCm ? formatHeight(t, Number(f.heightCm)) : notShared],
     [t('details.income'), f.incomeRange ? labels.incomeLabels[f.incomeRange] : notShared],
-    [t('details.education'), f.education || notShared],
+    [t('details.education'), f.education ? suggestionLabel(t, 'education', f.education) : notShared],
     [t('details.timeline'), f.timeline ? labels.timelineLabels[f.timeline] : notShared],
     [t('details.languages'), listOr(f.languages?.map((language) => suggestionLabel(t, 'spokenLanguage', language)))],
     [t('details.marital'), f.maritalStatus ? labels.maritalLabels[f.maritalStatus] : notShared],
@@ -347,9 +246,9 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
   ];
   const family: [string, string][] = [
     [t('details.motherName'), f.motherName || notShared],
-    [t('details.motherOccupation'), f.motherOccupation || notShared],
+    [t('details.motherOccupation'), f.motherOccupation ? suggestionLabel(t, 'occupation', f.motherOccupation) : notShared],
     [t('details.fatherName'), f.fatherName || notShared],
-    [t('details.fatherOccupation'), f.fatherOccupation || notShared],
+    [t('details.fatherOccupation'), f.fatherOccupation ? suggestionLabel(t, 'occupation', f.fatherOccupation) : notShared],
     [t('details.sisters'), listOr(f.sisters)],
     [t('details.brothers'), listOr(f.brothers)],
     [t('details.involvement'), f.familyInvolvement ? labels.involvementLabels[f.familyInvolvement] : notShared],
@@ -385,7 +284,7 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
                 {name}
                 {f.birthDate ? `, ${ageOn(f.birthDate)}` : ''}
               </h2>
-              <p>{[f.occupation, f.city].filter(Boolean).join(' · ')}</p>
+              <p>{[f.occupation && suggestionLabel(t, 'occupation', f.occupation), f.city ?? (f.region && suggestionLabel(t, 'district', f.region))].filter(Boolean).join(' · ')}</p>
               <span className="m-tag">
                 <Users size={13} aria-hidden="true" />
                 {roleLine(t, labels.relationshipLabels, profile)}
@@ -452,7 +351,7 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
             {Boolean(f.hobbies?.length) && (
               <div className="m-values">
                 {f.hobbies!.map((hobby) => (
-                  <span key={hobby}>{hobby}</span>
+                  <span key={hobby}>{suggestionLabel(t, 'hobby', hobby)}</span>
                 ))}
               </div>
             )}
@@ -537,6 +436,7 @@ function Overview({ profile, onOpenPlans, onOpen }: { profile: ProfileView; onOp
         </Notice>
       )}
 
+      {profile.publishPending && <Notice title={t('profile.publishPending.title')}>{t('profile.publishPending.body')}</Notice>}
       <Card>
         <h2 className="font-serif text-2xl">{t('profile.publishing')}</h2>
         {profile.status === 'published' ? (
