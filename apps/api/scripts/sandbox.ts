@@ -35,6 +35,7 @@ import * as schema from '../src/db/schema/index.ts';
 import type { Deps } from '../src/http.ts';
 import type { Messenger } from '../src/messaging/messenger.ts';
 import { createTurnstile } from '../src/middleware/turnstile.ts';
+import { withLoopbackTwins } from '../src/lib/loopback.ts';
 import { processPhoto } from '../src/storage/images.ts';
 import { newObjectKey, type Storage } from '../src/storage/storage.ts';
 
@@ -83,7 +84,7 @@ const config: Config = {
   nodeEnv: 'development',
   apiUrl: `http://localhost:${API_PORT}`,
   memberAppUrl: `${MEMBER_ORIGIN}/app`,
-  allowedOrigins: [MEMBER_ORIGIN],
+  allowedOrigins: withLoopbackTwins([MEMBER_ORIGIN]),
   authSecret: randomBytes(32).toString('base64'),
   rateLimit: true,
   clientIpHeader: null,

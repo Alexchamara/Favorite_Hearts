@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SMS_PROVIDERS } from '@fh/shared';
 import type { Config } from './config.ts';
+import { withLoopbackTwins } from './lib/loopback.ts';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
@@ -112,7 +113,10 @@ export function configFromEnv(): Config {
     nodeEnv: env.NODE_ENV,
     apiUrl: env.API_URL,
     memberAppUrl: env.MEMBER_APP_URL.replace(/\/$/, ''),
-    allowedOrigins: env.ALLOWED_ORIGINS,
+    // In development the same origins also under the other loopback name (lib/loopback.ts); never the admin site.
+    allowedOrigins: isProduction
+      ? env.ALLOWED_ORIGINS
+      : withLoopbackTwins(env.ALLOWED_ORIGINS).filter((origin) => !env.ADMIN_URL || origin !== new URL(env.ADMIN_URL).origin),
     authSecret: env.BETTER_AUTH_SECRET,
     rateLimit: true,
     clientIpHeader: env.CLIENT_IP_HEADER ?? null,
