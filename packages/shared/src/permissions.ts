@@ -36,7 +36,6 @@ export const PERMISSIONS = {
   /** A ban: the account deleted now, its email and phone barred for 6 months (decision A6). */
   'members.ban': ['owner'],
   /** More than 3 managed profiles for one manager (section 5: only with the owner's approval). */
-  'members.capacity': ['owner'],
   /** The overview: what waits and for how long (the owner also sees payments, alerts and problems). */
   'overview.read': ['owner', 'backup_reviewer'],
   /** The email outbox: failed and queued emails, retry or cancel. */

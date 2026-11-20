@@ -357,13 +357,15 @@ describe('deleting a profile (section 8)', () => {
   });
 
   test('the candidate decides: a manager hands a joined candidate’s profile over, and deletes only one nobody joined', async () => {
+    // One profile per account (owner, 20 Nov 2026): the one nobody joined first, then, once it is deleted, one whose
+    // candidate joins.
     const sunil = await verifiedClient('sunil@example.test', 'Sunil');
-    const joined = await managedProfile(sunil, 'Nimali', 'nimali@example.test');
     const unclaimed = await managedProfile(sunil, 'Tharu');
-
-    rejected(await sunil.post(`/api/v1/profiles/${joined.profileId}/delete`, { confirm: true }), 403, 'CANDIDATE_DECIDES');
     rejected(await sunil.post(`/api/v1/profiles/${unclaimed.profileId}/hand-over`), 409, 'NO_CANDIDATE');
     ok(await sunil.post(`/api/v1/profiles/${unclaimed.profileId}/delete`, { confirm: true }), 204);
+
+    const joined = await managedProfile(sunil, 'Nimali', 'nimali@example.test');
+    rejected(await sunil.post(`/api/v1/profiles/${joined.profileId}/delete`, { confirm: true }), 403, 'CANDIDATE_DECIDES');
 
     ok(await sunil.post(`/api/v1/profiles/${joined.profileId}/hand-over`), 204);
     rejected(await sunil.get(`/api/v1/profiles/${joined.profileId}`), 404, 'NOT_FOUND');
@@ -458,17 +460,24 @@ describe('deleting an account (section 8)', () => {
   });
 
   test('a manager’s account: a profile its candidate joined passes to them with its plan, the others are deleted', async () => {
+    // One profile per account (owner, 20 Nov 2026): two managers, one whose candidate joined and one nobody joined.
     const kumari = await verifiedClient('kumari@example.test', 'Kumari');
     const joined = await managedProfile(kumari, 'Dinithi', 'dinithi@example.test');
-    const alone = await managedProfile(kumari, 'Hasini');
+    const kamani = await verifiedClient('kamani@example.test', 'Kamani');
+    const alone = await managedProfile(kamani, 'Hasini');
     ok(await grant(joined.profileId), 201);
 
     const preview = ok(await kumari.get('/api/v1/account/deletion'));
     assert.deepEqual(
       preview.profiles.map((p: { displayName: string; outcome: string; candidateName: string | null }) => [p.displayName, p.outcome, p.candidateName]),
-      [['Dinithi', 'handed_over', 'Dinithi'], ['Hasini', 'deleted', null]],
+      [['Dinithi', 'handed_over', 'Dinithi']],
     );
-    assert.deepEqual(ok(await deleteAccount(kumari)), { profilesDeleted: 1, profilesHandedOver: 1 });
+    assert.deepEqual(ok(await deleteAccount(kumari)), { profilesDeleted: 0, profilesHandedOver: 1 });
+    assert.deepEqual(
+      ok(await kamani.get('/api/v1/account/deletion')).profiles.map((p: { displayName: string; outcome: string }) => [p.displayName, p.outcome]),
+      [['Hasini', 'deleted']],
+    );
+    assert.deepEqual(ok(await deleteAccount(kamani)), { profilesDeleted: 1, profilesHandedOver: 0 });
 
     const view = ok(await joined.candidate!.get(`/api/v1/profiles/${joined.profileId}`));
     assert.equal(view.management, 'self');

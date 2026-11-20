@@ -467,26 +467,31 @@ describe('managers and candidates (section 5)', () => {
       assert.equal(after.edited.length, 0);
     }));
 
-  test('a manager runs at most 3 profiles unless the owner raises the limit', () =>
+  test('one profile per account, its own or one it manages (owner, 20 Nov 2026)', () =>
     scenario(async (as) => {
-      const createManaged = () =>
-        as(maya, async (tx) => {
+      const create = (who: Actor, management: 'self' | 'manager') =>
+        as(who, async (tx) => {
           const id = randomUUID();
-          await tx.insert(s.profile).values({ id, management: 'manager', createdByUserId: u.maya });
-          await tx.insert(s.profileManager).values({ profileId: id, managerUserId: u.maya, relationship: 'mother', authorityDeclaredAt: new Date() });
+          if (management === 'self') {
+            await tx.insert(s.profile).values({ id, management: 'self', createdByUserId: who.userId, candidateUserId: who.userId });
+          } else {
+            await tx.insert(s.profile).values({ id, management: 'manager', createdByUserId: who.userId });
+            await tx.insert(s.profileManager).values({ profileId: id, managerUserId: who.userId, relationship: 'mother', authorityDeclaredAt: new Date() });
+          }
         });
-      await createManaged();
-      await createManaged();
-      await denied(createManaged(), /manager_capacity_reached/);
-      await as(olga, (tx) => tx.update(s.memberAccount).set({ maxManagedProfiles: 4 }).where(eq(s.memberAccount.userId, u.maya)));
-      await createManaged();
+      // Maya manages Chandi's profile, so she can make neither her own nor a second managed one.
+      await denied(create(maya, 'self'), /one_profile_per_account/);
+      await denied(create(maya, 'manager'), /one_profile_per_account/);
+      // Rex no longer manages Ruth's profile: he may make one, but only one.
+      await create(rex, 'manager');
+      await denied(create(rex, 'manager'), /one_profile_per_account/);
     }));
 
   test("a manager cannot attach to someone else's profile", () =>
     scenario(async (as) => {
       await denied(
-        as(maya, (tx) =>
-          tx.insert(s.profileManager).values({ profileId: P.A, managerUserId: u.maya, relationship: 'guardian', authorityDeclaredAt: new Date() }),
+        as(rex, (tx) =>
+          tx.insert(s.profileManager).values({ profileId: P.A, managerUserId: u.rex, relationship: 'guardian', authorityDeclaredAt: new Date() }),
         ),
         RLS,
       );
@@ -715,6 +720,14 @@ describe('invariants', () => {
       await denied(as(alice, (tx) => tx.update(s.memberAccount).set({ status: 'active', maxManagedProfiles: 9 }).where(mine)), /only the owner/);
       await denied(as(alice, (tx) => tx.update(s.memberAccount).set({ status: 'deleted' }).where(mine)), /only staff/);
       await as(alice, (tx) => tx.update(s.memberAccount).set({ locale: 'si' }).where(mine));
+    }));
+
+  test('members can finish a profile’s setup but not undo it, nor publish through the waiting-profiles function', () =>
+    scenario(async (as) => {
+      const dave_ = eq(s.profile.id, P.D);
+      await as(dave, (tx) => tx.update(s.profile).set({ setupCompletedAt: new Date() }).where(dave_));
+      await denied(as(dave, (tx) => tx.update(s.profile).set({ setupCompletedAt: null }).where(dave_)), /cannot be undone/);
+      await denied(as(dave, (tx) => tx.execute(sql`select app.publish_finished_profiles(${u.dave})`)), /permission denied/);
     }));
 
   test('reports stay hidden from the reported member', () =>

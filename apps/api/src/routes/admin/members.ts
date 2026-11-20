@@ -170,7 +170,6 @@ members.get('/:userId', async (c) => {
       status: account!.status,
       locale: account!.locale,
       residenceCountry: account!.residenceCountry,
-      maxManagedProfiles: account!.maxManagedProfiles,
       suspendedAt: isoDate(account!.suspendedAt),
       suspensionReason: account!.suspensionReason,
       createdAt: account!.createdAt.toISOString(),
@@ -247,17 +246,6 @@ members.post('/:userId/sign-out', async (c) => {
     .returning({ id: session.id });
   await withActor(c, (tx) => audit(c, tx, { action: 'member.signed_out', entityType: 'account', entityId: person.id, reason, metadata: { sessions: ended.length } }));
   return c.json({ ended: ended.length });
-});
-
-members.put('/:userId/capacity', requireStaff('owner'), async (c) => {
-  const { max, reason } = parse(reasonSchema.extend({ max: z.number().int().min(1).max(10) }), await readJson(c));
-  const person = await memberOf(c, c.req.param('userId'));
-  await withActor(c, async (tx) => {
-    const [before] = await tx.select({ max: memberAccount.maxManagedProfiles }).from(memberAccount).where(eq(memberAccount.userId, person.id));
-    await tx.update(memberAccount).set({ maxManagedProfiles: max }).where(eq(memberAccount.userId, person.id));
-    await audit(c, tx, { action: 'member.capacity_changed', entityType: 'account', entityId: person.id, reason, metadata: { before: before?.max, after: max } });
-  });
-  return c.json({ maxManagedProfiles: max });
 });
 
 members.post('/:userId/ban', requireStaff('owner'), async (c) => {

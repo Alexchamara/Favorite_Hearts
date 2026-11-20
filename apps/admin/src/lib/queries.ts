@@ -109,7 +109,6 @@ export type MemberDetail = {
     status: 'active' | 'suspended' | 'deleted';
     locale: string;
     residenceCountry: string | null;
-    maxManagedProfiles: number;
     suspendedAt: string | null;
     suspensionReason: string | null;
     createdAt: string;

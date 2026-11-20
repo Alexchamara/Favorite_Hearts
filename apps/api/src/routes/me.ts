@@ -27,7 +27,7 @@ me.get('/', async (c) => {
     phoneNumberVerified: Boolean(user.phoneNumberVerified),
     staffRole: c.var.staffRole,
     twoFactorEnabled: Boolean(user.twoFactorEnabled),
-    memberAccount: account ? { status: account.status, locale: account.locale, maxManagedProfiles: account.maxManagedProfiles } : null,
+    memberAccount: account ? { status: account.status, locale: account.locale } : null,
   });
 });
 

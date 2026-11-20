@@ -12,7 +12,7 @@
  * A text may hold {name} placeholders. Plural texts are stored as `key_one` and `key_other` and chosen with `count`.
  */
 import { MAX_PAYMENT_PROOFS, RENEWAL_GRACE_DAYS, RENEWAL_WINDOW_DAYS } from './billing.ts';
-import { DEFAULT_MANAGER_CAPACITY, DOCUMENT_RETENTION_DAYS, LOCALES, INVITATION_TTL_HOURS, MAX_PHOTOS, MAX_SOCIAL_LINKS } from './domain.ts';
+import { DOCUMENT_RETENTION_DAYS, LOCALES, INVITATION_TTL_HOURS, MAX_PHOTOS, MAX_SOCIAL_LINKS } from './domain.ts';
 import { CODE_LENGTH, CODE_TTL_SECONDS } from './login-channels.ts';
 import { LOGIN_LOCK_MINUTES, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_RESET_MINUTES } from './password.ts';
 import { MAX_AGE, MAX_HEIGHT_CM, MIN_AGE, MIN_HEIGHT_CM } from './profile.ts';
@@ -71,7 +71,6 @@ export const TEXT_CONSTANTS: Record<string, string | number> = {
   maxPhotos: MAX_PHOTOS,
   maxSocialLinks: MAX_SOCIAL_LINKS,
   maxPaymentProofs: MAX_PAYMENT_PROOFS,
-  managerCapacity: DEFAULT_MANAGER_CAPACITY,
   invitationHours: INVITATION_TTL_HOURS,
   requestCooldownDays: REQUEST_COOLDOWN_DAYS,
   shortlistLimit: SHORTLIST_LIMIT,

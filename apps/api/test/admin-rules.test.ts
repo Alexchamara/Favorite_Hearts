@@ -71,7 +71,7 @@ describe('the rules screen', () => {
     assert.deepEqual(ok(await t.client().get('/api/v1/rules')).rules, DEFAULT_RULES);
     rejected(await reviewer.get('/settings'), 403, 'FORBIDDEN');
     const { settings } = ok(await owner.get('/settings'));
-    assert.equal(settings.length, 8);
+    assert.equal(settings.length, 7);
     assert.ok(settings.every((s: { value: number; default: number }) => s.value === s.default));
 
     rejected(await owner.put('/settings/shortlist_limit', { value: 1000, reason: 'Too many' }), 400, 'VALIDATION');
@@ -134,16 +134,6 @@ describe('each rule changes what happens', () => {
     rejected(await asker.client.post(`/api/v1/profiles/${asker.profileId}/interests`, again), 409, 'REQUEST_COOLDOWN');
     ok(await setRule('request_cooldown_days', 1));
     ok(await asker.client.post(`/api/v1/profiles/${asker.profileId}/interests`, again), 201);
-  });
-
-  test('managers: new accounts get the new limit; existing ones keep theirs', async () => {
-    const before = await t.client().signIn('before-change@example.test', 'Before');
-    ok(await before.get('/api/v1/profiles'));
-    ok(await setRule('default_manager_capacity', 4));
-    const after = await t.client().signIn('after-change@example.test', 'After');
-    ok(await after.get('/api/v1/profiles'));
-    assert.equal(ok(await after.get('/api/v1/me')).memberAccount.maxManagedProfiles, 4);
-    assert.equal(ok(await before.get('/api/v1/me')).memberAccount.maxManagedProfiles, 3);
   });
 
   test('renewals: the window and the grace are read by the database rules', async () => {

@@ -179,6 +179,11 @@ export const profile = pgTable(
     candidateObjectionAt: at('candidate_objection_at'),
     /** Set once by a trigger on first publication; never bumped by later edits (spec 6.1). */
     firstPublishedAt: at('first_published_at'),
+    /**
+     * When the member finished the setup steps (owner, 20 Nov 2026). A finished draft publishes by itself once the
+     * publisher's checks are done (drizzle/0026). Members can set it, never clear it.
+     */
+    setupCompletedAt: at('setup_completed_at'),
     /** §8: a deleted profile is an empty shell nobody operates or sees, kept 6 months for the records that point to it. */
     deletedAt: at('deleted_at'),
     version: integer('version').notNull().default(1),
@@ -213,7 +218,7 @@ export const profile = pgTable(
     check('profile_caste_needs_consent', sql`${t.caste} is null or ${t.casteConsentedAt} is not null`),
     check(
       'profile_published_complete',
-      sql`${t.status} <> 'published' or (${t.displayName} is not null and ${t.gender} is not null and ${t.birthDate} is not null and ${t.countryCode} is not null and ${t.city} is not null and ${t.occupation} is not null and ${t.education} is not null and ${t.heightCm} is not null and ${t.maritalStatus} is not null and ${t.bio} is not null and ${t.adultDeclaredAt} is not null)`,
+      sql`${t.status} <> 'published' or (${t.displayName} is not null and ${t.gender} is not null and ${t.birthDate} is not null and ${t.countryCode} is not null and ${t.occupation} is not null and ${t.education} is not null and ${t.heightCm} is not null and ${t.maritalStatus} is not null and ${t.bio} is not null and ${t.adultDeclaredAt} is not null)`,
     ),
   ],
 );

@@ -57,7 +57,7 @@ describe('the route table and the policy agree', () => {
 });
 
 describe('every admin route, every caller', () => {
-  test('the policy lists every admin screen’s routes', () => assert.ok(ADMIN_ROUTES.length >= 61, `${ADMIN_ROUTES.length} routes`));
+  test('the policy lists every admin screen’s routes', () => assert.ok(ADMIN_ROUTES.length >= 60, `${ADMIN_ROUTES.length} routes`));
 
   test('a visitor and a member never get past the door', async () => {
     const visitor = t.adminClient();

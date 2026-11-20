@@ -10,13 +10,12 @@ import { fail, type Tx } from '../http.ts';
 export type ProfileRow = typeof profile.$inferSelect;
 type ContactRow = typeof privateContact.$inferSelect;
 
-/** Fields a profile needs before it can be published (spec 5.2–5.3). */
+/** Fields a profile needs before it can be published (spec 5.2–5.3; city optional since 20 Nov 2026). */
 const REQUIRED = [
   'displayName',
   'gender',
   'birthDate',
   'countryCode',
-  'city',
   'occupation',
   'education',
   'heightCm',
@@ -168,5 +167,7 @@ export async function ownProfileView(tx: Tx, id: string, userId: string): Promis
     contacts: contacts.map((contact) => contactView(contact, row.management)),
     invitation: isCandidate ? null : await invitationStatus(tx, id),
     missing,
+    setupCompletedAt: row.setupCompletedAt,
+    publishPending: Boolean(row.setupCompletedAt) && row.status === 'draft',
   };
 }

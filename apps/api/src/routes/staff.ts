@@ -65,12 +65,18 @@ staff.post('/verification/:id/decision', async (c) => {
       .where(and(eq(verificationCase.id, id), eq(verificationCase.status, 'pending')))
       .returning();
     if (!row) fail(409, 'ALREADY_DECIDED', 'api.staff.caseDecided');
+    // An approval publishes the member's finished profiles that were waiting for it (drizzle/0026). They were published
+    // in this transaction, so their first publication time is now(): recorded with the decision.
+    const autoPublished =
+      input.decision === 'approved'
+        ? rows<{ id: string }>(await tx.execute(sql`select id from profile where status = 'published' and first_published_at = now()`)).map((r) => r.id)
+        : [];
     await audit(c, tx, {
       action: `verification.${input.decision}`,
       entityType: 'verification_case',
       entityId: id,
       reason: input.decision === 'rejected' ? input.reason : undefined,
-      metadata: { before: 'pending', after: input.decision, documentType: row.documentType },
+      metadata: { before: 'pending', after: input.decision, documentType: row.documentType, ...(autoPublished.length && { autoPublished }) },
     });
     return row;
   });

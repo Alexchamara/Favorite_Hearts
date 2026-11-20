@@ -38,6 +38,9 @@ function codeProblem(status: string): never {
       fail(409, 'IS_MANAGER', 'api.invitation.isManager');
     case 'already_candidate':
       fail(409, 'ALREADY_CANDIDATE', 'api.invitation.alreadyCandidate');
+    case 'has_profile':
+      // One profile per account (owner, 20 Nov 2026): this account already manages another one.
+      fail(409, 'HAS_PROFILE', 'api.invitation.hasProfile');
     default:
       // One answer for every unusable link, so the token reveals nothing about the invitation.
       fail(404, 'INVITATION_INVALID', 'api.invitation.invalid');

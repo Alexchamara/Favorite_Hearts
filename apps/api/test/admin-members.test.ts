@@ -183,15 +183,6 @@ describe('photos and reported content (section 7)', () => {
 });
 
 describe('the owner’s own powers', () => {
-  test('only the owner raises a manager’s profile limit', async () => {
-    const mother = await t.client().signIn('mother@example.test', 'Mother');
-    ok(await mother.get('/api/v1/profiles'));
-    const me = ok(await mother.get('/api/v1/me'));
-    rejected(await reviewer.put(`/members/${me.id}/capacity`, { max: 5, reason: 'Four daughters' }), 403, 'FORBIDDEN');
-    ok(await owner.put(`/members/${me.id}/capacity`, { max: 5, reason: 'Four daughters' }));
-    assert.equal(ok(await owner.get(`/members/${me.id}`)).account.maxManagedProfiles, 5);
-  });
-
   test('a ban deletes the account now and bars its email and phone for 6 months (decision A6)', async () => {
     const scammer = await publishedMember('scam@example.test', 'Fake Name');
     rejected(await reviewer.post(`/members/${scammer.userId}/ban`, { reason: 'Scam', confirm: 'BAN' }), 403, 'FORBIDDEN');

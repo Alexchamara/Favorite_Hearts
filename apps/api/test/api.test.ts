@@ -143,11 +143,15 @@ describe('profiles (P01, A04, A05)', () => {
     rejected(await member.patch(`/api/v1/profiles/${profile.id}`, { version: profile.version, city: 'Galle' }), 409, 'VERSION_CONFLICT');
   });
 
-  test('a manager runs up to 3 profiles (A04)', async () => {
+  test('one profile per account, its own or one it manages (owner, 20 Nov 2026)', async () => {
     const manager = await t.client().signIn('malini@example.test', 'Malini');
-    for (let i = 0; i < 3; i += 1) await newProfile(manager, { management: 'manager', relationship: 'mother', authorityDeclared: true });
-    rejected(await manager.post('/api/v1/profiles', { management: 'manager', relationship: 'mother', authorityDeclared: true }), 409, 'MANAGER_LIMIT');
-    assert.equal(ok(await manager.get('/api/v1/profiles')).profiles.length, 3);
+    await newProfile(manager, { management: 'manager', relationship: 'mother', authorityDeclared: true });
+    rejected(await manager.post('/api/v1/profiles', { management: 'manager', relationship: 'mother', authorityDeclared: true }), 409, 'PROFILE_EXISTS');
+    rejected(await manager.post('/api/v1/profiles', { management: 'self', adultDeclared: true }), 409, 'PROFILE_EXISTS');
+    const own = await t.client().signIn('kamal@example.test', 'Kamal');
+    await newProfile(own);
+    rejected(await own.post('/api/v1/profiles', { management: 'manager', relationship: 'father', authorityDeclared: true }), 409, 'PROFILE_EXISTS');
+    assert.equal(ok(await manager.get('/api/v1/profiles')).profiles.length, 1);
   });
 });
 

@@ -5,7 +5,7 @@
 import { ArrowUpRight, Heart, Plus, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { DEFAULT_MANAGER_CAPACITY, type ProfileView } from '@fh/shared';
+import type { ProfileView } from '@fh/shared';
 import { TrustBadges } from '@/components/badges';
 import { AppLoading, AppShell, Card, kickerClass, Loading, Notice, PageTitle } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -70,13 +70,10 @@ function Dashboard() {
   if (profiles.isError) return <Notice tone="error">{errorMessage(profiles.error)}</Notice>;
 
   const list = profiles.data;
-  const ownProfile = list.find((p) => p.me.role === 'candidate');
-  const managed = list.filter((p) => p.me.role === 'manager');
   const latestCase = cases.data?.[0];
 
-  // This account's own limit (the owner may raise it, section 5).
-  const atLimit = managed.length >= (me.memberAccount?.maxManagedProfiles ?? DEFAULT_MANAGER_CAPACITY);
-  const canCreate = !ownProfile || !atLimit;
+  // One profile per account (owner, 20 Nov 2026): creating is offered only while there is none.
+  const canCreate = list.length === 0;
 
   return (
     <>
@@ -108,11 +105,6 @@ function Dashboard() {
         {list.map((profile) => (
           <ProfileCard key={profile.id} profile={profile} />
         ))}
-        {atLimit && (
-          <p className="text-sm text-muted-foreground">
-            {t('dashboard.limit', { count: managed.length })}
-          </p>
-        )}
       </div>
 
       <div className="flex flex-col gap-6">

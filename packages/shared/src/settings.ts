@@ -6,7 +6,7 @@
  * the defaults until it is rebuilt.
  */
 import { RENEWAL_GRACE_DAYS, RENEWAL_WINDOW_DAYS } from './billing.ts';
-import { DEFAULT_MANAGER_CAPACITY, MAX_PHOTOS } from './domain.ts';
+import { MAX_PHOTOS } from './domain.ts';
 import { REQUEST_COOLDOWN_DAYS, SHORTLIST_LIMIT } from './requests.ts';
 import { TEXT_CONSTANTS } from './text.ts';
 
@@ -92,16 +92,6 @@ export const PLATFORM_SETTINGS = {
     unit: 'days',
     textVar: 'renewalGraceDays',
     source: 'Owner, 29 Oct 2026',
-  },
-  default_manager_capacity: {
-    label: 'Profiles a manager can run (new accounts)',
-    help: 'For accounts made from now on. Existing accounts keep their own limit, which you change on the member page.',
-    min: 1,
-    max: 10,
-    default: DEFAULT_MANAGER_CAPACITY,
-    unit: 'profiles',
-    textVar: 'managerCapacity',
-    source: 'OWNER-DECISIONS section 5',
   },
 } as const satisfies Record<string, Setting>;
 

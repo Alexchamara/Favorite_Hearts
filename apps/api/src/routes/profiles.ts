@@ -1,27 +1,30 @@
 /**
- * The profiles a member operates: as the self-managed candidate, as a manager (up to 3, §5), or as
- * an invited candidate who joined. Everything runs through withActor, so row-level security and the
+ * The profile a member operates: as the self-managed candidate, as its manager, or as an invited candidate who
+ * joined. One per account since 20 Nov 2026 (owner; enforced in drizzle/0026). Everything runs through withActor, so row-level security and the
  * database triggers re-check each rule (drizzle/0003 and 0005).
  */
 import { randomUUID } from 'node:crypto';
-import { and, count, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import {
   contactSchema,
   contactUpdateSchema,
   deleteProfileSchema,
-  INVITATION_TTL_HOURS,
+  finishSetupSchema,
   invitationCreateSchema,
   managerPermissionsSchema,
   MAX_SOCIAL_LINKS,
+  normalizeEmail,
   profileCreateSchema,
   profileUpdateSchema,
+  setupMissing,
+  type FinishSetupResult,
 } from '@fh/shared';
 import { invitation, privateContact, profile, profileManager } from '../db/schema/members.ts';
-import { fail, parse, readJson, withActor, type AppEnv } from '../http.ts';
+import { fail, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { audit } from '../lib/audit.ts';
-import { invitationLink, newInvitationToken, tokenDigest } from '../lib/invitation-tokens.ts';
+import { issueInvitation } from '../lib/invitations.ts';
 import {
   actorRights,
   contactView,
@@ -30,15 +33,12 @@ import {
   ownProfileView,
   profilePeople,
   rows,
+  type ProfileRow,
 } from '../lib/profile-view.ts';
 import { cleanUpSoon } from '../lib/storage-cleanup.ts';
-import { SmsUnavailableError } from '../messaging/messenger.ts';
-import { invitationEmail, invitationSms } from '../messaging/templates.ts';
 import { requireMember, requireRecentSignIn } from '../middleware/session.ts';
-import { requestLanguage } from '../text.ts';
 
-/** Invitations a manager may send per profile in 24 hours (§5: "with a limit on resends"). */
-export const MAX_INVITATIONS_PER_DAY = 3;
+export { MAX_INVITATIONS_PER_DAY } from '../lib/invitations.ts';
 
 const uuid = z.uuid();
 const idParam = (value: string | undefined) => parse(uuid, value);
@@ -62,7 +62,13 @@ profiles.post('/', async (c) => {
   const input = parse(profileCreateSchema, await readJson(c));
   const userId = c.var.user!.id;
   const id = randomUUID();
+  if (input.management === 'manager' && input.candidateEmail && input.candidateEmail === normalizeEmail(c.var.user!.email ?? '')) {
+    fail(400, 'VALIDATION', 'api.validation', { candidateEmail: 'validation.candidateEmailIsYours' });
+  }
   const view = await withActor(c, async (tx) => {
+    // One profile per account (D4): a clear answer first; the database trigger is the guarantee.
+    const [existing] = rows<{ n: number }>(await tx.execute(sql`select count(*)::int as n from app.operated_profiles() as p(id) join profile on profile.id = p.id where profile.status <> 'deleted'`));
+    if ((existing?.n ?? 0) > 0) fail(409, 'PROFILE_EXISTS', 'api.rule.oneProfile');
     if (input.management === 'self') {
       await tx.insert(profile).values({
         id,
@@ -80,6 +86,16 @@ profiles.post('/', async (c) => {
         relationship: input.relationship,
         authorityDeclaredAt: new Date(),
       });
+      // The candidate's email: private, not shared, until the candidate joins and decides (owner, 20 Nov 2026).
+      if (input.candidateEmail) {
+        await tx.insert(privateContact).values({
+          profileId: id,
+          person: 'candidate',
+          kind: 'email',
+          value: input.candidateEmail,
+          shareWithConnections: false,
+        });
+      }
     }
     return ownProfileView(tx, id, userId);
   });
@@ -93,7 +109,7 @@ profiles.get('/:id', async (c) => {
 
 profiles.patch('/:id', async (c) => {
   const id = idParam(c.req.param('id'));
-  const { version, caste, adultDeclared, ...fields } = parse(profileUpdateSchema, await readJson(c));
+  const { version, caste, adultDeclared, age, ...fields } = parse(profileUpdateSchema, await readJson(c));
   const userId = c.var.user!.id;
   const view = await withActor(c, async (tx) => {
     const row = await operatedProfile(tx, id);
@@ -114,6 +130,9 @@ profiles.patch('/:id', async (c) => {
       .update(profile)
       .set({
         ...fields,
+        // An age is kept as the birth date that many years ago (owner, 20 Nov 2026), on the same clock as the
+        // age filters in discover.ts, so the age shown and searched is exactly the one chosen.
+        ...(age !== undefined && { birthDate: sql`(current_date - make_interval(years => ${age}))::date` as unknown as string }),
         ...(caste !== undefined && { caste: caste?.value ?? null, casteConsentedAt: caste ? new Date() : null }),
         ...(adultDeclared && { adultDeclaredAt: new Date() }),
       })
@@ -125,6 +144,29 @@ profiles.patch('/:id', async (c) => {
   return c.json(view);
 });
 
+/** What stops `row` from being published now, as the error the member sees; nothing when it can be published. */
+async function publishProblem(tx: Tx, row: ProfileRow): Promise<(() => never) | null> {
+  if (row.status === 'suspended') return () => fail(403, 'SUSPENDED', 'api.profile.suspended');
+  const contacts = await tx.select().from(privateContact).where(eq(privateContact.profileId, row.id));
+  const missing = missingForPublication(row, contacts);
+  if (missing.length) {
+    return () =>
+      fail(400, 'PROFILE_INCOMPLETE', 'api.profile.incomplete', Object.fromEntries(missing.map((key) => [key, 'validation.required' as const])));
+  }
+  if (row.candidateObjectionAt) return () => fail(409, 'CANDIDATE_OBJECTED', 'api.profile.candidateObjected');
+  const [{ verified } = { verified: false }] = rows<{ verified: boolean }>(
+    await tx.execute(sql`select app.publisher_verified(${row.id}) as verified`),
+  );
+  if (!verified) {
+    const publisher = (await profilePeople(tx, row.id)).publisher;
+    const phone = !publisher?.phoneVerified;
+    const document = publisher?.documentStatus !== 'approved';
+    const needs = phone && document ? 'both' : phone ? 'phone' : document ? 'document' : 'verification';
+    return () => fail(403, 'VERIFICATION_REQUIRED', `api.publish.${publisher?.isMe ? 'you' : 'manager'}.${needs}`);
+  }
+  return null;
+}
+
 /** Publish (or resume): complete profile, no candidate objection, verified publisher (§5). */
 profiles.post('/:id/publish', async (c) => {
   const id = idParam(c.req.param('id'));
@@ -132,29 +174,63 @@ profiles.post('/:id/publish', async (c) => {
   const view = await withActor(c, async (tx) => {
     const row = await operatedProfile(tx, id);
     if (!(await actorRights(tx, id)).canEdit) fail(403, 'CANNOT_EDIT', 'api.profile.cannotPublish');
-    if (row.status === 'suspended') fail(403, 'SUSPENDED', 'api.profile.suspended');
-    const contacts = await tx.select().from(privateContact).where(eq(privateContact.profileId, id));
-    const missing = missingForPublication(row, contacts);
-    if (missing.length) {
-      fail(400, 'PROFILE_INCOMPLETE', 'api.profile.incomplete', Object.fromEntries(missing.map((key) => [key, 'validation.required' as const])));
-    }
-    if (row.candidateObjectionAt) {
-      fail(409, 'CANDIDATE_OBJECTED', 'api.profile.candidateObjected');
-    }
-    const [{ verified } = { verified: false }] = rows<{ verified: boolean }>(
-      await tx.execute(sql`select app.publisher_verified(${id}) as verified`),
-    );
-    if (!verified) {
-      const publisher = (await profilePeople(tx, id)).publisher;
-      const phone = !publisher?.phoneVerified;
-      const document = publisher?.documentStatus !== 'approved';
-      const needs = phone && document ? 'both' : phone ? 'phone' : document ? 'document' : 'verification';
-      fail(403, 'VERIFICATION_REQUIRED', `api.publish.${publisher?.isMe ? 'you' : 'manager'}.${needs}`);
-    }
+    const problem = await publishProblem(tx, row);
+    if (problem) problem();
     await tx.update(profile).set({ status: 'published' }).where(eq(profile.id, id));
     return ownProfileView(tx, id, userId);
   });
   return c.json(view);
+});
+
+/**
+ * Step 5 of setting up (owner, 20 Nov 2026): the member confirms the details and goes into the platform. The profile
+ * publishes now if it can; otherwise it publishes by itself once the publisher's checks are done (drizzle/0026). A
+ * managed profile's candidate is invited at the email given in step 1. Finishing twice is harmless.
+ */
+profiles.post('/:id/finish-setup', async (c) => {
+  const id = idParam(c.req.param('id'));
+  parse(finishSetupSchema, await readJson(c));
+  const userId = c.var.user!.id;
+  const result = await withActor(c, async (tx): Promise<FinishSetupResult> => {
+    const row = await operatedProfile(tx, id);
+    if (!(await actorRights(tx, id)).canEdit) fail(403, 'CANNOT_EDIT', 'api.profile.cannotPublish');
+    if (row.setupCompletedAt) return { profile: await ownProfileView(tx, id, userId), published: row.status === 'published', invitation: 'skipped' };
+    if (row.status !== 'draft') fail(409, 'NOT_DRAFT', 'api.finish.notDraft');
+    const contacts = await tx.select().from(privateContact).where(eq(privateContact.profileId, id));
+    const missing = missingForPublication(row, contacts);
+    const steps = setupMissing(row as unknown as Record<string, unknown>);
+    const notReady = [...missing, ...steps.essentials, ...steps.story];
+    if (notReady.length) {
+      fail(400, 'SETUP_INCOMPLETE', 'api.finish.incomplete', Object.fromEntries([...new Set(notReady)].map((key) => [key, 'validation.required' as const])));
+    }
+    // The publisher's own checks must be done or under way: the phone verified and a document sent.
+    const publisher = (await profilePeople(tx, id)).publisher;
+    if (publisher?.isMe && (!publisher.phoneVerified || publisher.documentStatus === 'none' || publisher.documentStatus === 'rejected')) {
+      fail(403, 'VERIFICATION_REQUIRED', 'api.finish.needsChecks');
+    }
+    await tx.update(profile).set({ setupCompletedAt: new Date() }).where(eq(profile.id, id));
+    let published = false;
+    if (!(await publishProblem(tx, row))) {
+      await tx.update(profile).set({ status: 'published' }).where(eq(profile.id, id));
+      published = true;
+    }
+    // D2: invite the candidate at the email from step 1, once; a failed send does not undo finishing.
+    let invited: FinishSetupResult['invitation'] = 'skipped';
+    const email = contacts.find((contact) => contact.person === 'candidate' && contact.kind === 'email');
+    if (row.management === 'manager' && !row.candidateUserId && !row.candidateObjectionAt && email) {
+      const [sentBefore] = await tx.select({ n: count() }).from(invitation).where(eq(invitation.profileId, id));
+      if (!sentBefore?.n) {
+        try {
+          await tx.transaction((inner) => issueInvitation(c, inner as unknown as Tx, row, { channel: 'email', contact: email.value }));
+          invited = 'sent';
+        } catch {
+          invited = 'failed';
+        }
+      }
+    }
+    return { profile: await ownProfileView(tx, id, userId), published, invitation: invited };
+  });
+  return c.json(result);
 });
 
 /** Pause: hidden from discovery at any time (§7). */
@@ -308,53 +384,6 @@ profiles.post('/:id/hand-over', async (c) => {
 profiles.post('/:id/invitations', async (c) => {
   const id = idParam(c.req.param('id'));
   const input = parse(invitationCreateSchema, await readJson(c));
-  const { config, messenger } = c.var.deps;
-  const user = c.var.user!;
-  if (input.channel === 'phone' && !messenger.smsEnabled) {
-    fail(503, 'SMS_UNAVAILABLE', 'api.invite.smsUnavailable');
-  }
-  const sent = await withActor(c, async (tx) => {
-    const row = await operatedProfile(tx, id);
-    // One invitation at a time per profile, so the daily limit cannot be raced.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'invitation:' + id}))`);
-    if (row.management !== 'manager' || row.candidateUserId) fail(409, 'CANDIDATE_JOINED', 'api.invite.candidateJoined');
-    if (row.candidateObjectionAt) fail(409, 'CANDIDATE_OBJECTED', 'api.invite.candidateDeclined');
-    const [recent] = await tx
-      .select({ n: count() })
-      .from(invitation)
-      .where(and(eq(invitation.profileId, id), gt(invitation.createdAt, sql`now() - interval '24 hours'`)));
-    if ((recent?.n ?? 0) >= MAX_INVITATIONS_PER_DAY) {
-      fail(429, 'INVITATION_LIMIT', { key: 'api.invite.dailyLimit', vars: { max: MAX_INVITATIONS_PER_DAY } });
-    }
-    const token = newInvitationToken();
-    const [created] = await tx
-      .insert(invitation)
-      .values({
-        profileId: id,
-        issuedByUserId: user.id,
-        channel: input.channel,
-        contact: input.contact,
-        tokenHash: tokenDigest(token),
-        resendNumber: recent?.n ?? 0,
-      })
-      .returning();
-    // The invitation goes out in the language the manager is using (proposed; the candidate has no account yet).
-    const language = requestLanguage(c);
-    const wording = {
-      managerName: user.name || null,
-      candidateName: row.displayName,
-      link: invitationLink(config.memberAppUrl, token),
-      hours: INVITATION_TTL_HOURS,
-    };
-    // Sending inside the transaction: if delivery fails, the invitation is not kept.
-    try {
-      if (input.channel === 'email') await messenger.sendEmail({ to: input.contact, ...invitationEmail(language, wording) });
-      else await messenger.sendSms({ to: input.contact, body: invitationSms(language, wording) });
-    } catch (err) {
-      if (err instanceof SmsUnavailableError) fail(503, 'SMS_UNAVAILABLE', 'api.sms.unavailable');
-      fail(502, 'SEND_FAILED', 'api.invite.sendFailed');
-    }
-    return created!;
-  });
-  return c.json({ channel: sent.channel, contact: sent.contact, expiresAt: sent.expiresAt }, 201);
+  const sent = await withActor(c, async (tx) => issueInvitation(c, tx, await operatedProfile(tx, id), input));
+  return c.json(sent, 201);
 });

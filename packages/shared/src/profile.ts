@@ -25,6 +25,7 @@ import {
   SOCIAL_PLATFORMS,
   TIMELINES,
 } from './domain.ts';
+import { canonical, HOBBIES, OCCUPATIONS, PARENT_OCCUPATIONS, SPOKEN_LANGUAGES } from './lists.ts';
 
 export const MIN_AGE = 18;
 export const MAX_AGE = 100;
@@ -45,6 +46,8 @@ const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).nullable();
 const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values, { error: 'validation.chooseOption' });
 const upTo = <T extends z.ZodType>(item: T, max: number) => z.array(item).max(max);
+/** A value from one of the shared lists (lists.ts), stored in the list's own spelling when it matches one. */
+const listed = (list: readonly string[], min: number, max: number) => text(min, max).transform((value) => canonical(list, value));
 const birthDate = z.iso.date().refine((value) => {
   const age = ageOn(value);
   return age >= MIN_AGE && age <= MAX_AGE;
@@ -57,6 +60,24 @@ export const profileCreateSchema = z.discriminatedUnion('management', [
     relationship: z.enum(MANAGER_RELATIONSHIPS),
     /** §5 / §4: the manager declares the candidate is 18+ and that they may publish and share. */
     authorityDeclared: z.literal(true),
+    /**
+     * The candidate's email, optional (owner, 20 Nov 2026). Kept as a private, unshared contact; the candidate is
+     * invited there when the manager finishes setting the profile up.
+     */
+    candidateEmail: z
+      .string()
+      .trim()
+      .max(150)
+      .optional()
+      .transform((value, ctx) => {
+        if (!value) return undefined;
+        const email = normalizeEmail(value);
+        if (!email) {
+          ctx.addIssue({ code: 'custom', message: 'validation.candidateEmail' });
+          return z.NEVER;
+        }
+        return email;
+      }),
   }),
 ]);
 export type ProfileCreateInput = z.input<typeof profileCreateSchema>;
@@ -67,14 +88,20 @@ export const profileFieldsSchema = z
     displayName: text(2, 60),
     gender: choice(GENDERS),
     birthDate,
+    /**
+     * The candidate's age instead of a birth date (owner, 20 Nov 2026): the API stores the birth date that many years
+     * before today, so everything that works from the birth date keeps working. Never sent with birthDate.
+     */
+    age: z.number({ error: 'validation.candidateAge' }).int('validation.candidateAge').min(MIN_AGE, 'validation.candidateAge').max(MAX_AGE, 'validation.candidateAge'),
     countryCode: z
       .string()
       .trim()
       .toUpperCase()
       .regex(/^[A-Z]{2}$/, 'validation.country'),
     region: optionalText(80),
-    city: text(1, 80),
-    occupation: text(1, 100),
+    /** Optional since 20 Nov 2026 (owner): the district or region is enough. */
+    city: text(1, 80).nullable(),
+    occupation: listed(OCCUPATIONS, 1, 100),
     education: text(1, 200),
     heightCm: z
       .number({ error: 'validation.heightNumber' })
@@ -83,18 +110,19 @@ export const profileFieldsSchema = z
       .max(MAX_HEIGHT_CM, 'validation.heightRange'),
     maritalStatus: choice(MARITAL_STATUSES),
     religion: choice(RELIGIONS),
-    languages: upTo(text(1, 40), 10),
-    motherTongue: optionalText(80),
+    languages: upTo(listed(SPOKEN_LANGUAGES, 1, 40), 10),
+    motherTongue: listed(SPOKEN_LANGUAGES, 1, 80).nullable(),
     bio: text(20, 600),
     familyStory: optionalText(600),
     values: upTo(choice(PROFILE_VALUES), 5),
-    hobbies: upTo(text(1, 50), 6),
+    /** Picked from the hobby list or the member's own words, up to six. */
+    hobbies: upTo(listed(HOBBIES, 1, 50), 6),
     timeline: choice(TIMELINES),
     relocation: choice(RELOCATION_PREFERENCES),
     motherName: optionalText(80),
-    motherOccupation: optionalText(100),
+    motherOccupation: listed(PARENT_OCCUPATIONS, 1, 100).nullable(),
     fatherName: optionalText(80),
-    fatherOccupation: optionalText(100),
+    fatherOccupation: listed(PARENT_OCCUPATIONS, 1, 100).nullable(),
     sisters: upTo(text(1, 100), 12),
     brothers: upTo(text(1, 100), 12),
     incomeRange: choice(INCOME_RANGES),
@@ -118,11 +146,39 @@ export const profileFieldsSchema = z
   .partial()
   .strict();
 
-export const profileUpdateSchema = profileFieldsSchema.extend({
-  /** Optimistic concurrency (spec A05): the version the edit was based on. */
-  version: z.number().int().positive(),
-});
+const oneWayToGiveAge = (input: { age?: unknown; birthDate?: unknown }) => input.age === undefined || input.birthDate === undefined;
+
+/** The fields as the member edits them (no version): the app checks a step's values with it before saving. */
+export const profileEditSchema = profileFieldsSchema.refine(oneWayToGiveAge, { path: ['age'], error: 'validation.candidateAge' });
+
+export const profileUpdateSchema = profileFieldsSchema
+  .extend({
+    /** Optimistic concurrency (spec A05): the version the edit was based on. */
+    version: z.number().int().positive(),
+  })
+  .refine(oneWayToGiveAge, { path: ['age'], error: 'validation.candidateAge' });
 export type ProfileUpdateInput = z.input<typeof profileUpdateSchema>;
+
+/**
+ * What each setup step needs before the next one opens (owner, 20 Nov 2026). Religion and income always have a value
+ * (they default to "prefer not to say"); the lifestyle answers are required by the wizard and by Finish, not by
+ * publishing, so profiles published before keep their place.
+ */
+export const ESSENTIALS_REQUIRED = ['displayName', 'gender', 'birthDate', 'maritalStatus', 'countryCode', 'occupation', 'education', 'heightCm'] as const;
+export const STORY_REQUIRED = ['bio', 'diet', 'drinking', 'smoking', 'childrenPlan', 'familyInvolvement', 'communityOpenness'] as const;
+
+const blank = (value: unknown) => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+
+/** The required fields still empty, per step. */
+export function setupMissing(fields: Record<string, unknown>): { essentials: string[]; story: string[] } {
+  return {
+    essentials: ESSENTIALS_REQUIRED.filter((key) => blank(fields[key])),
+    story: STORY_REQUIRED.filter((key) => blank(fields[key])),
+  };
+}
+
+/** Step 5: the member confirms everything is right before finishing. */
+export const finishSetupSchema = z.object({ confirm: z.literal(true, { error: 'validation.confirmDetails' }) }).strict();
 
 /** Social links: a username or an HTTPS link, at most 300 characters (spec 5.3). */
 const SOCIAL_PREFIX: Record<(typeof SOCIAL_PLATFORMS)[number], string | null> = {

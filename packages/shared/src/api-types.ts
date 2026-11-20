@@ -45,8 +45,8 @@ export type MeView = {
   phoneNumberVerified: boolean;
   staffRole: StaffRole | null;
   twoFactorEnabled: boolean;
-  /** `maxManagedProfiles`: this account's own limit (3 by default; the owner may raise it, section 5). */
-  memberAccount: { status: string; locale: (typeof LOCALES)[number]; maxManagedProfiles: number } | null;
+  /** One profile per account since 20 Nov 2026 (owner), so there is no per-account profile limit any more. */
+  memberAccount: { status: string; locale: (typeof LOCALES)[number] } | null;
 };
 
 /** The three badges (OWNER-DECISIONS section 5), each meaning exactly one thing. */
@@ -63,7 +63,7 @@ export type ContactView = {
   shareWithConnections: boolean;
 };
 
-type ProfileFieldValues = Required<Omit<z.output<typeof profileFieldsSchema>, 'caste' | 'adultDeclared'>>;
+type ProfileFieldValues = Required<Omit<z.output<typeof profileFieldsSchema>, 'caste' | 'adultDeclared' | 'age'>>;
 /** Every editable field as stored: empty ones are null. */
 export type ProfileFields = { [K in keyof ProfileFieldValues]: ProfileFieldValues[K] | null } & {
   caste: { value: string; consentedAt: ApiDate | null } | null;
@@ -107,7 +107,14 @@ export type ProfileView = {
   } | null;
   /** Field names still needed before publishing ("contactPhone" = a phone contact). */
   missing: string[];
+  /** When the member finished the setup steps (step 5); null while setting up. */
+  setupCompletedAt: ApiDate | null;
+  /** Finished, but waiting for the publisher's checks: it publishes by itself once they are done. */
+  publishPending: boolean;
 };
+
+/** Step 5's answer: the profile, whether it is live now, and what happened to the candidate's invitation. */
+export type FinishSetupResult = { profile: ProfileView; published: boolean; invitation: 'sent' | 'skipped' | 'failed' };
 
 export type InvitationSent = { channel: (typeof INVITATION_CHANNELS)[number]; contact: string; expiresAt: ApiDate };
 

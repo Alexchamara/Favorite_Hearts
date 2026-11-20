@@ -1,0 +1,3 @@
+ALTER TABLE "profile" DROP CONSTRAINT "profile_published_complete";--> statement-breakpoint
+ALTER TABLE "profile" ADD COLUMN "setup_completed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "profile" ADD CONSTRAINT "profile_published_complete" CHECK ("profile"."status" <> 'published' or ("profile"."display_name" is not null and "profile"."gender" is not null and "profile"."birth_date" is not null and "profile"."country_code" is not null and "profile"."occupation" is not null and "profile"."education" is not null and "profile"."height_cm" is not null and "profile"."marital_status" is not null and "profile"."bio" is not null and "profile"."adult_declared_at" is not null));

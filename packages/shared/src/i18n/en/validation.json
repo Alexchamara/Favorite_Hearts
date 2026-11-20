@@ -23,6 +23,8 @@
   "validation.candidateAge": "The candidate must be between {minAge} and {maxAge}.",
   "validation.casteConsent": "Caste is saved only with your explicit consent.",
   "validation.candidateEmail": "Enter the candidate’s email address.",
+  "validation.candidateEmailIsYours": "This is your own email. Enter the candidate’s email, or leave it empty.",
+  "validation.confirmDetails": "Confirm that the details are correct.",
   "validation.candidatePhone": "Enter the candidate’s phone number.",
   "validation.invitationLink": "This invitation link is not valid.",
   "validation.actingProfile": "Choose which profile you are acting for.",

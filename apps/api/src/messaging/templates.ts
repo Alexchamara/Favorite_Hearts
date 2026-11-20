@@ -160,6 +160,9 @@ export function notificationEmail(
       ]);
     case 'profile_deleted':
       return send('email.profileDeleted.subject', [say('email.profileDeleted.deleted'), say('email.profileDeleted.kept')]);
+    // A finished profile went live by itself once its publisher's checks were done (owner, 20 Nov 2026; drizzle/0026).
+    case 'profile_published':
+      return send('email.profilePublished.subject', [say('email.profilePublished.live'), say('email.profilePublished.next')]);
     default:
       return null;
   }

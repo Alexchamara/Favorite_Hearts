@@ -5,6 +5,7 @@ export * from './billing.ts';
 export * from './contact.ts';
 export * from './dial-codes.ts';
 export * from './domain.ts';
+export * from './lists.ts';
 export * from './login-channels.ts';
 export * from './password.ts';
 export * from './permissions.ts';

@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { formatWhen } from '@/lib/format';
 import { ReasonAction } from '@admin/components/reason-action';
 import { Card, Loading, Notice } from '@admin/components/shell';
-import { errorMessage, post, put } from '@admin/lib/api';
+import { errorMessage, post } from '@admin/lib/api';
 import { keys, useMember, useMemberSearch, type MemberDetail } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { Empty } from './Empty';
@@ -151,7 +151,6 @@ function AccountCard({ detail, owner, refresh, onGone }: { detail: MemberDetail;
         </Row>
         <Row label="Joined">{formatWhen(account.createdAt)}</Row>
         <Row label="Signed in">{`${account.activeSessions} session${account.activeSessions === 1 ? '' : 's'}`}</Row>
-        <Row label="Managed profiles allowed">{String(account.maxManagedProfiles)}</Row>
         <Row label="Their reports dismissed before">{String(account.dismissedReports)}</Row>
       </dl>
       <div className="mt-4 flex flex-wrap gap-2">
@@ -189,7 +188,6 @@ function AccountCard({ detail, owner, refresh, onGone }: { detail: MemberDetail;
             await refresh();
           }}
         />
-        {owner && <CapacityAction path={path} current={account.maxManagedProfiles} refresh={refresh} />}
         {owner && (
           <ReasonAction
             label="Ban"
@@ -206,28 +204,6 @@ function AccountCard({ detail, owner, refresh, onGone }: { detail: MemberDetail;
         )}
       </div>
     </Card>
-  );
-}
-
-function CapacityAction({ path, current, refresh }: { path: string; current: number; refresh: () => Promise<void> }) {
-  const [max, setMax] = useState(String(current));
-  const value = Number(max);
-  return (
-    <span className="inline-flex items-end gap-2">
-      <span className="w-24">
-        <TextField label="Allowed" type="number" min={1} max={10} value={max} onChange={setMax} />
-      </span>
-      <ReasonAction
-        label="Change the profile limit"
-        title={`Allow ${value} managed profiles?`}
-        explain="Section 5: a manager runs up to 3 profiles; more only with the owner's approval. Agencies are not supported."
-        run={(reason) => put(`${path}/capacity`, { max: value, reason })}
-        done={async () => {
-          toast.success('Limit changed.');
-          await refresh();
-        }}
-      />
-    </span>
   );
 }
 

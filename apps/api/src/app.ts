@@ -60,7 +60,8 @@ const CONSTRAINTS: Record<string, Answer> = {
   plan_pkey: [409, 'PLAN_EXISTS', 'api.staff.planExists'],
 };
 const RAISED: Record<string, Answer> = {
-  manager_capacity_reached: [409, 'MANAGER_LIMIT', 'api.rule.managerLimit'],
+  // One profile per account (owner, 20 Nov 2026; drizzle/0026).
+  one_profile_per_account: [409, 'PROFILE_EXISTS', 'api.rule.oneProfile'],
   invitation_contact_matches_manager: [400, 'INVITE_CONTACT_IS_MANAGER', 'api.rule.inviteContactIsManager'],
   // Requests and connections (drizzle/0007_requests_and_privacy.sql).
   interest_not_allowed: [403, 'NOT_ALLOWED', 'api.rule.interestNotAllowed'],

@@ -23,6 +23,8 @@
   "validation.candidateAge": "අපේක්ෂකයාගේ වයස {minAge} සහ {maxAge} අතර විය යුතුය.",
   "validation.casteConsent": "කුලය සුරකින්නේ ඔබේ පැහැදිලි එකඟතාවය සහිතව පමණි.",
   "validation.candidateEmail": "අපේක්ෂකයාගේ ඊමේල් ලිපිනය ඇතුළත් කරන්න.",
+  "validation.candidateEmailIsYours": "මෙය ඔබේම ඊමේල් ලිපිනයයි. අපේක්ෂකයාගේ ඊමේල් ලිපිනය ඇතුළත් කරන්න, නැතහොත් හිස්ව තබන්න.",
+  "validation.confirmDetails": "විස්තර නිවැරදි බව තහවුරු කරන්න.",
   "validation.candidatePhone": "අපේක්ෂකයාගේ දුරකථන අංකය ඇතුළත් කරන්න.",
   "validation.invitationLink": "මෙම ආරාධනා සබැඳිය වලංගු නැත.",
   "validation.actingProfile": "ඔබ ක්‍රියා කරන්නේ කුමන පැතිකඩ වෙනුවෙන්දැයි තෝරන්න.",
