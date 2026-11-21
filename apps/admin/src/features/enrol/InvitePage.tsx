@@ -7,7 +7,7 @@
  *  3. Add a passkey on this device (recommended; Face ID, Touch ID, Windows Hello or a security key).
  *  4. Sign in again with them: nothing else works in the setup session.
  */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { renderSVG } from 'uqr';
@@ -135,7 +135,13 @@ function SetUpAuthenticator({ password, onDone }: { password: string; onDone: ()
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Asking for the authenticator secret creates a new one each time and replaces the last. React StrictMode runs this
+  // effect twice in development, so without this guard the screen can show a secret the server no longer holds.
+  const requested = useRef(false);
+
   useEffect(() => {
+    if (requested.current) return;
+    requested.current = true;
     check(authClient.twoFactor.enable({ password }))
       .then((data) => {
         if (!data || !('totpURI' in data)) throw new Error('An authenticator app is required for staff.');
