@@ -104,9 +104,6 @@ CREATE FUNCTION app.audit_truncate_guard() RETURNS trigger
 CREATE TRIGGER audit_event_truncate_guard BEFORE TRUNCATE ON audit_event
   FOR EACH STATEMENT EXECUTE FUNCTION app.audit_truncate_guard();
 --> statement-breakpoint
-ALTER FUNCTION app.retention_purge(integer) SET app.retention = 'on';
---> statement-breakpoint
-
 -- The chain check: rows whose hash no longer matches (edited), rows pointing at a hash that is neither a row nor a
 -- tombstone (a row removed outside the sweep), two rows pointing at the same one (a fork), and whether the newest
 -- hash still exists. The server calls it after its own permission check; members and staff cannot call it directly.

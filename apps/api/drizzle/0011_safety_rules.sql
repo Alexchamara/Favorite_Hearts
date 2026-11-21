@@ -339,6 +339,7 @@ CREATE FUNCTION app.retention_purge(p_months integer) RETURNS jsonb
     files integer;
     audits integer;
   BEGIN
+    PERFORM set_config('app.retention', 'on', true);
     SELECT coalesce(array_agg(id), '{}') INTO gone_profiles FROM profile WHERE status = 'deleted' AND deleted_at <= cutoff;
     SELECT coalesce(array_agg(user_id), '{}') INTO gone_users FROM member_account
       WHERE status = 'deleted' AND deleted_at <= cutoff;
