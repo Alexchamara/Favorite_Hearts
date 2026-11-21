@@ -3,7 +3,7 @@
  * Better-Auth's own log-in and reset). Every call asks for answers in the language on screen (auth-client.ts); a
  * refusal comes back as an AuthProblem: one message for the form, and field messages to show under their fields.
  */
-import { normalizeEmail, normalizePhone } from '@fh/shared';
+import { DEFAULT_PHONE_COUNTRY, joinPhone, nationalDigits, needsDialCode, normalizeEmail, normalizePhone } from '@fh/shared';
 import { authClient } from '@/lib/auth-client';
 import { env } from '@/lib/env';
 import { say, type AppTextKey } from '@/lib/i18n';
@@ -68,12 +68,16 @@ function unwrap<T>(result: { data: T | null; error: FetchError }): T {
 /** Whether phone numbers can be used here: SMS is set up, and the visitor is in Sri Lanka (the SMS provider's). */
 export const phoneAllowed = (country: string) => env.loginSmsEnabled && country === 'LK';
 
-/** What the person typed, as an email address or a phone number; null when it is neither (or phones are not allowed). */
-export function readIdentity(value: string, phones: boolean): Identity | null {
+/**
+ * What the person typed, as an email address or a phone number; null when it is neither (or phones are not allowed).
+ * A bare number ("077 123 4567", "771234567") takes the code of `country`, the one chosen in the field's dropdown, and
+ * loses its leading 0; a number written with "+" or "00" keeps its own code.
+ */
+export function readIdentity(value: string, phones: boolean, country: string = DEFAULT_PHONE_COUNTRY): Identity | null {
   const email = normalizeEmail(value);
   if (email) return { email };
-  if (!phones || value.includes('@')) return null;
-  const phone = /^[+\d\s().-]{9,20}$/.test(value.trim()) ? normalizePhone(value) : null;
+  if (!phones || value.includes('@') || !/^[+\d\s().-]{6,24}$/.test(value.trim())) return null;
+  const phone = needsDialCode(value) ? normalizePhone(joinPhone(country, nationalDigits(country, value))) : normalizePhone(value);
   return phone ? { phoneNumber: phone } : null;
 }
 

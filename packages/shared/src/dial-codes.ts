@@ -37,6 +37,12 @@ export function formatNational(digits: string): string {
   return groups.join(' ');
 }
 
+/**
+ * Digits (with spaces, dots, dashes or brackets) and no "+" or "00" of its own: a number that still needs a country
+ * code. "077 123 4567" does; "+94 77 123 4567", "0094…" and "amaya@" do not.
+ */
+export const needsDialCode = (value: string): boolean => /^(?!00)[\d\s().-]+$/.test(value.trim()) && /\d/.test(value);
+
 /** The full international number a field holds, or '' while no digits are typed. */
 export const joinPhone = (country: string, digits: string): string => (digits ? `+${DIAL_CODES[country] ?? ''}${digits}` : '');
 

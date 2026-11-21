@@ -5,7 +5,7 @@
  * is linked with aria-describedby instead, and an error is announced.
  */
 import { useId, useState, type ReactNode } from 'react';
-import { DEFAULT_PHONE_COUNTRY, DIAL_CODES, formatNational, joinPhone, nationalDigits, splitPhone } from '@fh/shared';
+import { DEFAULT_PHONE_COUNTRY, DIAL_CODES, formatNational, joinPhone, nationalDigits, needsDialCode, splitPhone } from '@fh/shared';
 import { Check, ChevronDown } from 'lucide-react';
 import 'flag-icons/css/flag-icons.min.css';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -78,8 +78,122 @@ export function TextField({
   );
 }
 
+/**
+ * "Email or phone number" in one box. While what is typed is a bare number, a country-code dropdown appears on the
+ * left (starting from the visitor's country); typing "@" or a number that already starts with "+" or "00" hides it.
+ * The input element stays the same throughout, so focus and the caret do not jump when the dropdown appears.
+ */
+export function IdentityField({
+  value,
+  onChange,
+  country,
+  onCountryChange,
+  phones,
+  ...props
+}: Common & {
+  value: string;
+  onChange: (value: string) => void;
+  country: string;
+  onCountryChange: (country: string) => void;
+  /** Phone numbers are accepted here; without it the field is a plain email field. */
+  phones: boolean;
+  placeholder?: string;
+  autoComplete?: string;
+  maxLength?: number;
+  type?: string;
+}) {
+  const { label, hint, error, className, optional, type = 'text', ...input } = props;
+  const dialCode = phones && needsDialCode(value);
+  return (
+    <Field label={label} hint={hint} error={error} className={className} optional={optional}>
+      {(id, describedBy) => (
+        <div className="flex gap-2">
+          {dialCode && <CountryCodePicker country={country} onChange={onCountryChange} disabled={input.disabled} />}
+          <input
+            id={id}
+            type={type}
+            inputMode={dialCode ? 'tel' : 'email'}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            className={control}
+            {...input}
+          />
+        </div>
+      )}
+    </Field>
+  );
+}
+
 /** A country's flag, from the bundled flag-icons set; decorative, the name is always beside it. */
 export const Flag = ({ code }: { code: string }) => <span aria-hidden="true" className={`fi fi-${code.toLowerCase()} shrink-0 rounded-[2px]`} />;
+
+/** The country dropdown of a phone number: flag and "+94", opening a searchable list of countries with their codes. */
+export function CountryCodePicker({ country, onChange, disabled }: { country: string; onChange: (country: string) => void; disabled?: boolean }) {
+  const { t } = useI18n();
+  const countries = useCountries().filter(({ code }) => DIAL_CODES[code]);
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const code = DIAL_CODES[country] ?? '';
+  const needle = search.trim().toLowerCase().replace(/^\+/, '');
+  const shown = needle ? countries.filter((option) => option.name.toLowerCase().includes(needle) || DIAL_CODES[option.code]!.startsWith(needle)) : countries;
+  const choose = (next: string) => {
+    onChange(next);
+    setOpen(false);
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setSearch('');
+      }}
+    >
+      {/* The flag picker is not in the demo (decision B2b); it takes the demo's picker look (.m-choice). */}
+      <div className="w-[7rem] shrink-0">
+        <PopoverTrigger
+          type="button"
+          disabled={disabled}
+          aria-label={`${t('fields.phoneCountry')}: ${countries.find((option) => option.code === country)?.name ?? ''} +${code}`}
+          className="m-choice"
+        >
+          <Flag code={country} />
+          <span className="min-w-0 flex-1">+{code}</span>
+          <ChevronDown aria-hidden="true" />
+        </PopoverTrigger>
+      </div>
+      <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))] p-0">
+        <input
+          type="search"
+          autoFocus
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={t('fields.phoneSearch')}
+          aria-label={t('fields.phoneSearch')}
+          className="block w-full rounded-t-md border-b bg-transparent px-3 py-2.5 text-sm outline-hidden"
+        />
+        <ul role="listbox" aria-label={t('fields.phoneCountry')} className="max-h-64 overflow-y-auto py-1">
+          {shown.map((option) => (
+            <li key={option.code} role="option" aria-selected={option.code === country}>
+              <button
+                type="button"
+                onClick={() => choose(option.code)}
+                className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-[var(--ui-soft)] aria-selected:font-semibold"
+                aria-selected={option.code === country}
+              >
+                <Flag code={option.code} />
+                <span className="min-w-0 flex-1 truncate">{option.name}</span>
+                <span className="text-muted-foreground">+{DIAL_CODES[option.code]}</span>
+              </button>
+            </li>
+          ))}
+          {shown.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{t('fields.phoneNone')}</li>}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 /**
  * A phone number: a country dropdown (flag, name and code, with search) and the number typed in groups
@@ -88,73 +202,18 @@ export const Flag = ({ code }: { code: string }) => <span aria-hidden="true" cla
  */
 export function PhoneField({ value, onChange, ...props }: Common & { value: string; onChange: (value: string) => void; autoComplete?: string }) {
   const { label, hint, error, className, disabled } = props;
-  const { t } = useI18n();
-  const countries = useCountries().filter(({ code }) => DIAL_CODES[code]);
   const [country, setCountry] = useState(() => splitPhone(value)?.country ?? DEFAULT_PHONE_COUNTRY);
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
   const code = DIAL_CODES[country] ?? '';
   const digits = value.startsWith(`+${code}`) ? value.slice(code.length + 1) : '';
-  const needle = search.trim().toLowerCase().replace(/^\+/, '');
-  const shown = needle ? countries.filter((option) => option.name.toLowerCase().includes(needle) || DIAL_CODES[option.code]!.startsWith(needle)) : countries;
   const choose = (next: string) => {
     setCountry(next);
     onChange(joinPhone(next, digits));
-    setOpen(false);
   };
   return (
     <Field label={label} hint={hint} error={error} className={className}>
       {(id, describedBy) => (
         <div className="flex gap-2">
-          <Popover
-            open={open}
-            onOpenChange={(next) => {
-              setOpen(next);
-              if (!next) setSearch('');
-            }}
-          >
-            {/* The flag picker is not in the demo (decision B2b); it takes the demo's picker look (.m-choice). */}
-            <div className="w-[7rem] shrink-0">
-              <PopoverTrigger
-                type="button"
-                disabled={disabled}
-                aria-label={`${t('fields.phoneCountry')}: ${countries.find((option) => option.code === country)?.name ?? ''} +${code}`}
-                className="m-choice"
-              >
-                <Flag code={country} />
-                <span className="min-w-0 flex-1">+{code}</span>
-                <ChevronDown aria-hidden="true" />
-              </PopoverTrigger>
-            </div>
-            <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))] p-0">
-              <input
-                type="search"
-                autoFocus
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t('fields.phoneSearch')}
-                aria-label={t('fields.phoneSearch')}
-                className="block w-full rounded-t-md border-b bg-transparent px-3 py-2.5 text-sm outline-hidden"
-              />
-              <ul role="listbox" aria-label={t('fields.phoneCountry')} className="max-h-64 overflow-y-auto py-1">
-                {shown.map((option) => (
-                  <li key={option.code} role="option" aria-selected={option.code === country}>
-                    <button
-                      type="button"
-                      onClick={() => choose(option.code)}
-                      className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-[var(--ui-soft)] aria-selected:font-semibold"
-                      aria-selected={option.code === country}
-                    >
-                      <Flag code={option.code} />
-                      <span className="min-w-0 flex-1 truncate">{option.name}</span>
-                      <span className="text-muted-foreground">+{DIAL_CODES[option.code]}</span>
-                    </button>
-                  </li>
-                ))}
-                {shown.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{t('fields.phoneNone')}</li>}
-              </ul>
-            </PopoverContent>
-          </Popover>
+          <CountryCodePicker country={country} onChange={choose} disabled={disabled} />
           <input
             id={id}
             type="tel"

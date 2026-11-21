@@ -6,7 +6,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { passwordProblem } from '@fh/shared';
-import { CheckboxField, TextField } from '@/components/form/fields';
+import { CheckboxField, IdentityField, TextField } from '@/components/form/fields';
 import { useBotCheck } from '@/components/turnstile';
 import { useI18n } from '@/lib/i18n';
 import { resetSession } from '@/lib/queries';
@@ -37,13 +37,15 @@ export function InviteAccount({ token, code, contactHint, onJoined, onLoggedIn }
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const phones = phoneAllowed(readPreferences().country ?? 'LK');
+  const visitorCountry = readPreferences().country ?? 'LK';
+  const phones = phoneAllowed(visitorCountry);
+  const [dialCountry, setDialCountry] = useState(visitorCountry);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     const next: Record<string, string | undefined> = {};
-    const target = mode === 'login' ? readIdentity(identity, phones) : null;
+    const target = mode === 'login' ? readIdentity(identity, phones, dialCountry) : null;
     if (mode === 'signup') {
       if (name.trim().length < 2) next.name = t('auth.nameRequired');
       const problem = passwordProblem(password, { name });
@@ -98,10 +100,12 @@ export function InviteAccount({ token, code, contactHint, onJoined, onLoggedIn }
         {mode === 'signup' ? (
           <TextField label={t('auth.name')} placeholder={t('auth.namePlaceholder')} autoComplete="name" maxLength={80} value={name} onChange={setName} error={errors.name} />
         ) : (
-          <TextField
+          <IdentityField
             label={phones ? t('auth.identity') : t('signIn.email')}
             placeholder={phones ? t('auth.identityPlaceholder') : t('signIn.emailPlaceholder')}
-            inputMode="email"
+            phones={phones}
+            country={dialCountry}
+            onCountryChange={setDialCountry}
             autoComplete="username"
             maxLength={150}
             value={identity}

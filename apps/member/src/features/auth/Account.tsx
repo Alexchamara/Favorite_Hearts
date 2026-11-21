@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useNavigate } from 'react-router';
 import { passwordProblem, type PasswordProblem } from '@fh/shared';
 import { CODE_LENGTH, CodeInput, useCodeCheck } from '@/components/form/code-input';
-import { CheckboxField, TextField } from '@/components/form/fields';
+import { CheckboxField, IdentityField, TextField } from '@/components/form/fields';
 import { kickerClass, Notice } from '@/components/layout';
 import { useBotCheck } from '@/components/turnstile';
 import { env } from '@/lib/env';
@@ -54,6 +54,8 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [name, setName] = useState('');
   const [identity, setIdentity] = useState('');
+  /** The country code a bare phone number takes; starts from the visitor's country. */
+  const [dialCountry, setDialCountry] = useState(country);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [consent, setConsent] = useState(false);
@@ -85,7 +87,7 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
   /** What the person typed, checked here first (the server checks again and decides). */
   function check(): { target: Identity } | null {
     const next: Errors = {};
-    const target = readIdentity(identity, phones);
+    const target = readIdentity(identity, phones, dialCountry);
     if (!target) {
       const looksLikePhone = !identity.includes('@') && identity.replace(/\D/g, '').length >= 7;
       next.identity = t(
@@ -260,11 +262,13 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
             error={errors.name}
           />
         )}
-        <TextField
+        <IdentityField
           label={identityLabel}
           placeholder={mode === 'recover' || !phones ? t('signIn.emailPlaceholder') : t('auth.identityPlaceholder')}
           type={mode === 'recover' || !phones ? 'email' : 'text'}
-          inputMode="email"
+          phones={phones && mode !== 'recover'}
+          country={dialCountry}
+          onCountryChange={setDialCountry}
           autoComplete="username"
           maxLength={150}
           value={identity}
