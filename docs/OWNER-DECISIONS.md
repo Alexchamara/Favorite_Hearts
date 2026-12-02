@@ -8,7 +8,7 @@ This file overrides anything that conflicts with it in the demo, the pricing pag
 
 ### 1. Business model
 
-- Matrimony only. No dating, no chat. Horoscope features are out of scope for launch (the "how important is horoscope matching" preference field stays).
+- Matrimony only. No dating, no chat. Horoscope features are out of scope for launch (the "how important is horoscope matching" preference field stays). Members may switch on "Open to horoscope discussions", shown as a tag on their profile; no birth details are collected (2 Dec 2026).
 - Creating and publishing a profile is free, once verification is complete (see section 5).
 - Payment unlocks sending requests, seeing who sent interest, and accepting requests.
 - Unpaid verified members can browse all published profiles and receive interests, but sender identities stay blurred, they cannot send requests, and they see no contact details.
@@ -42,8 +42,8 @@ This file overrides anything that conflicts with it in the demo, the pricing pag
 - A connected member can withdraw at any time. Withdrawing removes both sides' access to each other's details from then on. Log every withdrawal.
 - After a decline or withdrawal, the same person may send a new request after 7 days.
 - [RECOMMENDED, NOT YET DECIDED] Cap re-sends at 2 attempts per pair, and the receiver can always block.
-- After both accept, all contact details and social handles are shared by default (the manager's and the candidate's). The candidate can restrict this in privacy settings.
-- This applies equally to profiles whose candidate has not confirmed yet, so unconfirmed candidates have their details shared on the manager's word. This is a high-risk decision: the lawyer must approve it, the guardian must confirm in the terms that they have the candidate's permission, the log must record exactly what was shared and when, and the candidate gets a one-click takedown once they appear.
+- ~~After both accept, all contact details and social handles are shared by default.~~ Replaced 2 Dec 2026: nothing is shared when two members match. Contact details and social handles are two separate permissions: either side asks for each one, and the other side (the candidate once joined, otherwise the manager) grants or declines each, and can withdraw it later. Connections made before this change keep sharing both, as if granted.
+- Granting applies equally to profiles whose candidate has not confirmed yet, so unconfirmed candidates have their details shared on the manager's word. This is a high-risk decision: the lawyer must approve it, the guardian must confirm in the terms that they have the candidate's permission, the log must record exactly what was shared and when, and the candidate gets a one-click takedown once they appear.
 - A candidate's phone number on a guardian-managed profile does not need to be verified, but it must be labelled "not verified by candidate" until the candidate confirms.
 - Sender blur is enforced on the server. The browser never receives the sender's identity before payment, and styling-only blur is not acceptable.
 
@@ -62,11 +62,23 @@ Signup: by SMS or by email, the member's choice.
 - A manager gives their own name and, optionally, the candidate's email at step 1; that email is kept private and the candidate is invited there when the manager finishes setup (20 Nov 2026).
 - Finishing setup publishes the profile if the checks are done; otherwise it publishes automatically once staff approve the document or the phone is verified (20 Nov 2026).
 - The manager invites the candidate by link. The link is single-use, expires in 24 hours, and requires a code sent to the phone or email the manager entered for the candidate. The candidate contact must differ from the manager's. Sending a new link cancels the old one, with a limit on resends.
-- The candidate can accept and confirm, verify their identity later, set privacy options, decline, or take over the profile by removing the manager.
-- On takeover, the manager's paid time carries over to the candidate until it expires. The manager loses all access to that profile immediately, including requests, connections and contact details. This needs its own test.
-- Three badges, each meaning exactly one thing: Manager verified, Candidate confirmed, Candidate identity verified.
+- The candidate can accept or decline the invitation. Declining shows only an end screen. After accepting, the candidate's workspace offers a phone check, a selfie and an NIC check, and then the manager's privileges (2 Dec 2026).
+- Manager privileges (2 Dec 2026): editing the profile and handling interests always stay with the manager. The candidate can switch only "Upload photos" on or off.
+- Removing the manager or withdrawing consent (2 Dec 2026, replacing the free, instant takeover): either takes effect immediately. Removing the manager ends the manager's access at once (requests, connections and contact details) and pauses the profile. Withdrawing consent unpublishes the profile at once, withdraws its pending sent interests, and ends its connections after a grace period the owner sets (default 7 days). To get the profile back the candidate submits an ownership request and pays a one-time ownership fee the owner sets (default LKR 1,500); the owner approves it. The remaining plan time carries over. This needs its own test.
+- Badges (2 Dec 2026): Manager verified (unchanged); Candidate consent verified (the candidate accepted and checked their phone; replaces "Candidate confirmed"); Candidate verified and Candidate identity verified (phone, selfie and NIC all approved). Each badge shows its state to the profile's own people: not submitted (grey), waiting for review (half-coloured) or earned. Other members see earned badges, and "not verified" tags for the rest (for example "Candidate selfie not verified").
+- Selfie (2 Dec 2026, replacing the owner switch of 5 Nov): every identity check includes a selfie, reviewed by staff with the document. Members can filter Discover to "selfie verified" profiles.
 - Age: minimum 18. For guardian-managed profiles age is enforced by the manager's declaration only, backed by the terms and the report system. This is HIGH RISK: nothing technical stops a minor being listed. The lawyer must approve this before launch.
 - [RECOMMENDED, NOT YET DECIDED] Ask the candidate to confirm their date of birth when they join via the invite link.
+
+### 5a. Discovery, promotion and comparison (2 Dec 2026)
+
+- Boost: a member pays by bank transfer and receipt, like a plan, and the owner approves it. A boost lasts a set time and lifts the profile above standard profiles in Discover, with a "Boosted" badge. The owner sets the price and length in admin (default LKR 700 for 24 hours). One boost at a time; the profile must be published and verified.
+- Featured: the owner picks profiles to feature for 7 days, free. They appear in a carousel at the top of Discover with a "Featured" badge. Standard profiles show no badge.
+- Discover order: Featured carousel, active filters, boosted profiles, then standard profiles.
+- Profile cards show "Online" (active in the last 5 minutes), "Recently active" (last 7 days) or "Newly joined" (first published in the last 7 days); never the exact time. Lawyer to confirm showing activity.
+- Shared values score: shared values divided by all values either side chose, as a percentage; "Not enough information" when either side chose none.
+- Compare: up to 3 profiles at once, with a quick summary and a per-profile breakdown against the member's own choices.
+- Manager tags read "Self-managed" or "Managed by mother" (father, guardian, family member, authorized person).
 
 ### 6. Profile fields and sensitive data
 
@@ -90,6 +102,7 @@ Signup: by SMS or by email, the member's choice.
 
 - Verification documents: kept 90 days after approval, then deleted automatically. Rejected documents and documents of members who delete their account follow the same limit. A scheduled job does this, and every run is logged.
 - After approval keep only: document type, reviewer, date and decision.
+- One "Delete account" option (2 Dec 2026): there is no separate "delete profile". Deleting the account deletes its profile too; a profile whose candidate has joined is handed to that candidate instead, so nobody erases someone else's profile.
 - Account deletion: the profile disappears immediately. Profile text, photos, contact details, social handles and documents are deleted. A limited set of records is kept for 6 months: payment records, reports and blocks, the audit log of staff actions, and a scrambled form of email and phone to stop banned users re-registering.
 - The accountant must confirm whether payment records need to be kept longer than 6 months. Keep them separate from member profiles, with no photos or documents.
 - The privacy policy must list exactly what is kept and for how long, and state that details already shared with connections cannot be recalled.

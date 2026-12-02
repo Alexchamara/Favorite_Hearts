@@ -129,6 +129,13 @@ without output.
 | 2026-11-06 | Shortlist (N03): each profile saves published profiles to look at later, private to the people who operate it. Up to 20 without a plan, no limit with one; saved ones above 20 stay when a plan ends, but none are added until under 20. Saved profiles no longer shown stay listed without details so they can be removed. In the dock as Shortlist and as a bookmark on cards and member pages. | Owner |
 | 2026-11-11 | Member sign-in becomes email or phone plus password, with the address confirmed once by a code at sign-up (email code or one-step link; SMS code); no code at log-in. Passwords 8+ characters, common and personal ones refused (list kept on our server); 5 wrong passwords lock an address for 15 minutes; email reset links (60 minutes, one use), phone-only accounts through support; email-code sign-in removed once the app and invitations no longer use it. | Owner |
 | 2026-11-12 | Discover opens to every signed-in member, verified or not (it was verified members only); publishing, requests and reports still need verification. A newly confirmed account goes to creating its profile; every log-in goes to Discover. | Owner |
+| 2026-12-02 | Spec "Matrimony App UI/UX & Logic Specifications" (5 pages, 11 sections) adopted, built in phases spec-0 to spec-8 on `feat/spec-dec-2026`. | Owner |
+| 2026-12-02 | Boost paid by receipt and approved by the owner, owner-set price and length (default LKR 700 / 24 h); Featured chosen by the owner for 7 days, free (closes RULE-AUDIT N01, N02). | Owner |
+| 2026-12-02 | Removing the manager or withdrawing consent takes effect at once; getting the profile back needs an ownership request and an owner-set fee (default LKR 1,500), approved by the owner; plan time carries over (replaces free takeover, P14). | Owner |
+| 2026-12-02 | A selfie is part of every identity check (replaces the 5 Nov switch). Badges: Manager verified, Candidate consent verified, Candidate verified, Candidate identity verified, each with not submitted / waiting / earned states. | Owner |
+| 2026-12-02 | Contact details and social handles are granted separately after a match; nothing is shared by default. Existing connections keep both. | Owner |
+| 2026-12-02 | The candidate switches only "Upload photos" for the manager. One "Delete account" (a joined candidate keeps their profile). "Open to horoscope discussions" switch with a tag, no birth details. Step 5 letter card. | Owner |
+| 2026-12-02 | Defaults: Online 5 min, Recently active 7 days, Newly joined 7 days; shared values = shared / union; compare up to 3 (closes Q-030, Q-032); connections end 7 days (owner-set) after consent is withdrawn. | Engineering (proposed) |
 
 ## Step 5 evidence
 

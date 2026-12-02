@@ -33,10 +33,17 @@ behave like the original Favorite Hearts demo (the UI clone kit, `Favorite-Heart
 
 - Forgot / reset password (SCREEN-025, 027): members have no passwords.
 - Horoscope workspace and birth details (045, 067): out of scope.
-- Boost (063) and Featured shelf (053): no decision on prices or rules (RULE-AUDIT N01, N02).
+- ~~Boost (063) and Featured shelf (053)~~: built from 2 Dec 2026 (spec-4, spec-6).
 - Staff consent queue (051): consent is the candidate's own action.
-- Ownership-transfer fee, 48-hour invitations, typing "DELETE": replaced by the decided flows (free takeover, 24 hours,
-  tick plus recent sign-in), drawn in the demo's style.
+- 48-hour invitations, typing "DELETE": replaced by the decided flows (24 hours, tick plus recent sign-in), drawn in the
+  demo's style. The ownership fee returns on 2 Dec 2026 (spec-5).
+
+> **2 Dec 2026:** the owner's spec "Matrimony App UI/UX & Logic Specifications" supersedes these rows below: Discover
+> shelves, sorts and cards (featured/boosted, values, activity, compare, Send interest on the card), the preferences
+> dialog (selfie-verified filter, field order), the profile sheet (Shortlist, Send interest, safety card, selfie tags),
+> Trust & access (selfie step, badge grid), Privacy & safety (horoscope switch, Your reports, one Delete account),
+> profile sections (inline contacts, Contact & social channels), Membership (boost card) and the More sheet. See
+> docs/OWNER-DECISIONS.md (2 Dec 2026) and the spec-N entries in the phase log.
 
 ### Open, not blocking the visual work
 
