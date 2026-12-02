@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, CheckCircle2, Flag, LockKeyhole, MapPin, Phone, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, CheckCircle2, Flag, Heart, LockKeyhole, MapPin, Phone, ShieldCheck, UserRound, Users } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import type { MemberProfileView, ProfileView, RelationView } from '@fh/shared';
@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { errorMessage, post } from '@/lib/api';
 import { refreshRelations, useMember, usePhotos } from '@/lib/queries';
-import { formatHeight, suggestionLabel, useLabels } from '@/features/profile/options';
+import { formatHeight, managerTag, suggestionLabel, useLabels } from '@/features/profile/options';
 import { formatDay } from '@/lib/format';
 import { say, useI18n, type AppTextKey } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
@@ -229,9 +229,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
           <div className="m-detail-tags">
             <span className="m-tag">
               <Users size={13} aria-hidden="true" />
-              {view.management === 'manager' && view.managerRelationship
-                ? t('memberPage.managedBy', { relationship: labels.relationshipLabels[view.managerRelationship].toLowerCase() })
-                : t('memberPage.selfManaged')}
+              {managerTag(t, labels, view.management, view.managerRelationship)}
             </span>
             <TrustBadges badges={view.badges} />
           </div>
@@ -251,6 +249,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               </TabsTrigger>
             </TabsList>
             <TabsContent value="about">
+              <RelationPanel view={view} acting={acting} />
               <section>
                 <h3>{t('memberPage.inWords', { name })}</h3>
                 {view.bio && <p className="m-bio">{view.bio}</p>}
@@ -292,6 +291,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                 {t('memberPage.viewContacts')}
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
+              {acting && <SafetyCard view={view} acting={acting} />}
             </TabsContent>
             <TabsContent value="family">
               <section>
@@ -338,7 +338,6 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               </div>
             </TabsContent>
           </Tabs>
-          <RelationPanel view={view} acting={acting} />
         </div>
       </div>
     </>
@@ -353,7 +352,6 @@ const reasons: Partial<Record<NonNullable<RelationView['reason']>, AppTextKey>> 
 
 /** Where the acting profile stands with this member, and what it can do next. */
 function RelationPanel({ view, acting }: { view: MemberProfileView; acting: ProfileView | null }) {
-  const navigate = useNavigate();
   const { t } = useI18n();
   const name = view.displayName ?? t('connections.thisMember');
   const relation = view.relation;
@@ -362,15 +360,7 @@ function RelationPanel({ view, acting }: { view: MemberProfileView; acting: Prof
     onSuccess: refreshRelations,
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const block = useMutation({
-    mutationFn: () => post(`/profiles/${acting!.id}/blocks`, { profileId: view.id }),
-    onSuccess: async () => {
-      toast.success(say('relation.blocked', { name }));
-      await refreshRelations();
-      navigate(withAs('/browse', acting));
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
+
 
   if (!acting) {
     return (
@@ -437,40 +427,64 @@ function RelationPanel({ view, acting }: { view: MemberProfileView; acting: Prof
   }
 
   return (
-    <>
-      {/* The demo's actions: the shortlist and the request (or where it stands), then quieter safety actions. */}
-      <div className="m-detail-actions">
-        <SaveButton actingId={acting.id} profileId={view.id} />
-        {status}
+    // The owner's About tab (2 Dec 2026): Shortlist and Send interest (or where the request stands) first.
+    <div className="m-detail-actions">
+      <SaveButton actingId={acting.id} profileId={view.id} />
+      {status}
+    </div>
+  );
+}
+
+/** The foot of the About tab (owner, 2 Dec 2026): what to do if something feels wrong, with Report and Block member. */
+function SafetyCard({ view, acting }: { view: MemberProfileView; acting: ProfileView }) {
+  const navigate = useNavigate();
+  const { t } = useI18n();
+  const name = view.displayName ?? t('connections.thisMember');
+  const block = useMutation({
+    mutationFn: () => post(`/profiles/${acting.id}/blocks`, { profileId: view.id }),
+    onSuccess: async () => {
+      toast.success(say('relation.blocked', { name }));
+      await refreshRelations();
+      navigate(withAs('/browse', acting));
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <section className="m-safety-card" aria-labelledby={`safety-${view.id}`}>
+      <ShieldCheck size={22} aria-hidden="true" />
+      <div>
+        <h3 id={`safety-${view.id}`}>{t('memberPage.safety.title')}</h3>
+        <p>{t('memberPage.safety.body')}</p>
+        <div className="m-safety-actions">
+          <ReportDialog
+            reporterProfileId={acting.id}
+            profileId={view.id}
+            name={name}
+            trigger={
+              <Button variant="outline" className="h-11">
+                <Flag aria-hidden="true" />
+                {t('relation.report')}
+              </Button>
+            }
+          />
+          <Confirm
+            title={t('relation.block.title', { name })}
+            action={t('relation.blockMember')}
+            destructive
+            onConfirm={() => block.mutate()}
+            trigger={
+              <Button variant="outline" className="m-danger-outline h-11">
+                <Ban aria-hidden="true" />
+                {t('relation.blockMember')}
+              </Button>
+            }
+          >
+            <p>{t('relation.block.effect')}</p>
+            <p>{t('relation.block.notTold', { name })}</p>
+          </Confirm>
+        </div>
       </div>
-      <div className="m-detail-safety">
-        <Confirm
-          title={t('relation.block.title', { name })}
-          action={t('relation.block')}
-          destructive
-          onConfirm={() => block.mutate()}
-          trigger={
-            <button type="button" className="m-text m-danger">
-              {t('relation.block')}
-            </button>
-          }
-        >
-          <p>{t('relation.block.effect')}</p>
-          <p>{t('relation.block.notTold', { name })}</p>
-        </Confirm>
-        <ReportDialog
-          reporterProfileId={acting.id}
-          profileId={view.id}
-          name={name}
-          trigger={
-            <button type="button" className="m-text">
-              <Flag size={14} aria-hidden="true" />
-              {t('relation.report')}
-            </button>
-          }
-        />
-      </div>
-    </>
+    </section>
   );
 }
 
@@ -494,7 +508,10 @@ function SendRequestDialog({ acting, receiverId, name }: { acting: ProfileView; 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-11 self-start">{t('send.button')}</Button>
+        <Button className="h-11 self-start">
+          <Heart aria-hidden="true" />
+          {t('send.button')}
+        </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

@@ -71,7 +71,14 @@ function ContactRow({ profile, contact, actions }: { profile: ProfileView; conta
   );
 }
 
-export function ContactsPanel({ profile, children }: { profile: ProfileView; children?: ReactNode }) {
+/** Where the panels sit: their own card in the wizard (h2), or inside the profile page's section (h4, no frame). */
+type PanelPlace = { titleAs?: 'h2' | 'h4'; bare?: boolean };
+
+function PanelFrame({ bare, children }: { bare?: boolean; children: ReactNode }) {
+  return bare ? <div className="m-contact-panel">{children}</div> : <Card>{children}</Card>;
+}
+
+export function ContactsPanel({ profile, children, titleAs: Title = 'h2', bare }: { profile: ProfileView; children?: ReactNode } & PanelPlace) {
   const managed = profile.management === 'manager';
   const actions = useContactActions(profile);
   const { sharingIsTheCandidates } = actions;
@@ -90,8 +97,8 @@ export function ContactsPanel({ profile, children }: { profile: ProfileView; chi
   return (
     // One card for everything about reaching this person (owner, 6 Nov 2026): what is saved, adding more, and
     // (passed in as children) verifying the account holder's phone.
-    <Card>
-      <h2 className="font-serif text-2xl">{t('contacts.title')}</h2>
+    <PanelFrame bare={bare}>
+      <Title className="font-serif text-2xl">{t('contacts.title')}</Title>
       <p className="mt-2 text-sm text-muted-foreground">
         {t('contacts.notice')} {sharingIsTheCandidates && t('contacts.candidateDecides')}
       </p>
@@ -116,7 +123,7 @@ export function ContactsPanel({ profile, children }: { profile: ProfileView; chi
       {profile.me.canEdit && <UseVerifiedPhone profile={profile} />}
       {profile.me.canEdit && <AddContact profile={profile} startOpen={!hasAny} />}
       {children}
-    </Card>
+    </PanelFrame>
   );
 }
 
@@ -257,7 +264,7 @@ function AddContact({ profile, startOpen }: { profile: ProfileView; startOpen: b
  * username or a link, below the contact details. Private like every contact: shared with a connection only if switched
  * on, after both sides accept.
  */
-export function SocialHandles({ profile }: { profile: ProfileView }) {
+export function SocialHandles({ profile, titleAs: Title = 'h2', bare }: { profile: ProfileView } & PanelPlace) {
   const { t } = useI18n();
   const { platformLabels } = useLabels();
   const actions = useContactActions(profile);
@@ -289,8 +296,8 @@ export function SocialHandles({ profile }: { profile: ProfileView }) {
     add.mutate(input);
   }
   return (
-    <Card>
-      <h2 className="font-serif text-2xl">{t('contacts.social.title')}</h2>
+    <PanelFrame bare={bare}>
+      <Title className="font-serif text-2xl">{t('contacts.social.title')}</Title>
       <p className="mt-2 text-sm text-muted-foreground">{t('contacts.social.intro', { max: MAX_SOCIAL_LINKS })}</p>
       {socials.length > 0 ? (
         <ul className="mt-4 divide-y rounded-[12px] border px-4" aria-label={t('contacts.social.title')}>
@@ -319,6 +326,6 @@ export function SocialHandles({ profile }: { profile: ProfileView }) {
         </form>
       )}
       {full && <p className="mt-4 text-sm text-muted-foreground">{t('contacts.social.full', { max: MAX_SOCIAL_LINKS })}</p>}
-    </Card>
+    </PanelFrame>
   );
 }

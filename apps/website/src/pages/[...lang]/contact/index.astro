@@ -164,6 +164,30 @@ const description = t('web.contact.description');
 </a>
 </article>
 )}
+{site.social.YouTube && (
+<article class="contact-card">
+<div class="contact-card-top">
+<span class="contact-icon youtube">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<path d="M23 12s0-3.6-.46-5.33a2.78 2.78 0 0 0-1.95-1.96C18.88 4.25 12 4.25 12 4.25s-6.88 0-8.59.46a2.78 2.78 0 0 0-1.95 1.96C1 8.4 1 12 1 12s0 3.6.46 5.33a2.78 2.78 0 0 0 1.95 1.96c1.71.46 8.59.46 8.59.46s6.88 0 8.59-.46a2.78 2.78 0 0 0 1.95-1.96C23 15.6 23 12 23 12ZM9.75 15.5v-7l6 3.5-6 3.5Z"/>
+</svg>
+</span>
+<div class="contact-card-heading">
+<h2>YouTube</h2>
+<p class="contact-service-label">{t('web.contact.officialChannel')}</p>
+</div>
+</div>
+<h3 class="contact-card-subheading">{t('web.contact.watchAndListen')}</h3>
+<p class="contact-description">{t('web.contact.youtubeDescription')}</p>
+<p class="contact-address">Favorite Hearts</p>
+<a class="pill contact-action" href={site.social.YouTube} target="_blank" rel="noopener noreferrer">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<path d="M23 12s0-3.6-.46-5.33a2.78 2.78 0 0 0-1.95-1.96C18.88 4.25 12 4.25 12 4.25s-6.88 0-8.59.46a2.78 2.78 0 0 0-1.95 1.96C1 8.4 1 12 1 12s0 3.6.46 5.33a2.78 2.78 0 0 0 1.95 1.96c1.71.46 8.59.46 8.59.46s6.88 0 8.59-.46a2.78 2.78 0 0 0 1.95-1.96C23 15.6 23 12 23 12ZM9.75 15.5v-7l6 3.5-6 3.5Z"/>
+</svg>
+<span>{t('web.contact.watchYoutube')}</span>
+</a>
+</article>
+)}
 {site.social.TikTok && (
 <article class="contact-card">
 <div class="contact-card-top">

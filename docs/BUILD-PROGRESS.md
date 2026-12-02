@@ -2690,3 +2690,37 @@ address, and the older ones (`details`, `verify`, `publish`), lead to the right 
 - `npm run db:migrate` for 0025–0026 on Neon dev: for the owner to run.
 - The Myself path was not walked end to end in the browser (the API tests cover it); the candidate's invitation
   acceptance with the new `HAS_PROFILE` rule is covered by tests only.
+
+## spec-1 evidence (2 Dec 2026): screens with no rule changes
+
+Branch `feat/spec-dec-2026`, from the owner's spec "Matrimony App UI/UX & Logic Specifications" (decisions in
+OWNER-DECISIONS, 2 Dec 2026). No migrations.
+
+### What was built
+
+- Step 5: a letter card opens the preview (first-letter avatar, name and age, work and place, manager tag); the
+  preview area has its own tint (`--ui-soft`) and frame in both themes.
+- Manager tags read "Self-managed" / "Managed by mother" everywhere others see them (`managerTag()` in
+  `features/profile/options.ts`).
+- Menu: Trust & access, Membership, Privacy and safety, Boost profile (opens Membership's `#boost`; the card comes in
+  spec-4), Contact us. Edit my profile, Help, Terms and Privacy left the menu; Help and the policies are now on Contact us.
+- Member page, About tab: Shortlist (was "Save") and Send interest (was "Send a request") at the top; a "Your safety &
+  boundaries" card with Report and Block member at the bottom (the block confirmation is unchanged).
+- Own profile: contact and social channels are edited in place, under Life beyond work and before Culture & everyday
+  life and Family & background (the wizard's Privacy step is no longer needed for this).
+- Contact us: YouTube added to `site.config.json`; Facebook, YouTube and TikTok cards follow Email on the website and in
+  the app, each once its address is set (all three still blank: the owner supplies them).
+- Texts: new English with blank Sinhala, and changed English listed in `waiting/si.json` (T-1).
+
+### Checks
+
+- `npm test`: api 249, website 5, scripts 9, all passing. `npm run typecheck`: exit 0. `npm run build:site`: "No
+  problems found."
+- Sandbox walkthrough (desktop and 375 px, light and dark): menu order; Discover cards "Self-managed"; member page About
+  actions, safety card and block confirmation; own profile contacts in place; Step 5 for a new manager account ("Managed
+  by mother"), no horizontal scroll at 375 px. axe-core (WCAG 2.2 AA tags): no violations on Step 5 (both themes),
+  Contact us and the member page (dark).
+
+### Not done here
+
+- The owner's social addresses; Sinhala for the new and changed texts.

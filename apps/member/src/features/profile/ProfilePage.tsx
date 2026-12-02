@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ApiError, errorMessage, post } from '@/lib/api';
 import { storeProfile, usePhotos, useProfile, useRules } from '@/lib/queries';
 import { PlanPanel } from '@/features/billing/PlanPanel';
-import { ContactsPanel } from './ContactsPanel';
+import { ContactsPanel, SocialHandles } from './ContactsPanel';
 import { DetailsForm } from './DetailsForm';
 import { formatHeight, suggestionLabel, useLabels } from './options';
 import { say, useI18n, type Translate } from '@/lib/i18n';
@@ -305,24 +305,6 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
               </button>
             )}
           </section>
-          <section className="m-profile-section">
-            <h3>{t('profile.dash.culture.title')}</h3>
-            <p>{t('profile.dash.culture.body')}</p>
-            {edit && (
-              <button type="button" className="m-btn m-secondary" onClick={() => setCultureOpen(true)}>
-                {t('profile.dash.culture.edit')}
-              </button>
-            )}
-          </section>
-          <section className="m-profile-section">
-            <h3>{t('profile.dash.contacts.title')}</h3>
-            <p>{t('contacts.notice')}</p>
-            {edit && (
-              <button type="button" className="m-btn m-secondary" onClick={() => onOpen('verify')}>
-                {t('profile.dash.contacts.edit')}
-              </button>
-            )}
-          </section>
           <div className="m-profile-section">
             <h3>{t('profile.dash.words.title')}</h3>
             <p>{f.bio || t('profile.dash.words.empty')}</p>
@@ -361,6 +343,22 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
               </button>
             )}
           </div>
+          {/* Contact and social channels, added, edited and removed right here (owner, 2 Dec 2026), after Life beyond
+              work and before Culture and Family. */}
+          <section className="m-profile-section m-own-contacts" aria-labelledby="own-contacts-title">
+            <h3 id="own-contacts-title">{t('profile.dash.contacts.title')}</h3>
+            <ContactsPanel profile={profile} titleAs="h4" bare />
+            <SocialHandles profile={profile} titleAs="h4" bare />
+          </section>
+          <section className="m-profile-section">
+            <h3>{t('profile.dash.culture.title')}</h3>
+            <p>{t('profile.dash.culture.body')}</p>
+            {edit && (
+              <button type="button" className="m-btn m-secondary" onClick={() => setCultureOpen(true)}>
+                {t('profile.dash.culture.edit')}
+              </button>
+            )}
+          </section>
           <div className="m-profile-section">
             <h3>{t('profile.dash.family.title')}</h3>
             <dl className="m-detail-grid">

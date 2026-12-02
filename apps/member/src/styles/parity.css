@@ -429,3 +429,118 @@
     white-space: nowrap;
   }
 }
+
+/* Step 5 (owner, 2 Dec 2026): the preview area has its own tint so it reads apart from the page, and opens with the
+   letter card, the profile as others first meet it. */
+/* !important: wizard panels drop their card frame and background with !important rules (ui-5a). */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-onboard-content .m-review-scroll {
+  background: var(--ui-soft) !important;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 14px !important;
+  padding: 4px 20px 12px !important;
+}
+@media (max-width: 600px) {
+  #favorite-hearts-product:not(#fh-parity) .m-app .m-onboard-content .m-review-scroll {
+    padding: 2px 14px 10px !important;
+  }
+}
+#favorite-hearts-product .m-app .m-review-scroll .m-profile-section {
+  border-color: var(--ui-line);
+}
+#favorite-hearts-product .m-app .m-letter-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 0 8px;
+  padding: 18px;
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow);
+}
+#favorite-hearts-product .m-app .m-letter-card .m-review-avatar {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 72px;
+  flex: none;
+  border-radius: 12px;
+  font: 32px Georgia, serif;
+}
+#favorite-hearts-product .m-app .m-letter-card .m-review-name {
+  margin: 2px 0;
+}
+#favorite-hearts-product .m-app .m-letter-card p {
+  margin: 0 0 8px;
+}
+
+/* The member page's About tab (owner, 2 Dec 2026): Shortlist and Send interest open it, and "Your safety &
+   boundaries" closes it, with Report and Block member as buttons with icons. */
+#favorite-hearts-product .m-app .m-profile-tabs .m-detail-actions {
+  margin: 4px 0 18px;
+}
+#favorite-hearts-product .m-app .m-safety-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  background: var(--ui-purple-soft);
+}
+#favorite-hearts-product .m-app .m-safety-card > svg {
+  margin-top: 2px;
+  color: var(--ui-purple);
+}
+#favorite-hearts-product .m-app .m-safety-card h3 {
+  margin: 0 0 6px;
+}
+#favorite-hearts-product .m-app .m-safety-card p {
+  margin: 0;
+  color: var(--ui-text);
+}
+#favorite-hearts-product .m-app .m-safety-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+/* The demo's secondary button rules use !important, so the danger colours must too. */
+#favorite-hearts-product .m-app .m-safety-actions .m-btn.m-danger-outline {
+  color: var(--ui-danger) !important;
+  border-color: var(--ui-danger) !important;
+}
+
+/* Contact us (2 Dec 2026): help and the policies, moved here from the menu. */
+#favorite-hearts-product .m-app .m-contact-policies {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  margin-top: 18px;
+}
+#favorite-hearts-product .m-app .m-contact-policies h2 {
+  flex-basis: 100%;
+  margin: 0;
+  font: 650 1rem/1.4 var(--font-sans, inherit);
+}
+#favorite-hearts-product .m-app .m-contact-policies a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* The profile page's contact and social channels (owner, 2 Dec 2026): edited in place, the two panels without their
+   card frame, one under the other. */
+#favorite-hearts-product .m-app .m-own-contacts .m-contact-panel + .m-contact-panel {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ui-line);
+}
+#favorite-hearts-product .m-app .m-own-contacts .m-contact-panel > :is(h2, h4):first-child {
+  margin-top: 8px;
+  font-size: 1.25rem;
+}

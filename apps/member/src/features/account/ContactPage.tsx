@@ -1,9 +1,10 @@
 /**
  * Contact us (SCREEN-048), the demo's support page: one card per channel (.m-support-grid of .m-surface). The channels
  * are the website's own (apps/website/site.config.json; owner, 30 Oct 2026; audit X06): WhatsApp and calls on one
- * number, and email; social pages only once their addresses are set there.
+ * number, and email; then Facebook, YouTube and TikTok right below Email (owner, 2 Dec 2026), each once its address is
+ * set there. Help and the policies left the menu for this page (2 Dec 2026).
  */
-import { ArrowUpRight, Camera, Globe, Mail, MessageCircle, Phone, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Facebook, Globe, Instagram, Mail, MessageCircle, Music2, Phone, Youtube, type LucideIcon } from 'lucide-react';
 import { AppShell } from '@/components/layout';
 import { useI18n, type AppTextKey } from '@/lib/i18n';
 import site from '../../../../website/site.config.json';
@@ -12,8 +13,11 @@ const digits = site.telephone.replace(/\D/g, '');
 
 type Channel = { name: string; description: AppTextKey; Icon: LucideIcon; href: string };
 
+const SOCIAL_ICONS: Record<string, LucideIcon> = { Facebook, YouTube: Youtube, TikTok: Music2, Instagram };
+
 export default function ContactPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const page = (route: string) => (language === 'si' ? `/si${route}` : route);
   const social = site.social as Record<string, string | null>;
   const channels: Channel[] = [
     { name: 'WhatsApp', description: 'contact.whatsapp.desc', Icon: MessageCircle, href: `https://wa.me/${digits}` },
@@ -21,7 +25,7 @@ export default function ContactPage() {
     { name: t('contact.email.name'), description: 'contact.email.desc', Icon: Mail, href: `mailto:${site.email}` },
     ...Object.entries(social)
       .filter((entry): entry is [string, string] => Boolean(entry[1]))
-      .map(([name, href]) => ({ name, description: 'contact.social.desc' as const, Icon: name === 'Instagram' ? Camera : Globe, href })),
+      .map(([name, href]) => ({ name, description: 'contact.social.desc' as const, Icon: SOCIAL_ICONS[name] ?? Globe, href })),
   ];
   return (
     <AppShell width="wide">
@@ -48,6 +52,12 @@ export default function ContactPage() {
       <div className="m-note">
         <p>{t('layout.staffNeverAsk')}</p>
       </div>
+      <nav aria-label={t('contact.policies')} className="m-contact-policies">
+        <h2>{t('contact.policies')}</h2>
+        <a href={page('/help/')}>{t('layout.help')}</a>
+        <a href={page('/terms/')}>{t('layout.terms')}</a>
+        <a href={page('/privacy/')}>{t('layout.privacy')}</a>
+      </nav>
     </AppShell>
   );
 }

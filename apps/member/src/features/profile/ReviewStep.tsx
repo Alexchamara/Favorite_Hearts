@@ -4,13 +4,13 @@
  * here: plans are in the menu once inside.
  */
 import type { ReactNode } from 'react';
-import { Pencil } from 'lucide-react';
+import { Pencil, Users } from 'lucide-react';
 import { ageOn, type ProfileView } from '@fh/shared';
 import { CheckboxField } from '@/components/form/fields';
 import { Notice } from '@/components/layout';
 import { useI18n, type Translate } from '@/lib/i18n';
 import type { WizardStep } from './Onboarding';
-import { formatHeight, suggestionLabel, useCountries, countryNameIn, useLabels, type LabelSet } from './options';
+import { formatHeight, managerTag, suggestionLabel, useCountries, countryNameIn, useLabels, type LabelSet } from './options';
 
 type Fact = [label: string, value: string | null];
 
@@ -97,6 +97,38 @@ function Part({ title, step, onEdit, children }: { title: string; step: WizardSt
   );
 }
 
+/**
+ * The letter card (owner, 2 Dec 2026): the profile as others first meet it, at the top of the preview: the first letter
+ * of the name, name and age, work and place, and who manages it.
+ */
+function LetterCard({ profile, name, labels }: { profile: ProfileView; name: string; labels: LabelSet }) {
+  const { t } = useI18n();
+  const f = profile.fields;
+  const initial = (f.displayName?.trim()[0] ?? '?').toLocaleUpperCase();
+  const line = [f.occupation ? suggestionLabel(t, 'occupation', f.occupation) : null, f.city ?? (f.region ? suggestionLabel(t, 'district', f.region) : null)]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="m-letter-card">
+      <span className="m-review-avatar" aria-hidden="true">
+        {initial}
+      </span>
+      <div>
+        <span className="m-kicker uppercase">{t('onboard.review.letterKicker')}</span>
+        <h2 className="m-review-name">
+          {name}
+          {f.birthDate ? `, ${ageOn(f.birthDate)}` : ''}
+        </h2>
+        {line && <p>{line}</p>}
+        <span className="m-tag">
+          <Users size={13} aria-hidden="true" />
+          {managerTag(t, labels, profile.management, profile.manager?.relationship)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function ReviewStep({
   profile,
   confirmed,
@@ -123,19 +155,7 @@ export function ReviewStep({
     <>
       {/* The whole profile, scrolling on its own so the confirmation stays close. Focusable, so it scrolls by keyboard. */}
       <div className="m-surface m-review-scroll" tabIndex={0} role="region" aria-label={t('onboard.review.preview', { name })}>
-        <div className="m-own-profile">
-          <div>
-            <h2 className="m-review-name">
-              {name}
-              {f.birthDate ? `, ${ageOn(f.birthDate)}` : ''}
-            </h2>
-            <p>
-              {[f.occupation ? suggestionLabel(t, 'occupation', f.occupation) : null, f.city ?? (f.region ? suggestionLabel(t, 'district', f.region) : null)]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          </div>
-        </div>
+        <LetterCard profile={profile} name={name} labels={labels} />
         <Part title={t('details.essentials.title')} step="essentials" onEdit={onEdit}>
           <Facts facts={facts.essentials} />
         </Part>

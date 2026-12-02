@@ -22,3 +22,4 @@
 @media(max-width:700px){.contact-phone{font-size:38px}}
 @media(max-width:359px){.contact-phone{font-size:33px}}
 @media(prefers-reduced-motion:reduce){.contact-reveal{opacity:1;transform:none;transition:none}}
+.contact-icon.youtube{background:#ff0000;color:#fff}.contact-icon.youtube svg{stroke:none;fill:currentColor}

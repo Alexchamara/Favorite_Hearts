@@ -10,17 +10,15 @@ import {
   ArrowUpRight,
   Bookmark,
   CreditCard,
-  CircleHelp,
   Compass,
-  FileText,
   Heart,
   LockKeyhole,
   LogOut,
   Menu,
   MessageCircle,
   Moon,
-  PencilLine,
   Plus,
+  Rocket,
   ShieldCheck,
   Sun,
   UserRound,
@@ -157,8 +155,7 @@ function MoreMenu({ onSignOut, onLanguage }: { onSignOut: () => void; onLanguage
   const { t, language } = useI18n();
   const { theme, toggleTheme } = useTheme();
   const attention = useVerificationNeeded();
-  const page = (route: string) => (language === 'si' ? `/si${route}` : route);
-  // One profile per account (owner, 20 Nov 2026): the menu edits it and holds its membership (plans and prices).
+  // One profile per account (owner, 20 Nov 2026): the menu holds its membership (plans and prices) and its boost.
   const profiles = useProfiles();
   const mine = (profiles.data ?? []).filter((profile) => profile.status !== 'deleted');
   const own = mine.length === 1 ? mine[0]! : null;
@@ -203,21 +200,18 @@ function MoreMenu({ onSignOut, onLanguage }: { onSignOut: () => void; onLanguage
           {theme === 'dark' ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
           {theme === 'dark' ? t('layout.lightTheme') : t('layout.darkTheme')}
         </button>
+        {/* The owner's order (2 Dec 2026): Trust & access, Membership, Privacy and safety, Boost profile, Contact us.
+            Help and the policies are on Contact us; the profile is edited from its own page. */}
         <nav aria-label={t('layout.menu.nav')}>
+          <MenuItem to="/verify" Icon={ShieldCheck} label={t('layout.menu.verification')} count={attention ? t('layout.menu.needsAttention') : undefined} />
           {own ? (
-            <>
-              <MenuItem to={own.me.canEdit ? `/profiles/${own.id}/essentials` : `/profiles/${own.id}`} Icon={PencilLine} label={t('layout.menu.editProfile')} />
-              <MenuItem to={`/profiles/${own.id}/plan`} Icon={CreditCard} label={t('layout.menu.plans')} />
-            </>
+            <MenuItem to={`/profiles/${own.id}/plan`} Icon={CreditCard} label={t('layout.menu.plans')} />
           ) : (
             profiles.isSuccess && mine.length === 0 && <MenuItem to="/profiles/new" Icon={Plus} label={t('layout.menu.createProfile')} />
           )}
-          <MenuItem to="/verify" Icon={ShieldCheck} label={t('layout.menu.verification')} count={attention ? t('layout.menu.needsAttention') : undefined} />
           <MenuItem to="/privacy" Icon={LockKeyhole} label={t('layout.menu.privacy')} />
+          {own && <MenuItem to={`/profiles/${own.id}/plan#boost`} Icon={Rocket} label={t('layout.menu.boost')} />}
           <MenuItem to="/contact" Icon={MessageCircle} label={t('layout.menu.contact')} />
-          <MenuItem href={page('/help/')} Icon={CircleHelp} label={t('layout.help')} />
-          <MenuItem href={page('/terms/')} Icon={FileText} label={t('layout.terms')} />
-          <MenuItem href={page('/privacy/')} Icon={FileText} label={t('layout.privacy')} />
         </nav>
         <div className="m-menu-bottom">
           <button type="button" className="m-menu-logout" onClick={onSignOut}>

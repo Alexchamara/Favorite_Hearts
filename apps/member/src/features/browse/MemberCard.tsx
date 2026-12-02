@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import type { MemberCard, PhotoView, SharedContact } from '@fh/shared';
 import { TrustBadges } from '@/components/badges';
 import { cn } from '@/lib/utils';
-import { countriesIn, countryNameIn, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
+import { countriesIn, countryNameIn, managerTag, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
 import { useI18n } from '@/lib/i18n';
 
 /** Staff screens only: the place with the country in English. */
@@ -147,9 +147,7 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
       <div className="m-card-body">
         <div className="m-role">
           <Users size={14} aria-hidden="true" />
-          {card.management === 'manager' && card.managerRelationship
-            ? t('memberPage.managedBy', { relationship: labels.relationshipLabels[card.managerRelationship].toLowerCase() })
-            : t('memberPage.selfManaged')}
+          {managerTag(t, labels, card.management, card.managerRelationship)}
         </div>
         <TrustBadges badges={card.badges} />
         <div className="m-common">
@@ -228,9 +226,7 @@ export function PersonRow({ card, href, actions, children }: { card: MemberCard 
         )}
         {card && (
           <small>
-            {card.management === 'manager' && card.managerRelationship
-              ? t('memberPage.managedBy', { relationship: labels.relationshipLabels[card.managerRelationship].toLowerCase() })
-              : t('memberPage.selfManaged')}
+            {managerTag(t, labels, card.management, card.managerRelationship)}
           </small>
         )}
         {children && <div className="m-row-extra">{children}</div>}

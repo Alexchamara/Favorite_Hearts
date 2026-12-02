@@ -94,6 +94,21 @@ export function useLabels() {
 }
 
 /**
+ * The manager tag (owner, 2 Dec 2026): "Self-managed", or the manager's relationship to the candidate in plain words
+ * ("Managed by mother"). Others never see the manager's name.
+ */
+export function managerTag(
+  t: Translate,
+  labels: Pick<LabelSet, 'relationshipLabels'>,
+  management: 'self' | 'manager',
+  relationship: keyof LabelSet['relationshipLabels'] | null | undefined,
+): string {
+  return management === 'manager' && relationship
+    ? t('memberPage.managedBy', { relationship: labels.relationshipLabels[relationship].toLowerCase() })
+    : t('memberPage.selfManaged');
+}
+
+/**
  * Spoken languages, occupations, hobbies and education come from the shared lists (@fh/shared lists.ts); Sri Lankan
  * districts are suggestions for the region. The stored value is the English word (or the education key); only the
  * label is translated, and anything not in a list is shown as written.
