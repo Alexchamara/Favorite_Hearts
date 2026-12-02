@@ -2724,3 +2724,32 @@ OWNER-DECISIONS, 2 Dec 2026). No migrations.
 ### Not done here
 
 - The owner's social addresses; Sinhala for the new and changed texts.
+
+## spec-2 evidence (2 Dec 2026): Privacy & safety
+
+Migrations 0027 (`profile.open_to_horoscope`) and 0028 (rules). Not applied to Neon dev.
+
+### What was built
+
+- "Open to horoscope discussions": a switch on Privacy & safety (the member's own; needs edit rights) and a tag on the
+  member page. No birth details. `app.erase_profile` clears it.
+- "Your reports": `app.my_reports(profile)` and `GET /profiles/:id/reports`. The profile's people see who they
+  reported, why, when, and "Received" or "Reviewed"; never the outcome, the staff note or the reviewer. No name once the
+  reported profile is deleted. The reported member never sees it.
+- Unblock asks first, as blocking does ("Unblock {name}?", earlier requests and connections are not brought back).
+- One "Delete account" (D6): `POST /profiles/:id/delete` and `app.delete_profile` are gone, with the "Delete this
+  profile" panels on the profile page and Privacy & safety. Deleting the account deletes its profile, or hands a joined
+  candidate's profile to them (unchanged, `app.delete_account`). A manager can still hand the profile over and keep
+  their account.
+
+### Checks
+
+- `npm test`: api 250, website 5, scripts 9, all passing (safety tests rewritten for one Delete account; new: Your
+  reports, horoscope switch). `npm run typecheck`: exit 0.
+- Sandbox walkthrough (restarted with 0027–0028): switch on, tag seen by another member; a report listed as "Received";
+  unblock confirmation opens and Cancel keeps the block; the closing section has "Found a match?" and the account only.
+  axe-core: no violations on Privacy & safety (dark).
+
+### Not done here
+
+- `npm run db:migrate` for 0027–0028 on Neon dev (for the owner to run). Sinhala for the new texts.

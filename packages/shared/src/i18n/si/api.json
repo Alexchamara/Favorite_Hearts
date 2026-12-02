@@ -131,7 +131,6 @@
   "api.rule.channelCurrency": "LKR ගෙවන්න දේශීය බැංකු මාරුවෙන්, USD ගෙවන්න SWIFT, Wise හෝ PayPal මගින්.",
   "api.rule.channelUnavailable": "මෙම ගෙවීම් ක්‍රමය තවම සකසා නැත. කරුණාකර වෙනත් එකක් තෝරන්න හෝ පසුව නැවත උත්සාහ කරන්න.",
   "api.rule.paymentNotCancellable": "අවලංගු කළ හැක්කේ රිසිට්පතක් නැති ගෙවීමක් පමණි.",
-  "api.rule.candidateDecides": "අපේක්ෂකයා මෙම පැතිකඩට එක් වී ඇති බැවින්, එය මැකිය හැක්කේ ඔවුන්ට පමණි. ඒ වෙනුවට ඔබට එය ඔවුන්ට භාර දිය හැක.",
   "api.rule.noCandidate": "අපේක්ෂකයා තවම එක් වී නැති බැවින්, පැතිකඩ භාර දීමට කිසිවෙකු නැත.",
   "api.rule.accountNotFound": "ගිණුම හමු නොවීය.",
   "api.signUpCodeExpired": "",

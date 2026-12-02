@@ -133,6 +133,8 @@ export const profileFieldsSchema = z
     childrenPlan: choice(CHILDREN_PLANS).nullable(),
     familyInvolvement: choice(FAMILY_INVOLVEMENT).nullable(),
     horoscopeImportance: choice(HOROSCOPE_IMPORTANCE),
+    /** "Open to horoscope discussions" (owner, 2 Dec 2026), shown as a tag on the profile. */
+    openToHoroscope: z.boolean(),
     /** §6: optional, only with explicit consent; null removes it. */
     caste: z
       .object({

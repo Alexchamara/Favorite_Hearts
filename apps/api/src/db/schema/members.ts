@@ -167,6 +167,8 @@ export const profile = pgTable(
     childrenPlan: childrenPlan('children_plan'),
     familyInvolvement: familyInvolvement('family_involvement'),
     horoscopeImportance: horoscopeImportance('horoscope_importance').notNull().default('prefer_not_to_say'),
+    /** "Open to horoscope discussions" (owner, 2 Dec 2026): a yes/no shown as a tag; no birth details are kept. */
+    openToHoroscope: boolean('open_to_horoscope').notNull().default(false),
     /** §7: the cover photo is shown to other members only when this is on. */
     coverPublic: boolean('cover_public').notNull().default(false),
     /** §7: hidden by the report thresholds until staff review it. Members never set this. */

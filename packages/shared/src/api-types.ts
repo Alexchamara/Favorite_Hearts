@@ -236,6 +236,7 @@ type AboutFields = Pick<
   | 'drinking'
   | 'childrenPlan'
   | 'horoscopeImportance'
+  | 'openToHoroscope'
 >;
 
 export type MemberProfileView = MemberCard &
@@ -294,6 +295,20 @@ export type HistoryItem = {
 };
 
 export type BlockView = { id: string; profileId: string | null; displayName: string | null; blockedAt: ApiDate };
+
+/**
+ * A report filed from one of the member's profiles (owner, 2 Dec 2026: "Your reports"). Only whether staff have looked
+ * at it, never the outcome; no name once the reported profile is deleted.
+ */
+export type MyReportView = {
+  id: string;
+  profileId: string | null;
+  displayName: string | null;
+  category: (typeof REPORT_CATEGORIES)[number];
+  photo: boolean;
+  reviewed: boolean;
+  reportedAt: ApiDate;
+};
 
 /** One saved profile; `profile` is null once it is no longer shown to this member (hidden, paused, blocked or gone). */
 export type ShortlistItem = { profileId: string; savedAt: ApiDate; profile: MemberCard | null };

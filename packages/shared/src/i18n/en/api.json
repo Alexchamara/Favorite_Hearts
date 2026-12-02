@@ -131,7 +131,6 @@
   "api.rule.channelCurrency": "Pay LKR by local bank transfer, and USD by SWIFT, Wise or PayPal.",
   "api.rule.channelUnavailable": "This payment method is not set up yet. Please choose another one or try again later.",
   "api.rule.paymentNotCancellable": "Only a payment without a receipt can be cancelled.",
-  "api.rule.candidateDecides": "The candidate has joined this profile, so only they can delete it. You can hand it over to them instead.",
   "api.rule.noCandidate": "The candidate has not joined yet, so there is no one to hand the profile to.",
   "api.rule.accountNotFound": "Account not found.",
   "api.staff.memberAppForbidden": "Staff accounts cannot use the member app.",

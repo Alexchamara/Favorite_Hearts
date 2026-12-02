@@ -7,7 +7,7 @@ import { OPERATIONS_FLAGS } from './domain.ts';
 
 /** §8: what is kept after a deletion is kept this long, then the retention sweep removes it. */
 export const RETENTION_MONTHS = 6;
-/** Deleting an account or a profile needs a sign-in within this many minutes. */
+/** Deleting the account needs a sign-in within this many minutes. */
 export const RECENT_SIGN_IN_MINUTES = 15;
 
 /** What deleting an account does to each profile it runs (owner decision, 30 Oct 2026: the candidate decides). */
@@ -15,7 +15,6 @@ export const DELETION_OUTCOMES = ['deleted', 'handed_over'] as const;
 
 const confirmed = z.literal(true, { error: 'validation.confirmIrreversible' });
 export const deleteAccountSchema = z.object({ confirm: confirmed });
-export const deleteProfileSchema = z.object({ confirm: confirmed });
 
 export const operationsFlagSchema = z.object({
   enabled: z.boolean({ error: 'validation.staff.switchOnOff' }),

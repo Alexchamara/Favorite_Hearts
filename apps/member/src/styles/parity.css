@@ -544,3 +544,34 @@
   margin-top: 8px;
   font-size: 1.25rem;
 }
+
+/* "Your reports" on Privacy & safety (owner, 2 Dec 2026): who, why and when, with "Received" or "Reviewed". */
+#favorite-hearts-product .m-app .m-report-list {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+}
+#favorite-hearts-product .m-app .m-report-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+#favorite-hearts-product .m-app .m-report-list li + li {
+  border-top: 1px solid var(--ui-line);
+}
+#favorite-hearts-product .m-app .m-report-list li > svg {
+  color: var(--ui-muted);
+}
+#favorite-hearts-product .m-app .m-report-list p {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+}
+#favorite-hearts-product .m-app .m-report-list .m-tag-waiting {
+  background: var(--ui-purple-soft);
+}

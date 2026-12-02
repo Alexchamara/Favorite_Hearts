@@ -10,7 +10,6 @@ import { z } from 'zod';
 import {
   contactSchema,
   contactUpdateSchema,
-  deleteProfileSchema,
   finishSetupSchema,
   invitationCreateSchema,
   managerPermissionsSchema,
@@ -35,8 +34,7 @@ import {
   rows,
   type ProfileRow,
 } from '../lib/profile-view.ts';
-import { cleanUpSoon } from '../lib/storage-cleanup.ts';
-import { requireMember, requireRecentSignIn } from '../middleware/session.ts';
+import { requireMember } from '../middleware/session.ts';
 
 export { MAX_INVITATIONS_PER_DAY } from '../lib/invitations.ts';
 
@@ -351,22 +349,8 @@ profiles.post('/:id/restore-consent', async (c) => c.json(await candidateAction(
 
 // --- Deleting a profile and handing it over (section 8; owner decision 30 Oct 2026: the candidate decides) -------
 
-/**
- * Deletes one profile now: its candidate always may, its manager only while no candidate has joined. What stays for the
- * retention period, and why, is in app.erase_profile (drizzle/0011_safety_rules.sql).
- */
-profiles.post('/:id/delete', async (c) => {
-  const id = idParam(c.req.param('id'));
-  parse(deleteProfileSchema, await readJson(c));
-  requireRecentSignIn(c);
-  await withActor(c, async (tx) => {
-    await operatedProfile(tx, id);
-    const [row] = rows<{ removed: Record<string, unknown> }>(await tx.execute(sql`select app.delete_profile(${id}) as removed`));
-    await audit(c, tx, { action: 'profile.deleted', entityType: 'profile', entityId: id, metadata: row!.removed });
-  });
-  await cleanUpSoon(c.var.deps);
-  return c.body(null, 204);
-});
+/* There is no separate profile deletion (owner, 2 Dec 2026): "Delete account" (routes/account.ts) removes the
+   account and its profile, and hands a joined candidate's profile to them. */
 
 /** The manager steps away; the candidate, who has joined, runs the profile alone from now on (as after a takeover). */
 profiles.post('/:id/hand-over', async (c) => {

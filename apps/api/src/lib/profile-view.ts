@@ -153,6 +153,7 @@ export async function ownProfileView(tx: Tx, id: string, userId: string): Promis
       childrenPlan: row.childrenPlan,
       familyInvolvement: row.familyInvolvement,
       horoscopeImportance: row.horoscopeImportance,
+      openToHoroscope: row.openToHoroscope,
       adultDeclaredAt: row.adultDeclaredAt,
     },
     me: { role: isCandidate ? ('candidate' as const) : ('manager' as const), ...rights },

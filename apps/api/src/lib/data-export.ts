@@ -22,7 +22,7 @@ const FIELDS = [
   'maritalStatus', 'religion', 'languages', 'motherTongue', 'bio', 'familyStory', 'values', 'hobbies', 'timeline',
   'relocation', 'motherName', 'motherOccupation', 'fatherName', 'fatherOccupation', 'sisters', 'brothers', 'incomeRange',
   'caste', 'casteConsentedAt', 'communityOpenness', 'diet', 'smoking', 'drinking', 'childrenPlan', 'familyInvolvement',
-  'horoscopeImportance', 'coverPublic',
+  'horoscopeImportance', 'openToHoroscope', 'coverPublic',
 ] as const;
 
 const README = `Favorite Hearts: your data

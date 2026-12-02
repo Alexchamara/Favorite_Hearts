@@ -190,6 +190,20 @@
       "when": 1795147141511,
       "tag": "0026_profile_setup_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796233202623,
+      "tag": "0027_spec_horoscope_switch",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796233215924,
+      "tag": "0028_spec_privacy_rules",
+      "breakpoints": true
     }
   ]
 }

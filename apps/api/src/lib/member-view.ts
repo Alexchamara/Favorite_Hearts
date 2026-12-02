@@ -165,6 +165,7 @@ export async function memberProfileView(c: Context<AppEnv>, tx: Tx, row: Profile
     drinking: row.drinking,
     childrenPlan: row.childrenPlan,
     horoscopeImportance: row.horoscopeImportance,
+    openToHoroscope: row.openToHoroscope,
     caste: row.caste && row.casteConsentedAt ? row.caste : null,
     family: {
       familyStory: row.familyStory,

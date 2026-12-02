@@ -13,6 +13,7 @@ import {
   SHARING_POLICY_VERSION,
   shortlistSchema,
   type BlockView,
+  type MyReportView,
   type ConnectionView,
   type HistoryItem,
   type PlanUsage,
@@ -215,6 +216,33 @@ profileRequests.get('/:id/blocks', async (c) => {
     return found.map((b) => ({ id: b.block_id, profileId: b.profile_id, displayName: b.display_name, blockedAt: isoDate(b.blocked_at) }));
   });
   return c.json({ blocks: list });
+});
+
+/** "Your reports" (owner, 2 Dec 2026): what this profile reported, and whether staff have looked, never the outcome. */
+profileRequests.get('/:id/reports', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const list = await withActor(c, async (tx): Promise<MyReportView[]> => {
+    await operatedProfile(tx, id);
+    const found = rows<{
+      report_id: string;
+      profile_id: string | null;
+      display_name: string | null;
+      category: MyReportView['category'];
+      photo: boolean;
+      reviewed: boolean;
+      reported_at: string;
+    }>(await tx.execute(sql`select * from app.my_reports(${id})`));
+    return found.map((r) => ({
+      id: r.report_id,
+      profileId: r.profile_id,
+      displayName: r.display_name,
+      category: r.category,
+      photo: r.photo,
+      reviewed: r.reviewed,
+      reportedAt: isoDate(r.reported_at),
+    }));
+  });
+  return c.json({ reports: list });
 });
 
 profileRequests.post('/:id/blocks', async (c) => {

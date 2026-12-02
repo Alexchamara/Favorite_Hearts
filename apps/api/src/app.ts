@@ -124,7 +124,6 @@ const RAISED: Record<string, Answer> = {
   plan_in_use: [409, 'PLAN_IN_USE', 'api.staff.planInUse'],
   price_invalid: [400, 'VALIDATION', 'api.staff.priceInvalid'],
   // Deletion and hand-over (drizzle/0011_safety_rules.sql).
-  profile_delete_candidate_only: [403, 'CANDIDATE_DECIDES', 'api.rule.candidateDecides'],
   hand_over_needs_candidate: [409, 'NO_CANDIDATE', 'api.rule.noCandidate'],
   account_not_found: [404, 'NOT_FOUND', 'api.rule.accountNotFound'],
   account_is_staff: [403, 'STAFF_ACCOUNT', 'api.staff.accountIsStaff'],

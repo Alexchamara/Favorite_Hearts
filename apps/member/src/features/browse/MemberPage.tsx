@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, CheckCircle2, Flag, Heart, LockKeyhole, MapPin, Phone, ShieldCheck, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, CheckCircle2, Flag, Heart, LockKeyhole, MapPin, Phone, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import type { MemberProfileView, ProfileView, RelationView } from '@fh/shared';
@@ -232,6 +232,12 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               {managerTag(t, labels, view.management, view.managerRelationship)}
             </span>
             <TrustBadges badges={view.badges} />
+            {view.openToHoroscope && (
+              <span className="m-tag">
+                <Sparkles size={13} aria-hidden="true" />
+                {t('memberPage.horoscopeTag')}
+              </span>
+            )}
           </div>
           <Tabs value={tab} onValueChange={setTab} className="m-tabs m-profile-tabs">
             <TabsList>

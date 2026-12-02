@@ -25,7 +25,7 @@ import { PhotosPanel } from './PhotosPanel';
 import { DocumentCheck, PhoneCheck } from '@/features/trust/VerifyPage';
 import { firstOpenTodo, inSetup, NextStep, ProfileSteps, SECTION_SLUGS, sectionFromSlug, sectionOpen, useSetupSteps, type ProfileSection, type SetupTab } from './SetupSteps';
 import { SetupWizard } from './SetupWizard';
-import { DeleteProfileCard, EngagedCard, PlanCard } from './StandingCards';
+import { EngagedCard, PlanCard } from './StandingCards';
 
 /** Addresses that open the setup steps on a finished profile (its "Edit profile"): the steps' own and the older ones. */
 const EDIT_SLUGS = new Set(['role', 'essentials', 'story', 'privacy', 'details', 'verify']);
@@ -493,7 +493,6 @@ function Overview({ profile, onOpenPlans, onOpen }: { profile: ProfileView; onOp
 
       <PlanCard profile={profile} onOpenPlans={onOpenPlans} />
       <EngagedCard profile={profile} />
-      <DeleteProfileCard profile={profile} />
     </div>
   );
 }

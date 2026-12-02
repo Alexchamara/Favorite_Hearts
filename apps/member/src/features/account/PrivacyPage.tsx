@@ -2,25 +2,26 @@
  * Privacy & safety (SCREEN-047), the demo's page: visibility (pause or show the published profile, section 7), what
  * stays private, blocked members, and closing the profile or the account, beside the demo's safety cards. It acts for
  * the profile in `?as=` (or the account's published one). Every action is an existing endpoint and its rules: pausing
- * and publishing, unblocking, "found a match", deleting the profile, deleting or exporting the account.
- * Not built: the demo's "Your reports" list (no endpoint lists a member's own reports) and the horoscope switch
- * (out of scope).
+ * and publishing, unblocking, "found a match", deleting or exporting the account.
+ * Owner, 2 Dec 2026: the "Open to horoscope discussions" switch, "Your reports", a confirmation before unblocking (as
+ * before blocking), and one "Delete account" (no separate profile deletion).
  */
 import { useMutation } from '@tanstack/react-query';
-import { ArrowRight, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Flag, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import type { ProfileView } from '@fh/shared';
+import { Confirm } from '@/components/confirm';
 import { AppShell, Loading, Notice } from '@/components/layout';
 import { Switch } from '@/components/ui/switch';
-import { del, errorMessage, post } from '@/lib/api';
+import { del, errorMessage, patch, post } from '@/lib/api';
 import { formatDay } from '@/lib/format';
-import { refreshRelations, storeProfile, useBlocks } from '@/lib/queries';
+import { refreshRelations, storeProfile, useBlocks, useMyReports } from '@/lib/queries';
 import { say, useI18n } from '@/lib/i18n';
 import { AccountCard } from './AccountCard';
 import { ActingPicker, useActingProfile } from '@/features/browse/acting';
 import { useLabels } from '@/features/profile/options';
-import { DeleteProfileCard, EngagedCard } from '@/features/profile/StandingCards';
+import { EngagedCard } from '@/features/profile/StandingCards';
 
 export default function PrivacyPage() {
   const { acting, profiles, choose, ready } = useActingProfile();
@@ -102,6 +103,7 @@ function ProfilePrivacy({ profile }: { profile: ProfileView }) {
           onCheckedChange={(show) => visibility.mutate(show)}
         />
       </div>
+      <HoroscopeSwitch profile={profile} />
       <div className="m-note">
         <LockKeyhole size={20} aria-hidden="true" />
         <p>{t('privacy.note.private')}</p>
@@ -110,16 +112,80 @@ function ProfilePrivacy({ profile }: { profile: ProfileView }) {
         <LockKeyhole size={20} aria-hidden="true" />
         <p>{t('privacy.note.never')}</p>
       </div>
+      <YourReports profile={profile} />
       <BlockedMembers profile={profile} />
       <div className="m-profile-section">
         <h3>{t('privacy.close')}</h3>
         <div className="m-close-panels">
           <EngagedCard profile={profile} />
-          <DeleteProfileCard profile={profile} />
           <AccountCard />
         </div>
       </div>
     </>
+  );
+}
+
+/** "Open to horoscope discussions" (owner, 2 Dec 2026): a yes/no shown as a tag on the profile; no birth details. */
+function HoroscopeSwitch({ profile }: { profile: ProfileView }) {
+  const { t } = useI18n();
+  const save = useMutation({
+    mutationFn: (open: boolean) => patch<ProfileView>(`/profiles/${profile.id}`, { version: profile.version, openToHoroscope: open }),
+    onSuccess: async (updated, open) => {
+      await storeProfile(updated);
+      toast.success(say(open ? 'privacy.horoscope.on' : 'privacy.horoscope.off'));
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <div className="m-toggle">
+      <div>
+        <strong id="horoscope-switch">{t('privacy.horoscope.title')}</strong>
+        <p>{t('privacy.horoscope.detail')}</p>
+      </div>
+      <Switch
+        aria-labelledby="horoscope-switch"
+        checked={Boolean(profile.fields.openToHoroscope)}
+        disabled={!profile.me.canEdit || save.isPending}
+        onCheckedChange={(open) => save.mutate(open)}
+      />
+    </div>
+  );
+}
+
+/** "Your reports" (the demo's list): who this profile reported, why, and whether staff have looked at it. */
+function YourReports({ profile }: { profile: ProfileView }) {
+  const reports = useMyReports(profile.id);
+  const { t } = useI18n();
+  const { reportCategoryLabels } = useLabels();
+  return (
+    <div className="m-profile-section">
+      <h3>{t('privacy.reports.title')}</h3>
+      {reports.isPending ? (
+        <Loading />
+      ) : reports.isError ? (
+        <Notice tone="error">{errorMessage(reports.error)}</Notice>
+      ) : reports.data.length ? (
+        <ul className="m-report-list">
+          {reports.data.map((item) => (
+            <li key={item.id}>
+              <Flag size={16} aria-hidden="true" />
+              <div>
+                <strong>{item.displayName ?? t('blocks.aMember')}</strong>
+                <p>
+                  {item.photo ? t('privacy.reports.photo', { reason: reportCategoryLabels[item.category] }) : reportCategoryLabels[item.category]}
+                  {' · '}
+                  {formatDay(item.reportedAt)}
+                </p>
+              </div>
+              <span className={item.reviewed ? 'm-tag' : 'm-tag m-tag-waiting'}>{t(item.reviewed ? 'privacy.reports.reviewed' : 'privacy.reports.received')}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t('privacy.reports.none')}</p>
+      )}
+      <p className="m-small-print">{t('privacy.reports.note')}</p>
+    </div>
   );
 }
 
@@ -155,9 +221,19 @@ function BlockedMembers({ profile }: { profile: ProfileView }) {
                   <strong>{name}</strong>
                   <p>{t('blocks.since', { date: formatDay(item.blockedAt) })}</p>
                 </div>
-                <button type="button" className="m-btn m-secondary" disabled={unblock.isPending} onClick={() => unblock.mutate(item.id)}>
-                  {t('blocks.unblock')}
-                </button>
+                {/* Confirmed first, as blocking is (owner, 2 Dec 2026), so nobody is unblocked by a slip. */}
+                <Confirm
+                  title={t('blocks.unblock.title', { name })}
+                  action={t('blocks.unblock')}
+                  onConfirm={() => unblock.mutate(item.id)}
+                  trigger={
+                    <button type="button" className="m-btn m-secondary" disabled={unblock.isPending}>
+                      {t('blocks.unblock')}
+                    </button>
+                  }
+                >
+                  <p>{t('blocks.unblock.effect', { name })}</p>
+                </Confirm>
               </article>
             );
           })}

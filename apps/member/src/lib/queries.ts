@@ -9,6 +9,7 @@ import type {
   AccountDeletionPreview,
   BillingOverview,
   BlockView,
+  MyReportView,
   ConnectionView,
   HistoryItem,
   DiscoverPage,
@@ -40,6 +41,7 @@ export const keys = {
   sent: (profileId: string) => ['requests', profileId, 'sent'] as const,
   connections: (profileId: string) => ['connections', profileId] as const,
   blocks: (profileId: string) => ['blocks', profileId] as const,
+  myReports: (profileId: string) => ['reports', profileId] as const,
   history: (profileId: string) => ['history', profileId] as const,
   shortlist: (profileId: string) => ['shortlist', profileId] as const,
   plan: (profileId: string) => ['plan', profileId] as const,
@@ -53,7 +55,7 @@ export const keys = {
 /** After a request, connection or block changes: everything that shows relations is refreshed. */
 export function refreshRelations() {
   return Promise.all(
-    ['requests', 'connections', 'blocks', 'history', 'member', 'discover', 'plan', 'shortlist'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    ['requests', 'connections', 'blocks', 'reports', 'history', 'member', 'discover', 'plan', 'shortlist'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
   );
 }
 
@@ -213,6 +215,14 @@ export function useBlocks(profileId: string) {
   return useQuery({
     queryKey: keys.blocks(profileId),
     queryFn: async () => (await api<{ blocks: BlockView[] }>(`/profiles/${profileId}/blocks`)).blocks,
+  });
+}
+
+/** "Your reports" (owner, 2 Dec 2026): what this profile reported, and whether staff have looked at it. */
+export function useMyReports(profileId: string) {
+  return useQuery({
+    queryKey: keys.myReports(profileId),
+    queryFn: async () => (await api<{ reports: MyReportView[] }>(`/profiles/${profileId}/reports`)).reports,
   });
 }
 

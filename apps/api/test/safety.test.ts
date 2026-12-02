@@ -310,63 +310,56 @@ describe('the owner pauses sign-ups and document submissions (section 10)', () =
   });
 });
 
-describe('deleting a profile (section 8)', () => {
-  test('it disappears at once for everyone; payments, reports and blocks stay for the retention period', async () => {
+describe('one "Delete account" (section 8; owner, 2 Dec 2026)', () => {
+  test('there is no separate profile deletion: the account goes, and its profile with it, at once for everyone', async () => {
     const kamala = await publishedMember('kamala@example.test', 'Kamala');
     const lal = await publishedMember('lal@example.test', 'Lal', { gender: 'man', heightCm: 172 });
     ok(await grant(kamala.profileId), 201);
     ok(await grant(lal.profileId), 201);
     ok(await kamala.client.post(`/api/v1/profiles/${kamala.profileId}/photos`, imageForm()), 201);
+    ok(await kamala.client.patch(`/api/v1/profiles/${kamala.profileId}`, {
+      version: ok(await kamala.client.get(`/api/v1/profiles/${kamala.profileId}`)).version,
+      openToHoroscope: true,
+    }));
     await connect(lal, kamala);
     const [keys] = await photoKeys(kamala.profileId);
 
-    ok(await kamala.client.post(`/api/v1/profiles/${kamala.profileId}/delete`, { confirm: true }), 204);
+    rejected(await kamala.client.post(`/api/v1/profiles/${kamala.profileId}/delete`, { confirm: true }), 404, 'NOT_FOUND');
+    assert.deepEqual(ok(await deleteAccount(kamala.client)), { profilesDeleted: 1, profilesHandedOver: 0 });
 
-    assert.deepEqual(ok(await kamala.client.get('/api/v1/profiles')).profiles, []);
-    rejected(await kamala.client.get(`/api/v1/profiles/${kamala.profileId}`), 404, 'NOT_FOUND');
     assert.deepEqual(ok(await lal.client.get(`/api/v1/profiles/${lal.profileId}/connections`)).connections, []);
     assert.equal((await lal.client.get(`/api/v1/discover/${kamala.profileId}`)).status, 404);
-
     const [shell] = await t.db.select().from(profile).where(eq(profile.id, kamala.profileId));
     assert.deepEqual(
-      [shell!.status, shell!.displayName, shell!.birthDate, shell!.bio, shell!.candidateUserId, Boolean(shell!.deletedAt)],
-      ['deleted', null, null, null, null, true],
+      [shell!.status, shell!.displayName, shell!.birthDate, shell!.bio, shell!.candidateUserId, shell!.openToHoroscope, Boolean(shell!.deletedAt)],
+      ['deleted', null, null, null, null, false, true],
     );
     assert.equal((await t.db.select().from(privateContact).where(eq(privateContact.profileId, kamala.profileId))).length, 0);
     const [forfeit] = await t.db
       .select()
       .from(entitlementEvent)
       .where(and(eq(entitlementEvent.profileId, kamala.profileId), eq(entitlementEvent.kind, 'forfeit')));
-    assert.equal(forfeit!.reason, 'profile_deleted', 'the time left on the plan is lost');
+    assert.equal(forfeit!.reason, 'account_deleted', 'the time left on the plan is lost');
     assert.ok(!t.files.has(`private/${keys!.original}`) && !t.files.has(`derived/${keys!.blurred}`), 'both photo files are deleted');
     assert.equal((await t.db.select().from(storageDeletion)).length, 0);
-    const [entry] = await t.db.select().from(auditEvent).where(and(eq(auditEvent.action, 'profile.deleted'), eq(auditEvent.entityId, kamala.profileId)));
-    assert.deepEqual(entry!.metadata, { photos: 1, contacts: 1, requests: 1, connectionsEnded: 1, paymentsCancelled: 0, planForfeited: true });
-
-    ok(await kamala.client.post('/api/v1/profiles', { management: 'self', adultDeclared: true }), 201);
   });
 
   test('deleting needs a confirmation and a sign-in within the last 15 minutes', async () => {
     const oshadi = await publishedMember('oshadi@example.test', 'Oshadi');
-    rejected(await oshadi.client.post(`/api/v1/profiles/${oshadi.profileId}/delete`, {}), 400, 'VALIDATION');
+    rejected(await oshadi.client.post('/api/v1/account/delete', {}), 400, 'VALIDATION');
     await t.db.update(session).set({ createdAt: new Date(Date.now() - 20 * 60_000) }).where(eq(session.userId, oshadi.userId));
-    rejected(await oshadi.client.post(`/api/v1/profiles/${oshadi.profileId}/delete`, { confirm: true }), 403, 'RECENT_SIGN_IN_REQUIRED');
     rejected(await deleteAccount(oshadi.client), 403, 'RECENT_SIGN_IN_REQUIRED');
     assert.equal(ok(await oshadi.client.get('/api/v1/account/deletion')).recentSignIn, false);
     assert.equal(ok(await oshadi.client.get(`/api/v1/profiles/${oshadi.profileId}`)).status, 'published');
   });
 
-  test('the candidate decides: a manager hands a joined candidate’s profile over, and deletes only one nobody joined', async () => {
-    // One profile per account (owner, 20 Nov 2026): the one nobody joined first, then, once it is deleted, one whose
-    // candidate joins.
+  test('the candidate decides: a manager can hand a joined candidate’s profile over and keep their account', async () => {
+    const tilak = await verifiedClient('tilak@example.test', 'Tilak');
+    const unclaimed = await managedProfile(tilak, 'Tharu');
+    rejected(await tilak.post(`/api/v1/profiles/${unclaimed.profileId}/hand-over`), 409, 'NO_CANDIDATE');
+
     const sunil = await verifiedClient('sunil@example.test', 'Sunil');
-    const unclaimed = await managedProfile(sunil, 'Tharu');
-    rejected(await sunil.post(`/api/v1/profiles/${unclaimed.profileId}/hand-over`), 409, 'NO_CANDIDATE');
-    ok(await sunil.post(`/api/v1/profiles/${unclaimed.profileId}/delete`, { confirm: true }), 204);
-
     const joined = await managedProfile(sunil, 'Nimali', 'nimali@example.test');
-    rejected(await sunil.post(`/api/v1/profiles/${joined.profileId}/delete`, { confirm: true }), 403, 'CANDIDATE_DECIDES');
-
     ok(await sunil.post(`/api/v1/profiles/${joined.profileId}/hand-over`), 204);
     rejected(await sunil.get(`/api/v1/profiles/${joined.profileId}`), 404, 'NOT_FOUND');
     const view = ok(await joined.candidate!.get(`/api/v1/profiles/${joined.profileId}`));
@@ -375,16 +368,6 @@ describe('deleting a profile (section 8)', () => {
     assert.ok(left.length > 0 && left.every((contact) => contact.person === 'candidate'), 'the manager’s own details left with them');
     const mail = await outboxRow(`profile.handed_over:${joined.profileId}`);
     assert.deepEqual([mail?.template, (mail?.payload as { managerDeleted: boolean }).managerDeleted], ['profile_handed_over', false]);
-  });
-
-  test('a candidate can delete the profile their manager runs, and the manager is told', async () => {
-    const priya = await verifiedClient('priya@example.test', 'Priya');
-    const managed = await managedProfile(priya, 'Sanduni', 'sanduni@example.test');
-    ok(await managed.candidate!.post(`/api/v1/profiles/${managed.profileId}/delete`, { confirm: true }), 204);
-    rejected(await priya.get(`/api/v1/profiles/${managed.profileId}`), 404, 'NOT_FOUND');
-    const mail = await outboxRow(`profile.deleted:${managed.profileId}`);
-    const priyaId = ok(await priya.get('/api/v1/me')).id;
-    assert.deepEqual([mail?.template, mail?.recipientUserId], ['profile_deleted', priyaId]);
   });
 });
 
@@ -606,16 +589,19 @@ describe('the retention sweep (section 8)', () => {
     const flaky = await publishedMember('flaky@example.test', 'Flaky');
     ok(await flaky.client.post(`/api/v1/profiles/${flaky.profileId}/photos`, imageForm()), 201);
     const [keys] = await photoKeys(flaky.profileId);
+    let queuedCount = 0;
     t.storage.failDeletes = true;
     try {
-      ok(await flaky.client.post(`/api/v1/profiles/${flaky.profileId}/delete`, { confirm: true }), 204);
+      ok(await deleteAccount(flaky.client));
+      // The two photo files, and the identity document's files that go with the account.
       const queued = await t.db.select().from(storageDeletion);
-      assert.equal(queued.length, 2);
+      assert.ok(queued.some((item) => item.objectKey === keys!.original) && queued.some((item) => item.objectKey === keys!.blurred));
       assert.ok(queued.every((item) => item.attempts === 1 && item.lastError === 'storage unreachable'));
+      queuedCount = queued.length;
     } finally {
       t.storage.failDeletes = false;
     }
-    assert.deepEqual(await drainStorageDeletions({ db: t.db, storage: t.storage }), { deleted: 2, failed: 0 });
+    assert.deepEqual(await drainStorageDeletions({ db: t.db, storage: t.storage }), { deleted: queuedCount, failed: 0 });
     assert.ok(!t.files.has(`private/${keys!.original}`) && !t.files.has(`derived/${keys!.blurred}`));
   });
 });
@@ -669,5 +655,40 @@ describe('the data export', () => {
     ];
     const files = unzip(zip(entries));
     for (const entry of entries) assert.ok(files.get(entry.name)!.equals(entry.data), entry.name);
+  });
+});
+
+describe('Privacy & safety additions (owner, 2 Dec 2026)', () => {
+  test('"Your reports" lists what a profile reported and whether staff looked, never the outcome, only to its people', async () => {
+    const hasini = await publishedMember('hasini@example.test', 'Hasini');
+    const nuwan = await publishedMember('nuwan@example.test', 'Nuwan', { gender: 'man', heightCm: 175 });
+    const filed = ok(
+      await hasini.client.post('/api/v1/reports', { reporterProfileId: hasini.profileId, profileId: nuwan.profileId, category: 'harassment', detail: 'Rude' }),
+      201,
+    );
+    const before = ok(await hasini.client.get(`/api/v1/profiles/${hasini.profileId}/reports`)).reports;
+    assert.equal(before.length, 1);
+    assert.deepEqual(
+      [before[0].id, before[0].profileId, before[0].displayName, before[0].category, before[0].photo, before[0].reviewed],
+      [filed.id, nuwan.profileId, 'Nuwan', 'harassment', false, false],
+    );
+    assert.deepEqual(ok(await nuwan.client.get(`/api/v1/profiles/${nuwan.profileId}/reports`)).reports, [], 'the reported member never sees it');
+    assert.ok((await nuwan.client.get(`/api/v1/profiles/${hasini.profileId}/reports`)).status >= 403, 'nor anyone else’s list');
+
+    ok(await reviewer.post(`/api/admin/staff/reports/${filed.id}/decision`, { decision: 'dismissed' }));
+    const after = ok(await hasini.client.get(`/api/v1/profiles/${hasini.profileId}/reports`)).reports;
+    assert.equal(after[0].reviewed, true);
+    assert.deepEqual(Object.keys(after[0]).sort(), ['category', 'displayName', 'id', 'photo', 'profileId', 'reportedAt', 'reviewed']);
+  });
+
+  test('"Open to horoscope discussions" is the member’s own switch, shown to others', async () => {
+    const dilki = await publishedMember('dilki@example.test', 'Dilki');
+    const asanka = await publishedMember('asanka@example.test', 'Asanka', { gender: 'man', heightCm: 178 });
+    assert.equal(ok(await asanka.client.get(`/api/v1/discover/${dilki.profileId}`)).openToHoroscope, false);
+    const own = ok(await dilki.client.get(`/api/v1/profiles/${dilki.profileId}`));
+    assert.equal(own.fields.openToHoroscope, false);
+    ok(await dilki.client.patch(`/api/v1/profiles/${dilki.profileId}`, { version: own.version, openToHoroscope: true }));
+    assert.equal(ok(await asanka.client.get(`/api/v1/discover/${dilki.profileId}`)).openToHoroscope, true);
+    rejected(await dilki.client.patch(`/api/v1/profiles/${dilki.profileId}`, { version: own.version + 1, openToHoroscope: 'yes' }), 400, 'VALIDATION');
   });
 });
