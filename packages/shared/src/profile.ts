@@ -249,10 +249,8 @@ export const invitationCodeSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'validation.code'),
 });
 
-export const managerPermissionsSchema = z
-  .object({ canEdit: z.boolean(), canManageInterests: z.boolean(), canViewPrivateDetails: z.boolean() })
-  .partial()
-  .strict();
+/** The candidate's one switch for the manager (owner, 2 Dec 2026): uploading photos. Editing and interests stay on. */
+export const managerPermissionsSchema = z.object({ canUploadPhotos: z.boolean() }).strict();
 
 export const documentTypeSchema = z.enum(DOCUMENT_TYPES);
 export const verificationDecisionSchema = z.discriminatedUnion('decision', [

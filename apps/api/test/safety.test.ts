@@ -98,6 +98,7 @@ async function managedProfile(manager: Client, name: string, candidateEmail?: st
   ok(await manager.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'manager', kind: 'phone', value: nextPhone() }), 201);
   ok(await manager.post(`/api/v1/profiles/${created.id}/publish`));
   if (!candidateEmail) return { profileId: created.id as string, candidate: null };
+  ok(await manager.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'email', value: candidateEmail }), 201);
   ok(await manager.post(`/api/v1/profiles/${created.id}/invitations`, { channel: 'email', contact: candidateEmail }), 201);
   const token = latestInvitationToken(t.outbox, candidateEmail);
   ok(await t.client().post('/api/v1/invitations/code', { token }));
@@ -259,31 +260,23 @@ describe('the owner pauses sign-ups and document submissions (section 10)', () =
     const { flags } = ok(await owner.get('/api/admin/owner/operations'));
     assert.deepEqual(
       flags.map((f: { key: string; enabled: boolean }) => [f.key, f.enabled]),
-      [['signups_paused', false], ['document_submissions_paused', false], ['selfie_required', false]],
+      [['signups_paused', false], ['document_submissions_paused', false], ['selfie_required', true]],
     );
     rejected(await owner.put('/api/admin/owner/operations/everything', { enabled: true }), 400, 'VALIDATION');
 
     const paused = ok(await owner.put('/api/admin/owner/operations/signups_paused', { enabled: true, reason: 'Review queue is full' }));
     assert.deepEqual([paused.enabled, paused.reason], [true, 'Review queue is full']);
-    assert.deepEqual(ok(await t.client().get('/api/v1/service-status')), { signupsPaused: true, documentSubmissionsPaused: false, selfieRequired: false });
+    assert.deepEqual(ok(await t.client().get('/api/v1/service-status')), { signupsPaused: true, documentSubmissionsPaused: false, selfieRequired: true });
     const [entry] = await t.db
       .select()
       .from(auditEvent)
       .where(and(eq(auditEvent.entityType, 'operations_flag'), eq(auditEvent.entityId, 'signups_paused')));
     assert.deepEqual([entry!.action, entry!.reason, entry!.actorRole], ['operations.paused', 'Review queue is full', 'owner']);
 
-    // The selfie switch has no row until the owner first sets it; setting it creates one, audited like the others.
-    rejected(await reviewer.put('/api/admin/owner/operations/selfie_required', { enabled: true }), 403, 'FORBIDDEN');
-    const selfie = ok(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: true, reason: 'Fake profiles seen' }));
-    assert.equal(selfie.enabled, true);
+    // The selfie is always required now (owner, 2 Dec 2026): the switch cannot be turned off, by anyone.
+    rejected(await reviewer.put('/api/admin/owner/operations/selfie_required', { enabled: false }), 403, 'FORBIDDEN');
+    rejected(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: false }), 409, 'SELFIE_ALWAYS_REQUIRED');
     assert.equal(ok(await t.client().get('/api/v1/service-status')).selfieRequired, true);
-    const [turned] = await t.db
-      .select()
-      .from(auditEvent)
-      .where(and(eq(auditEvent.entityType, 'operations_flag'), eq(auditEvent.entityId, 'selfie_required')));
-    assert.equal(turned!.action, 'operations.selfie_required');
-    ok(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: false }));
-    assert.equal(ok(await t.client().get('/api/v1/service-status')).selfieRequired, false);
   });
 
   test('while sign-ups are paused, members already signed up sign in, but no new account is made', async () => {

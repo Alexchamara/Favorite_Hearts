@@ -125,6 +125,9 @@ const RAISED: Record<string, Answer> = {
   price_invalid: [400, 'VALIDATION', 'api.staff.priceInvalid'],
   // Deletion and hand-over (drizzle/0011_safety_rules.sql).
   hand_over_needs_candidate: [409, 'NO_CANDIDATE', 'api.rule.noCandidate'],
+  // Trust & access (drizzle/0030_spec_trust_rules.sql, owner 2 Dec 2026).
+  selfie_always_required: [409, 'SELFIE_ALWAYS_REQUIRED', 'api.staff.selfieAlwaysRequired'],
+  manager_core_rights_fixed: [400, 'VALIDATION', 'api.candidate.coreRightsFixed'],
   account_not_found: [404, 'NOT_FOUND', 'api.rule.accountNotFound'],
   account_is_staff: [403, 'STAFF_ACCOUNT', 'api.staff.accountIsStaff'],
   // Member moderation from the admin site (drizzle/0021_member_moderation_rules.sql).

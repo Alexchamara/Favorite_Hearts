@@ -1,0 +1,2 @@
+ALTER TABLE "profile_manager" ADD COLUMN "can_upload_photos" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "verification_case" ADD COLUMN "with_selfie" boolean DEFAULT false NOT NULL;

@@ -1,19 +1,17 @@
 /**
- * Guardian-managed profiles (OWNER-DECISIONS section 5). The manager invites the candidate; the
- * candidate confirms, sets what the manager may do, withdraws consent, or takes the profile over.
+ * Guardian-managed profiles (OWNER-DECISIONS section 5). The manager invites the candidate (from Trust & access since
+ * 2 Dec 2026); the candidate confirms, switches the manager's photo uploads, withdraws consent, or takes the profile over.
  */
-import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import type { InvitationSent, ProfileView } from '@fh/shared';
-import { PhoneField, SelectField, TextField } from '@/components/form/fields';
+import type { ProfileView } from '@fh/shared';
 import { Card, Notice } from '@/components/layout';
 import { Confirm } from '@/components/confirm';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { ApiError, errorMessage, patch, post } from '@/lib/api';
-import { keys, storeProfile, useHealth } from '@/lib/queries';
+import { errorMessage, patch, post } from '@/lib/api';
+import { keys, storeProfile } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { formatWhen as when } from '@/lib/format';
 import { say, useI18n } from '@/lib/i18n';
@@ -49,9 +47,8 @@ function ManagerSide({ profile }: { profile: ProfileView }) {
             </p>
             {profile.manager && (
               <ul className="mt-4 flex flex-col gap-1 text-sm">
-                <li>{t(profile.manager.canEdit ? 'people.perm.edit.yes' : 'people.perm.edit.no')}</li>
-                <li>{t(profile.manager.canManageInterests ? 'people.perm.interests.yes' : 'people.perm.interests.no')}</li>
-                <li>{t(profile.manager.canViewPrivateDetails ? 'people.perm.details.yes' : 'people.perm.details.no')}</li>
+                <li>{t('people.perm.always')}</li>
+                <li>{t(profile.manager.canUploadPhotos ? 'people.perm.photos.yes' : 'people.perm.photos.no')}</li>
               </ul>
             )}
           </>
@@ -78,7 +75,15 @@ function ManagerSide({ profile }: { profile: ProfileView }) {
           </p>
         )}
       </Card>
-      {!candidate.joined && !candidate.objectedAt && <InviteForm profile={profile} />}
+      {!candidate.joined && !candidate.objectedAt && (
+        <Card>
+          <h2 className="font-serif text-2xl">{t(profile.invitation ? 'inviteForm.newTitle' : 'inviteForm.title')}</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{t('candidateInvite.fromTrust')}</p>
+          <Button asChild variant="outline" className="mt-4 h-11">
+            <Link to="/verify#invite">{t('candidateInvite.open')}</Link>
+          </Button>
+        </Card>
+      )}
       {candidate.joined && <HandOverCard profile={profile} />}
     </div>
   );
@@ -123,64 +128,8 @@ function HandOverCard({ profile }: { profile: ProfileView }) {
   );
 }
 
-function InviteForm({ profile }: { profile: ProfileView }) {
-  const sms = useHealth().data?.sms ?? false;
-  const [channel, setChannel] = useState<'email' | 'phone'>('email');
-  const [contact, setContact] = useState('');
-  const { t } = useI18n();
-  const invite = useMutation({
-    mutationFn: () => post<InvitationSent>(`/profiles/${profile.id}/invitations`, { channel, contact }),
-    onSuccess: async (sent) => {
-      toast.success(say('inviteForm.sent', { contact: sent.contact }));
-      setContact('');
-      await queryClient.invalidateQueries({ queryKey: keys.profile(profile.id) });
-    },
-  });
-  const failure = invite.error instanceof ApiError ? invite.error : null;
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    invite.mutate();
-  }
-  return (
-    <Card>
-      <h2 className="font-serif text-2xl">{t(profile.invitation ? 'inviteForm.newTitle' : 'inviteForm.title')}</h2>
-      <p className="mt-2 text-sm text-muted-foreground">{t('inviteForm.body')}</p>
-      <form onSubmit={submit} className="mt-5 grid gap-5 sm:grid-cols-2">
-        {failure && (
-          <div className="sm:col-span-2">
-            <Notice tone="error">{failure.fields.contact ?? failure.message}</Notice>
-          </div>
-        )}
-        <SelectField
-          label={t('inviteForm.sendBy')}
-          value={channel}
-          onChange={(next) => {
-            if (!next) return;
-            setChannel(next);
-            setContact('');
-          }}
-          options={[
-            { value: 'email', label: t('signIn.channel.email') },
-            ...(sms ? [{ value: 'phone' as const, label: t('inviteForm.sms') }] : []),
-          ]}
-          hint={sms ? undefined : t('inviteForm.smsUnavailable')}
-        />
-        {channel === 'email' ? (
-          <TextField label={t('inviteForm.candidateEmail')} type="email" value={contact} onChange={setContact} />
-        ) : (
-          <PhoneField label={t('inviteForm.candidateMobile')} value={contact} onChange={setContact} />
-        )}
-        <div className="sm:col-span-2">
-          <Button type="submit" className="h-11" disabled={invite.isPending || !contact.trim()}>
-            {invite.isPending ? t('signIn.sending') : t('inviteForm.submit')}
-          </Button>
-        </div>
-      </form>
-    </Card>
-  );
-}
-
-function CandidateSide({ profile }: { profile: ProfileView }) {
+/** The joined candidate's controls; the photo switch opens once their phone is checked (consent verified). */
+export function CandidateSide({ profile }: { profile: ProfileView }) {
   const manager = profile.manager;
   const { t } = useI18n();
   const { relationshipLabels } = useLabels();
@@ -193,8 +142,7 @@ function CandidateSide({ profile }: { profile: ProfileView }) {
     onError: (error) => toast.error(errorMessage(error)),
   });
   const permissions = useMutation({
-    mutationFn: (change: Partial<Record<'canEdit' | 'canManageInterests' | 'canViewPrivateDetails', boolean>>) =>
-      patch<ProfileView>(`/profiles/${profile.id}/manager`, change),
+    mutationFn: (canUploadPhotos: boolean) => patch<ProfileView>(`/profiles/${profile.id}/manager`, { canUploadPhotos }),
     onSuccess: storeProfile,
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -207,25 +155,29 @@ function CandidateSide({ profile }: { profile: ProfileView }) {
             {t('people.manager.title', { name: manager.name, relationship: relationshipLabels[manager.relationship].toLowerCase() })}
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">{t('people.manager.since', { date: when(manager.since) })}</p>
-          <ul className="mt-5 flex flex-col gap-4">
-            {(
-              [
-                ['canEdit', t('people.perm.canEdit')],
-                ['canManageInterests', t('people.perm.canManageInterests')],
-                ['canViewPrivateDetails', t('people.perm.canViewPrivateDetails')],
-              ] as const
-            ).map(([key, label]) => (
-              <li key={key} className="flex items-center justify-between gap-4">
-                <span className="text-sm">{label}</span>
-                <Switch
-                  checked={manager[key]}
-                  disabled={permissions.isPending}
-                  onCheckedChange={(checked) => permissions.mutate({ [key]: checked })}
-                  aria-label={label}
-                />
-              </li>
-            ))}
-          </ul>
+          <p className="mt-4 text-sm">{t('people.perm.always')}</p>
+          {profile.badges.candidateConsentVerified ? (
+            <div className="mt-4 flex items-center justify-between gap-4">
+              <span className="text-sm" id="perm-photos">
+                {t('people.perm.canUploadPhotos')}
+              </span>
+              <Switch
+                checked={manager.canUploadPhotos}
+                disabled={permissions.isPending}
+                onCheckedChange={(checked) => permissions.mutate(checked)}
+                aria-labelledby="perm-photos"
+              />
+            </div>
+          ) : (
+            <div className="mt-4">
+              <Notice>
+                {t('people.perm.verifyFirst')}{' '}
+                <Link className="underline underline-offset-4" to={`/candidate/${profile.id}`}>
+                  {t('workspace.open')}
+                </Link>
+              </Notice>
+            </div>
+          )}
         </Card>
       )}
 

@@ -49,8 +49,16 @@ export type MeView = {
   memberAccount: { status: string; locale: (typeof LOCALES)[number] } | null;
 };
 
-/** The three badges (OWNER-DECISIONS section 5), each meaning exactly one thing. */
-export type Badges = { managerVerified: boolean; candidateConfirmed: boolean; candidateIdentityVerified: boolean };
+/**
+ * The badges (owner, 2 Dec 2026), each meaning one thing: Manager verified (the manager's phone and identity document);
+ * Candidate consent verified (the candidate accepted and checked their phone); Candidate verified and Candidate identity
+ * verified (the candidate's phone, selfie and identity document). Badges never say "government verified".
+ */
+export const BADGE_KEYS = ['managerVerified', 'candidateConsentVerified', 'candidateVerified', 'candidateIdentityVerified'] as const;
+export type BadgeKey = (typeof BADGE_KEYS)[number];
+export type Badges = Record<BadgeKey, boolean>;
+/** For the profile's own people: earned; pending (sent, waiting for review or for the candidate); not submitted. */
+export type BadgeState = 'earned' | 'pending' | 'not_submitted' | 'not_applicable';
 
 export type ContactView = {
   id: string;
@@ -81,7 +89,7 @@ export type ProfileView = {
   /** Section 7: whether other members see the cover photo unblurred. */
   coverPublic: boolean;
   fields: ProfileFields;
-  me: { role: 'candidate' | 'manager'; canEdit: boolean; canManageInterests: boolean };
+  me: { role: 'candidate' | 'manager'; canEdit: boolean; canManageInterests: boolean; canUploadPhotos: boolean };
   candidate: { joined: boolean; confirmedAt: ApiDate | null; objectedAt: ApiDate | null };
   manager: {
     name: string;
@@ -89,6 +97,8 @@ export type ProfileView = {
     canEdit: boolean;
     canManageInterests: boolean;
     canViewPrivateDetails: boolean;
+    /** The one right the candidate switches (owner, 2 Dec 2026). */
+    canUploadPhotos: boolean;
     since: ApiDate;
   } | null;
   /**
@@ -97,6 +107,7 @@ export type ProfileView = {
    */
   publisher: { isMe: boolean; phoneVerified: boolean; documentStatus: (typeof VERIFICATION_STATUSES)[number] | 'none' | null } | null;
   badges: Badges;
+  badgeStates: Record<BadgeKey, BadgeState>;
   contacts: ContactView[];
   invitation: {
     state: InvitationState;

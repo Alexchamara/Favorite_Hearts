@@ -21,9 +21,10 @@ const idParam = (value: string | undefined) => parse(z.uuid({ error: 'api.notFou
 /** Mounted under /profiles, after the profiles router, whose requireMember also covers these routes. */
 export const profilePhotos = new Hono<AppEnv>();
 
+/** Photos change only for someone who may edit, and not for a manager the candidate stopped (owner, 2 Dec 2026). */
 async function requireEditor(tx: Tx, id: string) {
   await operatedProfile(tx, id);
-  if (!(await actorRights(tx, id)).canEdit) fail(403, 'CANNOT_EDIT', 'api.photos.cannotChange');
+  if (!(await actorRights(tx, id)).canUploadPhotos) fail(403, 'CANNOT_EDIT', 'api.photos.cannotChange');
 }
 
 async function ownPhotos(c: Parameters<typeof visiblePhotos>[0], tx: Tx, id: string): Promise<PhotoView[]> {

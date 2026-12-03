@@ -14,11 +14,13 @@ import { AppShell, Card, Loading, Notice } from '@/components/layout';
 import { useBotCheck } from '@/components/turnstile';
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
-import { useHealth, useMe, useMyCases, useProfile } from '@/lib/queries';
+import { useHealth, useMe, useMyCases, useProfile, useProfiles } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { authErrorMessage } from '@/features/auth/password-auth';
 import { useLabels } from '@/features/profile/options';
 import { formatDay } from '@/lib/format';
+import { BadgeStatus } from '@/components/badges';
+import { CandidateInviting } from './CandidateInviting';
 import { DocumentUpload } from './DocumentUpload';
 import { say, useI18n } from '@/lib/i18n';
 
@@ -59,7 +61,41 @@ export default function VerifyPage() {
         </ol>
         {fromProfile && <BackToProfile id={fromProfile} />}
       </section>
+      <ProfileTrust />
     </AppShell>
+  );
+}
+
+/**
+ * Below the account's own checks (owner, 2 Dec 2026): for a manager, Candidate inviting; for a candidate, the way to
+ * their workspace; for everyone, the profile's reviews and badges with where each stands.
+ */
+function ProfileTrust() {
+  const { t } = useI18n();
+  const profiles = useProfiles();
+  const own = (profiles.data ?? []).find((item) => item.status !== 'deleted');
+  const profile = useProfile(own?.id ?? '');
+  if (!own || !profile.data) return null;
+  const view = profile.data;
+  return (
+    <>
+      {view.management === 'manager' && view.me.role === 'manager' && <CandidateInviting profile={view} />}
+      {view.management === 'manager' && view.me.role === 'candidate' && (
+        <section className="m-surface m-trust-section" aria-labelledby="workspace-title">
+          <span className="m-kicker uppercase">{t('workspace.kicker')}</span>
+          <h2 id="workspace-title">{t('workspace.title')}</h2>
+          <p>{t('workspace.fromTrust')}</p>
+          <Button asChild className="h-11 self-start">
+            <Link to={`/candidate/${view.id}`}>{t('workspace.open')}</Link>
+          </Button>
+        </section>
+      )}
+      <section className="m-surface m-trust-section" aria-labelledby="badges-title">
+        <span className="m-kicker uppercase">{view.fields.displayName ?? t('card.untitled')}</span>
+        <h2 id="badges-title">{t('badges.status.title')}</h2>
+        <BadgeStatus states={view.badgeStates} />
+      </section>
+    </>
   );
 }
 

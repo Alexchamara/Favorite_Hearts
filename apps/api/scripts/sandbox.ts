@@ -147,7 +147,7 @@ for (const [index, member] of SEED.entries()) {
   await db.insert(schema.user).values({ id: userId, name: `${member.first} ${member.last}`, email, emailVerified: true, phoneNumber: phone, phoneNumberVerified: true });
   await authContext.internalAdapter.linkAccount({ userId, providerId: 'credential', accountId: userId, password: memberPasswordHash });
   await db.insert(schema.memberAccount).values({ userId });
-  await db.insert(schema.verificationCase).values({ subjectUserId: userId, documentType: 'nic', status: 'approved', reviewedByUserId: null, reviewedAt: new Date() });
+  await db.insert(schema.verificationCase).values({ subjectUserId: userId, documentType: 'nic', status: 'approved', withSelfie: true, reviewedByUserId: null, reviewedAt: new Date() });
   const [created] = await db
     .insert(schema.profile)
     .values({

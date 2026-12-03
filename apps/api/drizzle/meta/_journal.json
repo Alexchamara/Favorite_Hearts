@@ -204,6 +204,20 @@
       "when": 1796233215924,
       "tag": "0028_spec_privacy_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796282428372,
+      "tag": "0029_spec_trust_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796282467198,
+      "tag": "0030_spec_trust_rules",
+      "breakpoints": true
     }
   ]
 }

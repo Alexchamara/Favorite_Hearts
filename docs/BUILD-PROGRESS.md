@@ -2753,3 +2753,42 @@ Migrations 0027 (`profile.open_to_horoscope`) and 0028 (rules). Not applied to N
 ### Not done here
 
 - `npm run db:migrate` for 0027–0028 on Neon dev (for the owner to run). Sinhala for the new texts.
+
+## spec-3 evidence (3 Dec 2026): Trust & access, badges, candidate workspace
+
+Migrations 0029 (`profile_manager.can_upload_photos`, `verification_case.with_selfie`) and 0030 (rules). Not applied
+to Neon dev.
+
+### What was built
+
+- Badges: Manager verified (unchanged); Candidate consent verified (the candidate accepted and verified their phone;
+  replaces "Candidate confirmed"); Candidate verified and Candidate identity verified (the candidate's phone, and an
+  approved document with a selfie). `app.profile_badges` also gives the profile's own people each badge's state:
+  earned, pending (sent and waiting for review, or an invitation waiting for the candidate) or not submitted. Shown as
+  "Reviews and badges" (full, half-coloured or grey icon) on Trust & access, the profile page and the workspace.
+  Others see earned badges and "not verified" tags on the member page (e.g. "Candidate selfie not verified").
+- Selfie for everyone (D3): the owner's switch is on for good (a trigger refuses turning it off; the admin site shows
+  it without a button). `verification_case.with_selfie` remembers the selfie after the photos are purged.
+- Manager rights (D5): editing and interests always stay on (a trigger refuses switching them off); the candidate
+  switches only `can_upload_photos`, which the photo rules (`app.can_change_photos`) and routes follow.
+- Trust & access: under the account's own checks, "Candidate inviting": save the candidate's email and/or mobile on
+  the profile, then "Prepare the invitation link" and confirm by email (first) or SMS. The server sends a link only to
+  a candidate contact saved on the profile (`CANDIDATE_CONTACT_NEEDED`).
+- Candidate workspace (`/candidate/:id`, where an accepted invitation now leads): phone check, selfie and identity
+  document, reviews and badges, then what the manager may do (the photo switch opens once consent is verified),
+  consent and taking over (spec-5 changes those two). Declining still shows only the end screen.
+
+### Checks
+
+- `npm test`: api 250, website 5, scripts 9, all passing (tests rewritten for the selfie, the four badges and their
+  states, the photo switch and the saved-contact rule). `npm run typecheck`: exit 0.
+- Sandbox walkthrough (restarted with 0029–0030): a new manager account with a managed profile; Trust & access saves
+  the candidate's email and sends the link by email; badges show "Invitation sent, waiting for the candidate" and the
+  manager's "Sent, waiting for review" (half icon); the candidate opens the link, gets the code, makes an account and
+  lands in the workspace; after their phone check, consent is verified and the photo switch appears. axe-core: no
+  violations on the workspace (dark).
+
+### Not done here
+
+- The admin verification queue does not yet label a case as the candidate's. Sinhala for the new texts. Neon dev
+  migrations.

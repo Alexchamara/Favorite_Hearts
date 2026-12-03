@@ -96,7 +96,7 @@ function Invitation({ token, preview }: { token: string; preview: InvitationPrev
     onSuccess: async ({ profileId }) => {
       toast.success(say('invite.confirmed'));
       await queryClient.invalidateQueries({ queryKey: keys.profiles });
-      navigate(`/profiles/${profileId}`);
+      navigate(`/candidate/${profileId}`);
     },
   });
   const decline = useMutation({
@@ -183,7 +183,7 @@ function Invitation({ token, preview }: { token: string; preview: InvitationPrev
             onJoined={async (profileId) => {
               toast.success(say('invite.confirmed'));
               await queryClient.invalidateQueries({ queryKey: keys.profiles });
-              navigate(`/profiles/${profileId}`);
+              navigate(`/candidate/${profileId}`);
             }}
             onLoggedIn={() => accept.mutate()}
           />

@@ -9,7 +9,7 @@ import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, CheckCircle2, Flag, Hear
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import type { MemberProfileView, ProfileView, RelationView } from '@fh/shared';
-import { TrustBadges } from '@/components/badges';
+import { TrustBadges, UnverifiedTags } from '@/components/badges';
 import { Confirm } from '@/components/confirm';
 import { AppShell, Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -232,6 +232,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               {managerTag(t, labels, view.management, view.managerRelationship)}
             </span>
             <TrustBadges badges={view.badges} />
+            <UnverifiedTags badges={view.badges} management={view.management} />
             {view.openToHoroscope && (
               <span className="m-tag">
                 <Sparkles size={13} aria-hidden="true" />

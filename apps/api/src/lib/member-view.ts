@@ -83,7 +83,8 @@ type CardExtras = {
   profile_id: string;
   manager_relationship: MemberCard['managerRelationship'];
   manager_verified: boolean;
-  candidate_confirmed: boolean;
+  candidate_consent_verified: boolean;
+  candidate_verified: boolean;
   candidate_identity_verified: boolean;
 };
 
@@ -115,7 +116,8 @@ export async function memberCards(c: Context<AppEnv>, tx: Tx, profiles: CardRow[
       managerRelationship: extra?.manager_relationship ?? null,
       badges: {
         managerVerified: Boolean(extra?.manager_verified),
-        candidateConfirmed: Boolean(extra?.candidate_confirmed),
+        candidateConsentVerified: Boolean(extra?.candidate_consent_verified),
+        candidateVerified: Boolean(extra?.candidate_verified),
         candidateIdentityVerified: Boolean(extra?.candidate_identity_verified),
       },
       cover: list.find((ph) => ph.isCover) ?? null,

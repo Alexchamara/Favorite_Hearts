@@ -10,7 +10,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import sharp from 'sharp';
-import { DOCUMENT_PAGES, type DocumentType } from '@fh/shared';
+import { requiredSides, type DocumentType } from '@fh/shared';
 import type { AccessVerifier } from '../src/admin/access.ts';
 import { createAdminAuth } from '../src/admin/auth.ts';
 import { createStaffInvite } from '../src/admin/invites.ts';
@@ -196,7 +196,8 @@ export class Client {
    */
   async sendDocument(documentType: string = 'nic', sides?: string[]): Promise<Res> {
     const photo = await testDocumentPhoto();
-    for (const side of sides ?? DOCUMENT_PAGES[documentType as DocumentType] ?? ['front']) {
+    // Every identity check includes a selfie (owner, 2 Dec 2026).
+    for (const side of sides ?? requiredSides(documentType as DocumentType, true)) {
       const added = await this.post('/api/v1/verification/drafts', photoForm(side, photo));
       if (added.status !== 201) return added;
     }

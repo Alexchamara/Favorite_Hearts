@@ -4,7 +4,7 @@
  * database queues the back and selfie with the front, 0014), and the decision itself is kept.
  */
 import { sql } from 'drizzle-orm';
-import { check, index, pgEnum, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, pgEnum, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { DOCUMENT_SIDES, DOCUMENT_TYPES, VERIFICATION_STATUSES } from '@fh/shared';
 import { user } from './auth.ts';
 import { at } from './columns.ts';
@@ -27,6 +27,8 @@ export const verificationCase = pgTable(
     evidenceKey: text('evidence_key'),
     evidenceBackKey: text('evidence_back_key'),
     selfieKey: text('selfie_key'),
+    /** The case came with a selfie (kept after the photos are purged): the candidate badges need one (2 Dec 2026). */
+    withSelfie: boolean('with_selfie').notNull().default(false),
     submittedAt: at('submitted_at').notNull().defaultNow(),
     reviewedByUserId: text('reviewed_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     reviewedAt: at('reviewed_at'),

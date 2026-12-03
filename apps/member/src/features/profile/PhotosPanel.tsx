@@ -56,7 +56,8 @@ export function PhotosPanel({ profile, inDialog = false }: { profile: ProfileVie
     onSuccess: refresh,
     onError,
   });
-  const canEdit = profile.me.canEdit;
+  // Photos follow the photo right: a manager the candidate stopped sees them but cannot change them (2 Dec 2026).
+  const canEdit = profile.me.canUploadPhotos;
   const list = photos.data ?? [];
   const maxPhotos = useRules().max_photos;
   const room = maxPhotos - list.length;

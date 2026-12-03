@@ -424,14 +424,18 @@ describe('interests and the sender blur (sections 1, 4)', () => {
 });
 
 describe('managers and candidates (section 5)', () => {
-  test('the candidate sets the manager permissions; the manager cannot', () =>
+  test('the candidate switches the manager’s photo uploads; the manager cannot; the core rights stay on', () =>
     scenario(async (as) => {
       const restrict = (actor: Actor) =>
         as(actor, (tx) =>
-          tx.update(s.profileManager).set({ canViewPrivateDetails: false }).where(eq(s.profileManager.profileId, P.M)).returning(),
+          tx.update(s.profileManager).set({ canUploadPhotos: false }).where(eq(s.profileManager.profileId, P.M)).returning(),
         );
       await denied(restrict(maya), /only the candidate sets manager permissions/);
       assert.equal((await restrict(chandi)).length, 1);
+      await denied(
+        as(chandi, (tx) => tx.update(s.profileManager).set({ canViewPrivateDetails: false }).where(eq(s.profileManager.profileId, P.M))),
+        /manager_core_rights_fixed/,
+      );
     }));
 
   test('a revoked manager has no access to the profile and cannot restore it', () =>

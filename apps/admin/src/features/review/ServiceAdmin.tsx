@@ -41,9 +41,9 @@ const wording: Record<OperationsFlagView['key'], Wording> = {
   },
   selfie_required: {
     title: 'Selfie with the document',
-    on: 'Required: a new submission must include a selfie of the member holding their document.',
+    on: 'Always required: every submission includes a selfie of the member holding their document (owner decision, 2 Dec 2026). It cannot be turned off.',
     off: 'Not required: members send only the document photos.',
-    effect: 'Applies to new submissions only; documents already sent keep the photos they had. Selfies are deleted with the document, 90 days after the review.',
+    effect: 'The candidate badges need an approved document with a selfie. Selfies are deleted with the document, 90 days after the review.',
     stateOn: 'Required',
     stateOff: 'Not required',
     turnOn: 'Require a selfie',
@@ -56,7 +56,7 @@ export function ServiceAdmin() {
   return (
     <div className="m-surface m-staff-area">
       <h3>Service</h3>
-      <p>Pause new sign-ups or document submissions while the review queue catches up, and choose whether a document needs a selfie.</p>
+      <p>Pause new sign-ups or document submissions while the review queue catches up. A selfie is always part of a document check.</p>
       {flags.isPending ? (
         <Loading />
       ) : flags.isError ? (
@@ -96,18 +96,21 @@ function FlagCard({ flag }: { flag: OperationsFlagView }) {
         {new Date(flag.updatedAt).getTime() === 0 ? 'Never changed' : `Last changed ${formatWhen(flag.updatedAt)}`}
         {flag.reason ? ` · Reason: ${flag.reason}` : ''}
       </p>
-      <div className="mt-4 flex flex-col gap-4">
-        {save.isError && <Notice tone="error">{errorMessage(save.error)}</Notice>}
-        <TextField label="Reason (optional, kept in the audit trail)" maxLength={300} value={reason} onChange={setReason} />
-        <Button
-          variant={flag.enabled ? 'default' : 'outline'}
-          className="h-11 self-start"
-          disabled={save.isPending}
-          onClick={() => save.mutate(!flag.enabled)}
-        >
-          {save.isPending ? 'Saving…' : flag.enabled ? words.turnOff : words.turnOn}
-        </Button>
-      </div>
+      {/* The selfie is always required now (owner, 2 Dec 2026): the server refuses to turn it off. */}
+      {flag.key !== 'selfie_required' && (
+        <div className="mt-4 flex flex-col gap-4">
+          {save.isError && <Notice tone="error">{errorMessage(save.error)}</Notice>}
+          <TextField label="Reason (optional, kept in the audit trail)" maxLength={300} value={reason} onChange={setReason} />
+          <Button
+            variant={flag.enabled ? 'default' : 'outline'}
+            className="h-11 self-start"
+            disabled={save.isPending}
+            onClick={() => save.mutate(!flag.enabled)}
+          >
+            {save.isPending ? 'Saving…' : flag.enabled ? words.turnOff : words.turnOn}
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }

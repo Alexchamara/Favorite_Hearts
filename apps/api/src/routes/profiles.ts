@@ -304,7 +304,7 @@ profiles.delete('/:id/contacts/:contactId', async (c) => {
 
 // --- The joined candidate's controls (§5) -------------------------------------------------------
 
-/** The candidate sets what the manager may do; takes effect on the manager's next request (spec I07). */
+/** The candidate switches the manager's photo uploads; takes effect on the manager's next request (spec I07). */
 profiles.patch('/:id/manager', async (c) => {
   const id = idParam(c.req.param('id'));
   const input = parse(managerPermissionsSchema, await readJson(c));

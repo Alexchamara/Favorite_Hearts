@@ -649,6 +649,7 @@ describe('takeover keeps the paid plan (section 5)', () => {
     const approved = ok(await approve(payment.id, 'BOC 2026-10-29 FT7007'));
     const unsent = ok(await start(managed, 'premium_3m', { confirmLostDays: true }), 201);
 
+    ok(await manager.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'email', value: 'nimali@example.test' }), 201);
     ok(await manager.post(`/api/v1/profiles/${created.id}/invitations`, { channel: 'email', contact: 'nimali@example.test' }), 201);
     const token = latestInvitationToken(t.outbox, 'nimali@example.test');
     ok(await t.client().post('/api/v1/invitations/code', { token }));

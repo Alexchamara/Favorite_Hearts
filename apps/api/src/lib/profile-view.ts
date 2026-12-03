@@ -3,7 +3,7 @@
  * never serialise a database row directly (spec 4.4, G28).
  */
 import { and, asc, eq, sql } from 'drizzle-orm';
-import type { Badges, ContactView, InvitationState, ProfileFields, ProfileView } from '@fh/shared';
+import type { BadgeKey, BadgeState, Badges, ContactView, InvitationState, ProfileFields, ProfileView } from '@fh/shared';
 import { invitation, privateContact, profile } from '../db/schema/members.ts';
 import { fail, type Tx } from '../http.ts';
 
@@ -44,10 +44,17 @@ export async function operatedProfile(tx: Tx, id: string): Promise<ProfileRow> {
 }
 
 export async function actorRights(tx: Tx, id: string) {
-  const [rights] = rows<{ can_edit: boolean; can_manage_interests: boolean }>(
-    await tx.execute(sql`select app.can_edit_profile(${id}) as can_edit, app.can_manage_interests(${id}) as can_manage_interests`),
+  const [rights] = rows<{ can_edit: boolean; can_manage_interests: boolean; can_change_photos: boolean }>(
+    await tx.execute(
+      sql`select app.can_edit_profile(${id}) as can_edit, app.can_manage_interests(${id}) as can_manage_interests,
+                 app.can_change_photos(${id}) as can_change_photos`,
+    ),
   );
-  return { canEdit: Boolean(rights?.can_edit), canManageInterests: Boolean(rights?.can_manage_interests) };
+  return {
+    canEdit: Boolean(rights?.can_edit),
+    canManageInterests: Boolean(rights?.can_manage_interests),
+    canUploadPhotos: Boolean(rights?.can_change_photos),
+  };
 }
 
 type People = Pick<ProfileView, 'manager' | 'publisher'> & { candidateJoined: boolean };
@@ -57,14 +64,32 @@ export async function profilePeople(tx: Tx, id: string): Promise<People> {
   return row!.people;
 }
 
-export async function profileBadges(tx: Tx, id: string): Promise<Badges> {
-  const [badges] = rows<{ manager_verified: boolean; candidate_confirmed: boolean; candidate_identity_verified: boolean }>(
-    await tx.execute(sql`select * from app.profile_badges(${id})`),
-  );
+type BadgeRow = {
+  manager_verified: boolean;
+  candidate_consent_verified: boolean;
+  candidate_verified: boolean;
+  candidate_identity_verified: boolean;
+  states: Record<BadgeKey, BadgeState> | null;
+};
+
+const NO_STATES: Record<BadgeKey, BadgeState> = {
+  managerVerified: 'not_submitted',
+  candidateConsentVerified: 'not_submitted',
+  candidateVerified: 'not_submitted',
+  candidateIdentityVerified: 'not_submitted',
+};
+
+/** The earned badges, and (for the profile's own people) each badge's state. */
+export async function profileBadges(tx: Tx, id: string): Promise<{ badges: Badges; states: Record<BadgeKey, BadgeState> }> {
+  const [row] = rows<BadgeRow>(await tx.execute(sql`select * from app.profile_badges(${id})`));
   return {
-    managerVerified: Boolean(badges?.manager_verified),
-    candidateConfirmed: Boolean(badges?.candidate_confirmed),
-    candidateIdentityVerified: Boolean(badges?.candidate_identity_verified),
+    badges: {
+      managerVerified: Boolean(row?.manager_verified),
+      candidateConsentVerified: Boolean(row?.candidate_consent_verified),
+      candidateVerified: Boolean(row?.candidate_verified),
+      candidateIdentityVerified: Boolean(row?.candidate_identity_verified),
+    },
+    states: row?.states ?? NO_STATES,
   };
 }
 
@@ -103,7 +128,7 @@ export async function invitationStatus(tx: Tx, id: string): Promise<ProfileView[
 /** Everything the profile's own operators may see, for the actor `userId`. */
 export async function ownProfileView(tx: Tx, id: string, userId: string): Promise<ProfileView> {
   const row = await operatedProfile(tx, id);
-  const [contacts, people, badges, rights] = [
+  const [contacts, people, { badges, states: badgeStates }, rights] = [
     await tx.select().from(privateContact).where(eq(privateContact.profileId, id)).orderBy(asc(privateContact.createdAt)),
     await profilePeople(tx, id),
     await profileBadges(tx, id),
@@ -165,6 +190,7 @@ export async function ownProfileView(tx: Tx, id: string, userId: string): Promis
     manager: people.manager,
     publisher: people.publisher,
     badges,
+    badgeStates,
     contacts: contacts.map((contact) => contactView(contact, row.management)),
     invitation: isCandidate ? null : await invitationStatus(tx, id),
     missing,

@@ -241,6 +241,8 @@ export const profileManager = pgTable(
     canEdit: boolean('can_edit').notNull().default(true),
     canManageInterests: boolean('can_manage_interests').notNull().default(true),
     canViewPrivateDetails: boolean('can_view_private_details').notNull().default(true),
+    /** The one right the candidate switches (owner, 2 Dec 2026); editing and interests always stay with the manager. */
+    canUploadPhotos: boolean('can_upload_photos').notNull().default(true),
     grantedAt: at('granted_at').notNull().defaultNow(),
     revokedAt: at('revoked_at'),
     revokedReason: managerRevokeReason('revoked_reason'),

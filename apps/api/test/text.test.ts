@@ -40,6 +40,7 @@ import {
   textFor,
   TIMELINES,
   VERIFICATION_STATUSES,
+  BADGE_KEYS,
 } from '@fh/shared';
 import { user } from '../src/db/schema/auth.ts';
 import { memberAccount } from '../src/db/schema/members.ts';
@@ -128,7 +129,7 @@ describe('text catalogues', () => {
       missing.push(...values.map((v) => `billing.${group}.${v}`).filter((key) => !(key in app)));
     }
     missing.push(...OFFERED_LANGUAGES.map((language) => `layout.languageTo.${language}`).filter((key) => !(key in app)));
-    for (const badge of ['managerVerified', 'candidateConfirmed', 'candidateIdentityVerified']) {
+    for (const badge of BADGE_KEYS) {
       missing.push(...[`badges.${badge}`, `badges.${badge}.explains`].filter((key) => !(key in app)));
     }
     assert.deepEqual(missing, []);

@@ -15,6 +15,7 @@ const MemberSheet = lazy(() => import('@/features/browse/MemberPage').then((modu
 const VerifyPage = lazy(() => import('@/features/trust/VerifyPage'));
 const PhoneUploadPage = lazy(() => import('@/features/trust/PhoneUploadPage'));
 const InvitePage = lazy(() => import('@/features/invite/InvitePage'));
+const CandidateWorkspace = lazy(() => import('@/features/invite/CandidateWorkspace'));
 const RelationsPage = lazy(() => import('@/features/requests/RelationsPage'));
 const ShortlistPage = lazy(() => import('@/features/browse/ShortlistPage'));
 const PrivacyPage = lazy(() => import('@/features/account/PrivacyPage'));
@@ -68,6 +69,8 @@ export default function App() {
             <Route path="/privacy" element={<MemberOnly><PrivacyPage /></MemberOnly>} />
             <Route path="/contact" element={<MemberOnly><ContactPage /></MemberOnly>} />
             <Route path="/invite" element={<InvitePage />} />
+            {/* The candidate's verification workspace, where an accepted invitation leads (owner, 2 Dec 2026). */}
+            <Route path="/candidate/:id" element={<MemberOnly><CandidateWorkspace /></MemberOnly>} />
             {/* The sign-up email's one-step button and the reset email's link (the code or token after "#"). */}
             <Route path="/confirm" element={<ConfirmLinkPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />

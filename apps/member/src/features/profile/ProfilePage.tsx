@@ -9,7 +9,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Camera, Heart, ShieldCheck, UserRo
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ageOn, type ProfileView } from '@fh/shared';
-import { TrustBadges } from '@/components/badges';
+import { BadgeStatus, TrustBadges } from '@/components/badges';
 import { AppShell, Card, Loading, Notice, PageTitle } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -180,7 +180,7 @@ function TrustAside({ profile, peopleLabel, onOpen }: { profile: ProfileView; pe
         <ShieldCheck size={25} aria-hidden="true" />
         <h3>{t('profile.trust.title')}</h3>
         <p>{t('profile.trust.body')}</p>
-        <TrustBadges badges={profile.badges} explain />
+        <BadgeStatus states={profile.badgeStates} />
         {profile.publisher?.isMe && (
           <button type="button" className="m-btn m-secondary" onClick={() => onOpen('verify')}>
             {t('profile.trust.verify')}
@@ -273,7 +273,7 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
           <div className="m-own-profile">
             <div className="m-own-photo">
               {cover ? <img src={cover.url} alt={t('photos.coverAlt')} /> : <UserRound size={44} aria-hidden="true" />}
-              {edit && (
+              {profile.me.canUploadPhotos && (
                 <button type="button" aria-label={t('profile.dash.uploadPhoto')} onClick={() => setPhotosOpen(true)}>
                   <Camera size={18} aria-hidden="true" />
                 </button>
@@ -299,7 +299,7 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
           <section className="m-profile-section">
             <h3>{t('profile.dash.photos.title')}</h3>
             <p>{t('photos.notice')}</p>
-            {edit && (
+            {profile.me.canUploadPhotos && (
               <button type="button" className="m-btn m-secondary" onClick={() => setPhotosOpen(true)}>
                 {t('profile.dash.photos.manage', { count: photos.data?.length ?? 0, max: rules.max_photos })}
               </button>

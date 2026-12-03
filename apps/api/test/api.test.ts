@@ -12,7 +12,7 @@ import { auditEvent } from '../src/db/schema/operations.ts';
 import { entitlementEvent } from '../src/db/schema/billing.ts';
 import { purgeDocuments } from '../src/jobs/purge-documents.ts';
 import { revokeStaff } from '../src/lib/staff-accounts.ts';
-import { Client, createTestApp, latestCode, latestInvitationToken, photoForm, staffBrowser, STAFF_TEST_PASSWORD, TEST_PASSWORD, type AdminClient, type Res } from './harness.ts';
+import { Client, createTestApp, latestCode, latestInvitationToken, photoForm, staffBrowser, testDocumentPhoto, STAFF_TEST_PASSWORD, TEST_PASSWORD, type AdminClient, type Res } from './harness.ts';
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
 let owner: AdminClient;
@@ -246,10 +246,17 @@ describe('invitations and the candidate (I01–I09)', () => {
     profileId = profile.id;
     await completeProfile(manager, profile, '+94771234561');
     const published = ok(await manager.post(`/api/v1/profiles/${profileId}/publish`));
-    assert.deepEqual(published.badges, { managerVerified: true, candidateConfirmed: false, candidateIdentityVerified: false });
+    assert.deepEqual(published.badges, { managerVerified: true, candidateConsentVerified: false, candidateVerified: false, candidateIdentityVerified: false });
+    assert.deepEqual(published.badgeStates, {
+      managerVerified: 'earned', candidateConsentVerified: 'not_submitted', candidateVerified: 'not_submitted', candidateIdentityVerified: 'not_submitted',
+    });
     const candidatePhone = published.contacts.find((c: { person: string }) => c.person === 'candidate');
     assert.equal(candidatePhone.notVerifiedByCandidate, true);
 
+    // The candidate's email is saved on the profile first (owner, 2 Dec 2026), and the link goes only there.
+    rejected(await manager.post(`/api/v1/profiles/${profileId}/invitations`, { channel: 'email', contact: candidateEmail }), 400, 'CANDIDATE_CONTACT_NEEDED');
+    ok(await manager.post(`/api/v1/profiles/${profileId}/contacts`, { person: 'candidate', kind: 'email', value: candidateEmail }), 201);
+    ok(await manager.post(`/api/v1/profiles/${profileId}/contacts`, { person: 'candidate', kind: 'email', value: 'sunil@example.test' }), 201);
     rejected(await manager.post(`/api/v1/profiles/${profileId}/invitations`, { channel: 'email', contact: '  SUNIL@Example.test ' }), 400, 'INVITE_CONTACT_IS_MANAGER');
     ok(await manager.post(`/api/v1/profiles/${profileId}/invitations`, { channel: 'email', contact: candidateEmail }), 201);
     const firstToken = latestInvitationToken(t.outbox, candidateEmail);
@@ -259,6 +266,7 @@ describe('invitations and the candidate (I01–I09)', () => {
     ok(await manager.post(`/api/v1/profiles/${profileId}/invitations`, { channel: 'email', contact: candidateEmail }), 201);
     token = latestInvitationToken(t.outbox, candidateEmail);
     rejected(await manager.post(`/api/v1/profiles/${profileId}/invitations`, { channel: 'email', contact: candidateEmail }), 429, 'INVITATION_LIMIT');
+    assert.equal(ok(await manager.get(`/api/v1/profiles/${profileId}`)).badgeStates.candidateConsentVerified, 'pending', 'an invitation is out');
   });
 
   test('the link shows only who invited whom; the code goes to the nominated address (I02, I04)', async () => {
@@ -284,7 +292,16 @@ describe('invitations and the candidate (I01–I09)', () => {
     const view = ok(await candidate.get(`/api/v1/profiles/${profileId}`));
     assert.equal(view.me.role, 'candidate');
     assert.equal(view.me.canEdit, false, 'the candidate edits only after taking over');
-    assert.deepEqual(view.badges, { managerVerified: true, candidateConfirmed: true, candidateIdentityVerified: false });
+    assert.deepEqual(view.badges, { managerVerified: true, candidateConsentVerified: false, candidateVerified: false, candidateIdentityVerified: false });
+    await candidate.verifyPhone('+94771234569');
+    const checked = ok(await candidate.get(`/api/v1/profiles/${profileId}`));
+    assert.equal(checked.badges.candidateConsentVerified, true, 'accepted, and the phone checked');
+    await candidate.sendDocument('nic');
+    assert.deepEqual(
+      [ok(await manager.get(`/api/v1/profiles/${profileId}`)).badgeStates.candidateVerified, ok(await candidate.get(`/api/v1/profiles/${profileId}`)).badges.candidateVerified],
+      ['pending', false],
+      'sent and waiting for review',
+    );
     assert.ok(view.contacts.some((c: { kind: string; verified: boolean }) => c.kind === 'email' && c.verified));
     assert.equal(ok(await manager.get(`/api/v1/profiles/${profileId}`)).candidate.joined, true);
     rejected(await manager.post(`/api/v1/profiles/${profileId}/invitations`, { channel: 'email', contact: 'other@example.test' }), 409, 'CANDIDATE_JOINED');
@@ -292,10 +309,21 @@ describe('invitations and the candidate (I01–I09)', () => {
 
   test('the candidate controls the manager’s permissions and sharing (I07)', async () => {
     const managerView = ok(await manager.get(`/api/v1/profiles/${profileId}`));
-    rejected(await manager.patch(`/api/v1/profiles/${profileId}/manager`, { canEdit: true }), 403, 'CANDIDATE_ONLY');
-    ok(await candidate.patch(`/api/v1/profiles/${profileId}/manager`, { canEdit: false }));
-    rejected(await manager.patch(`/api/v1/profiles/${profileId}`, { version: managerView.version, city: 'Galle' }), 403, 'CANNOT_EDIT');
-    ok(await candidate.patch(`/api/v1/profiles/${profileId}/manager`, { canEdit: true }));
+    rejected(await manager.patch(`/api/v1/profiles/${profileId}/manager`, { canUploadPhotos: false }), 403, 'CANDIDATE_ONLY');
+    // Editing and interests always stay with the manager (owner, 2 Dec 2026): only photo uploads switch.
+    rejected(await candidate.patch(`/api/v1/profiles/${profileId}/manager`, { canEdit: false }), 400, 'VALIDATION');
+    const stopped = ok(await candidate.patch(`/api/v1/profiles/${profileId}/manager`, { canUploadPhotos: false }));
+    assert.equal(stopped.manager.canUploadPhotos, false);
+    const photoForm2 = async () => {
+      const form = new FormData();
+      form.set('file', new File([new Uint8Array(await testDocumentPhoto())], 'photo.jpg', { type: 'image/jpeg' }));
+      return form;
+    };
+    rejected(await manager.post(`/api/v1/profiles/${profileId}/photos`, await photoForm2()), 403, 'CANNOT_EDIT');
+    const edited = ok(await manager.patch(`/api/v1/profiles/${profileId}`, { version: managerView.version, city: 'Galle' }));
+    assert.deepEqual([edited.me.canEdit, edited.me.canUploadPhotos], [true, false]);
+    ok(await candidate.patch(`/api/v1/profiles/${profileId}/manager`, { canUploadPhotos: true }));
+    ok(await manager.post(`/api/v1/profiles/${profileId}/photos`, await photoForm2()), 201);
     const contact = managerView.contacts[0];
     rejected(await manager.patch(`/api/v1/profiles/${profileId}/contacts/${contact.id}`, { shareWithConnections: false }), 403, 'FORBIDDEN');
     assert.equal(ok(await candidate.patch(`/api/v1/profiles/${profileId}/contacts/${contact.id}`, { shareWithConnections: false })).shareWithConnections, false);
@@ -331,6 +359,7 @@ describe('invitations and the candidate (I01–I09)', () => {
   test('declining with the code needs no account and takes the profile down (I06)', async () => {
     const parent = await t.client().signIn('kamala@example.test', 'Kamala');
     const profile = await newProfile(parent, { management: 'manager', relationship: 'mother', authorityDeclared: true });
+    ok(await parent.post(`/api/v1/profiles/${profile.id}/contacts`, { person: 'candidate', kind: 'email', value: 'tharu@example.test' }), 201);
     ok(await parent.post(`/api/v1/profiles/${profile.id}/invitations`, { channel: 'email', contact: 'tharu@example.test' }), 201);
     const declineToken = latestInvitationToken(t.outbox, 'tharu@example.test');
     const stranger = t.client();

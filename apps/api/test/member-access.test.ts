@@ -228,6 +228,7 @@ describe('the invited candidate signs up with a password (no second code)', () =
   async function invitation(t: Awaited<ReturnType<typeof createTestApp>>, candidateEmail: string) {
     const manager = await t.client().signIn(`manager-of-${candidateEmail}`, 'Sunil');
     const profile = ok(await manager.post('/api/v1/profiles', { management: 'manager', relationship: 'mother', authorityDeclared: true }), 201);
+    ok(await manager.post(`/api/v1/profiles/${profile.id}/contacts`, { person: 'candidate', kind: 'email', value: candidateEmail }), 201);
     ok(await manager.post(`/api/v1/profiles/${profile.id}/invitations`, { channel: 'email', contact: candidateEmail }), 201);
     const token = latestInvitationToken(t.outbox, candidateEmail);
     ok(await t.client().post('/api/v1/invitations/code', { token }));

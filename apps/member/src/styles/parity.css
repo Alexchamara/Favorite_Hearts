@@ -575,3 +575,122 @@
 #favorite-hearts-product .m-app .m-report-list .m-tag-waiting {
   background: var(--ui-purple-soft);
 }
+
+/* Reviews and badges (owner, 2 Dec 2026): for the profile's own people, each badge with where it stands. A full icon
+   when earned, a half-coloured one while it waits, a grey one when nothing has been sent. */
+#favorite-hearts-product .m-app .m-badge-status {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#favorite-hearts-product .m-app .m-badge-status li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}
+#favorite-hearts-product .m-app .m-badge-status strong {
+  display: block;
+  font-size: 0.95rem;
+}
+#favorite-hearts-product .m-app .m-badge-status p {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  color: var(--ui-muted);
+}
+#favorite-hearts-product .m-app .m-badge-state {
+  grid-column: 2;
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--ui-soft);
+  color: var(--ui-text);
+}
+#favorite-hearts-product .m-app .m-badge-icon {
+  position: relative;
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+}
+#favorite-hearts-product .m-app .m-badge-icon > svg {
+  grid-area: 1 / 1;
+}
+#favorite-hearts-product .m-app .m-badge-icon-base {
+  color: var(--ui-muted);
+  opacity: 0.55;
+}
+#favorite-hearts-product .m-app .m-badge-icon-fill {
+  color: var(--ui-purple);
+}
+#favorite-hearts-product .m-app .is-pending .m-badge-icon-fill {
+  clip-path: inset(0 50% 0 0);
+}
+#favorite-hearts-product .m-app .is-earned .m-badge-state {
+  background: var(--ui-purple-soft);
+  color: var(--ui-purple);
+}
+#favorite-hearts-product .m-app .m-tag-unverified {
+  background: transparent;
+  border: 1px dashed var(--ui-line);
+  color: var(--ui-muted);
+}
+
+/* Trust & access below the account's own checks (owner, 2 Dec 2026): Candidate inviting, the candidate's workspace
+   link, and reviews and badges, each its own section after a rule. */
+#favorite-hearts-product .m-app .m-trust-section + .m-trust-section {
+  margin-top: 12px;
+  border-top: 1px solid var(--ui-line);
+}
+#favorite-hearts-product .m-app .m-trust-section > h2 {
+  margin: 4px 0 8px;
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 1.6rem;
+  font-weight: 400;
+}
+#favorite-hearts-product .m-app .m-trust-section > .m-btn,
+#favorite-hearts-product .m-app .m-trust-section > button {
+  display: inline-flex;
+}
+#favorite-hearts-product .m-app .m-invite-contacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+#favorite-hearts-product .m-app .m-invite-contact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}
+#favorite-hearts-product .m-app .m-invite-contact > svg {
+  color: var(--ui-purple);
+}
+#favorite-hearts-product .m-app .m-invite-contact small {
+  display: block;
+  color: var(--ui-muted);
+}
+#favorite-hearts-product .m-app .m-invite-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--ui-line);
+  border-radius: 12px;
+}
+#favorite-hearts-product .m-app .m-invite-add > button {
+  align-self: flex-start;
+}

@@ -5,7 +5,7 @@
 import { and, count, eq, gt, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { INVITATION_TTL_HOURS, type InvitationSent } from '@fh/shared';
-import { invitation } from '../db/schema/members.ts';
+import { invitation, privateContact } from '../db/schema/members.ts';
 import { fail, type AppEnv, type Tx } from '../http.ts';
 import { invitationLink, newInvitationToken, tokenDigest } from './invitation-tokens.ts';
 import type { ProfileRow } from './profile-view.ts';
@@ -33,6 +33,19 @@ export async function issueInvitation(
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'invitation:' + row.id}))`);
   if (row.management !== 'manager' || row.candidateUserId) fail(409, 'CANDIDATE_JOINED', 'api.invite.candidateJoined');
   if (row.candidateObjectionAt) fail(409, 'CANDIDATE_OBJECTED', 'api.invite.candidateDeclined');
+  // The candidate's email or phone is saved on the profile first (owner, 2 Dec 2026), and the link goes only there.
+  const saved = await tx
+    .select({ id: privateContact.id })
+    .from(privateContact)
+    .where(
+      and(
+        eq(privateContact.profileId, row.id),
+        eq(privateContact.person, 'candidate'),
+        eq(privateContact.kind, input.channel),
+        eq(privateContact.value, input.contact),
+      ),
+    );
+  if (!saved.length) fail(400, 'CANDIDATE_CONTACT_NEEDED', 'api.invite.contactNeeded', { contact: 'api.invite.contactNeeded' });
   const [recent] = await tx
     .select({ n: count() })
     .from(invitation)

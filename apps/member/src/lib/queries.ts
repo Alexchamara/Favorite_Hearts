@@ -117,6 +117,7 @@ export function useProfile(id: string) {
       const held = queryClient.getQueryData<ProfileView>(keys.profile(id));
       return held && held.version > fresh.version ? held : fresh;
     },
+    enabled: Boolean(id),
   });
 }
 

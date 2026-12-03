@@ -54,20 +54,20 @@ describe('the sides a document needs', () => {
     ok(await member.post('/api/v1/verification/drafts', photoForm('front', photo)), 201);
     const incomplete = await member.post('/api/v1/verification', { documentType: 'nic' });
     rejected(incomplete, 400, 'DOCUMENT_INCOMPLETE');
-    assert.deepEqual(Object.keys(incomplete.body.fields), ['back']);
+    assert.deepEqual(Object.keys(incomplete.body.fields), ['back', 'selfie']);
 
     ok(await member.post('/api/v1/verification/drafts', photoForm('back', photo)), 201);
+    ok(await member.post('/api/v1/verification/drafts', photoForm('selfie', photo)), 201);
     const sent = ok(await member.post('/api/v1/verification', { documentType: 'nic' }), 201);
     assert.deepEqual(ok(await member.get('/api/v1/verification/drafts')).drafts, [], 'the drafts became the case');
 
     const item = ok(await reviewer.get('/api/admin/staff/verification')).cases.find((c: { id: string }) => c.id === sent.id);
-    assert.deepEqual(item.sides, ['front', 'back']);
-    for (const side of ['front', 'back']) {
+    assert.deepEqual(item.sides, ['front', 'back', 'selfie']);
+    for (const side of ['front', 'back', 'selfie']) {
       assert.match(ok(await reviewer.get(`/api/admin/staff/verification/${sent.id}/document?side=${side}`)).url, /\/private\/documents\//);
     }
-    rejected(await reviewer.get(`/api/admin/staff/verification/${sent.id}/document?side=selfie`), 410, 'DOCUMENT_DELETED');
     const looks = await t.db.select().from(auditEvent).where(eq(auditEvent.entityId, sent.id));
-    assert.deepEqual(looks.map((look) => (look.metadata as { side: string }).side).sort(), ['back', 'front']);
+    assert.deepEqual(looks.map((look) => (look.metadata as { side: string }).side).sort(), ['back', 'front', 'selfie']);
   });
 
   test('a passport needs only its photo page; a back photo left from before is deleted, not kept', async () => {
@@ -75,11 +75,12 @@ describe('the sides a document needs', () => {
     const before = documentFiles();
     ok(await member.post('/api/v1/verification/drafts', photoForm('front', photo)), 201);
     ok(await member.post('/api/v1/verification/drafts', photoForm('back', photo)), 201);
+    ok(await member.post('/api/v1/verification/drafts', photoForm('selfie', photo)), 201);
     const sent = ok(await member.post('/api/v1/verification', { documentType: 'passport' }), 201);
     const [row] = await t.db.select().from(verificationCase).where(eq(verificationCase.id, sent.id));
-    assert.ok(row!.evidenceKey);
+    assert.ok(row!.evidenceKey && row!.selfieKey && row!.withSelfie);
     assert.equal(row!.evidenceBackKey, null);
-    assert.equal(documentFiles(), before + 1, 'only the photo page is kept');
+    assert.equal(documentFiles(), before + 2, 'only the photo page and the selfie are kept');
   });
 
   test('retaking a side replaces it and deletes the old file; removing one deletes its file', async () => {
@@ -119,18 +120,16 @@ describe('the sides a document needs', () => {
     assert.equal(documentFiles(), before);
   });
 
-  test('while the owner requires a selfie, a submission needs one; turned off, it does not', async () => {
-    ok(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: true }));
+  test('every submission needs a selfie (owner, 2 Dec 2026), and nobody can turn that off', async () => {
     const member = await t.client().signIn('selfie@documents.test', 'Selfie');
     assert.equal(ok(await member.get('/api/v1/verification/drafts')).selfieRequired, true);
-    rejected(await member.sendDocument('driving_licence'), 400, 'DOCUMENT_INCOMPLETE');
+    rejected(await member.sendDocument('driving_licence', ['front', 'back']), 400, 'DOCUMENT_INCOMPLETE');
     ok(await member.post('/api/v1/verification/drafts', photoForm('selfie', photo)), 201);
     const sent = ok(await member.post('/api/v1/verification', { documentType: 'driving_licence' }), 201);
     const item = ok(await reviewer.get('/api/admin/staff/verification')).cases.find((c: { id: string }) => c.id === sent.id);
     assert.deepEqual(item.sides, ['front', 'back', 'selfie']);
-    ok(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: false }));
-    const later = await t.client().signIn('noselfie@documents.test', 'Later');
-    ok(await later.sendDocument('nic'), 201);
+    rejected(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: false }), 409, 'SELFIE_ALWAYS_REQUIRED');
+    assert.equal(ok(await t.client().get('/api/v1/service-status')).selfieRequired, true);
   });
 });
 
@@ -152,9 +151,10 @@ describe('the phone link (QR code)', () => {
 
     ok(await device.post('/api/v1/verification-link/drafts', photoForm('front', photo)), 201);
     ok(await device.post('/api/v1/verification-link/drafts', photoForm('back', photo)), 201);
-    assert.deepEqual(ok(await device.get('/api/v1/verification-link')).uploaded, ['front', 'back']);
+    ok(await device.post('/api/v1/verification-link/drafts', photoForm('selfie', photo)), 201);
+    assert.deepEqual(ok(await device.get('/api/v1/verification-link')).uploaded, ['front', 'back', 'selfie']);
     const { drafts, phoneLink } = ok(await member.get('/api/v1/verification/drafts'));
-    assert.deepEqual(drafts.map((d: { side: string; via: string }) => [d.side, d.via]), [['front', 'phone'], ['back', 'phone']]);
+    assert.deepEqual(drafts.map((d: { side: string; via: string }) => [d.side, d.via]), [['front', 'phone'], ['back', 'phone'], ['selfie', 'phone']]);
     assert.ok(phoneLink);
 
     ok(await member.post('/api/v1/verification', { documentType: 'nic' }), 201);
@@ -199,18 +199,16 @@ describe('no identity photo is left behind', () => {
   });
 
   test('90 days after the decision every side goes, the back and selfie with the front', async () => {
-    ok(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: true }));
     const member = await t.client().signIn('purge@documents.test', 'Purge');
     const before = documentFiles();
     const sent = ok(await member.sendDocument('nic', ['front', 'back', 'selfie']), 201);
-    ok(await owner.put('/api/admin/owner/operations/selfie_required', { enabled: false }));
     assert.equal(documentFiles(), before + 3);
     ok(await reviewer.post(`/api/admin/staff/verification/${sent.id}/decision`, { decision: 'approved' }));
     await t.db.update(verificationCase).set({ purgeAfter: new Date(Date.now() - 1000) }).where(eq(verificationCase.id, sent.id));
     await purgeDocuments(t.deps);
     await drainStorageDeletions(t.deps);
     const [row] = await t.db.select().from(verificationCase).where(eq(verificationCase.id, sent.id));
-    assert.deepEqual([row!.evidenceKey, row!.evidenceBackKey, row!.selfieKey], [null, null, null]);
+    assert.deepEqual([row!.evidenceKey, row!.evidenceBackKey, row!.selfieKey, row!.withSelfie], [null, null, null, true], 'it still knows a selfie was checked');
     assert.equal(documentFiles(), before);
   });
 
