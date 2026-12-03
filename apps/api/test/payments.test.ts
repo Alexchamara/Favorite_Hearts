@@ -902,3 +902,52 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
     );
   });
 });
+
+describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
+  test('featured in the carousel, boosted before standard across pages, and the new filters and card fields', async () => {
+    const viewer = await publishedMember('viewer6@example.test', 'Viewer', { gender: 'man', heightCm: 175 });
+    const plainOne = await publishedMember('plain6a@example.test', 'Plainone', { timeline: 'ready', relocation: 'prefer_to_stay', languages: ['Tamil'] });
+    const boosted = await publishedMember('boost6@example.test', 'Boostie', { values: ['family', 'honesty'] });
+    const featured = await publishedMember('feat6@example.test', 'Feata');
+    const payment = ok(
+      await boosted.client.post(`/api/v1/profiles/${boosted.profileId}/boosts`, { residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true }),
+      201,
+    );
+    ok(await uploadReceipt(boosted, payment.id), 201);
+    ok(await approve(payment.id, 'BOC TIER-1'));
+    ok(await owner.post(`/api/admin/owner/profiles/${featured.profileId}/feature`, {}), 201);
+    await t.db.execute(sql`update profile set "values" = '{family,kindness}' where id = ${viewer.profileId}`);
+
+    const carousel = ok(await viewer.client.get(`/api/v1/discover/featured?as=${viewer.profileId}`)).profiles;
+    assert.ok(carousel.some((card: { id: string; tier: string }) => card.id === featured.profileId && card.tier === 'featured'));
+
+    // Boosted first, then the rest, page after page without repeats.
+    const seen: { id: string; tier: string; activity: string | null; sharedValues: number | null }[] = [];
+    let cursor: string | null = null;
+    do {
+      const query: string = `?gender=woman&as=${viewer.profileId}${cursor ? `&cursor=${cursor}` : ''}`;
+      const page = ok(await viewer.client.get(`/api/v1/discover${query}`));
+      seen.push(...page.profiles);
+      cursor = page.nextCursor;
+    } while (cursor);
+    assert.equal(new Set(seen.map((card) => card.id)).size, seen.length, 'no profile twice');
+    const firstStandard = seen.findIndex((card) => card.tier !== 'boosted');
+    assert.ok(firstStandard > 0, 'at least one boosted card, first');
+    assert.ok(seen.slice(firstStandard).every((card) => card.tier !== 'boosted'), 'every boosted card before every other');
+    const boostCard = seen.find((card) => card.id === boosted.profileId)!;
+    assert.equal(boostCard.tier, 'boosted');
+    assert.equal(boostCard.sharedValues, 33, 'family shared out of family, honesty and kindness');
+    assert.equal(boostCard.activity, 'online', 'its member just used the app');
+
+    const ids = async (query: string) => ok(await viewer.client.get(`/api/v1/discover${query}`)).profiles.map((card: { id: string }) => card.id);
+    assert.deepEqual(await ids('?timeline=ready&relocation=prefer_to_stay&languages=Tamil,Hindi'), [plainOne.profileId]);
+    // Selfie verified: the candidate's approved document came with a selfie (test documents always have one now).
+    assert.ok((await ids('?selfieVerified=1&gender=woman')).includes(plainOne.profileId));
+    // A case from before selfies were required (the trigger never lets a case lose its selfie, so it is switched off here).
+    await t.db.execute(sql`alter table verification_case disable trigger verification_case_selfie`);
+    await t.db.execute(sql`update verification_case set with_selfie = false where subject_user_id = (select candidate_user_id from profile where id = ${plainOne.profileId})`);
+    await t.db.execute(sql`alter table verification_case enable trigger verification_case_selfie`);
+    assert.ok(!(await ids('?selfieVerified=1&gender=woman')).includes(plainOne.profileId));
+    rejected(await viewer.client.get('/api/v1/discover?languages=Klingon'), 400, 'VALIDATION');
+  });
+});

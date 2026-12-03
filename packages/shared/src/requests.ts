@@ -3,7 +3,20 @@
  * The database enforces every rule again; these schemas give members readable answers first.
  */
 import { z } from 'zod';
-import { CHILDREN_PLANS, COMMUNITY_OPENNESS, DIETS, FAMILY_INVOLVEMENT, GENDERS, HABIT_FREQUENCIES, MARITAL_STATUSES, RELIGIONS, REPORT_CATEGORIES } from './domain.ts';
+import {
+  CHILDREN_PLANS,
+  COMMUNITY_OPENNESS,
+  DIETS,
+  FAMILY_INVOLVEMENT,
+  GENDERS,
+  HABIT_FREQUENCIES,
+  MARITAL_STATUSES,
+  RELIGIONS,
+  RELOCATION_PREFERENCES,
+  REPORT_CATEGORIES,
+  TIMELINES,
+} from './domain.ts';
+import { SPOKEN_LANGUAGES } from './lists.ts';
 import { MAX_AGE, MAX_HEIGHT_CM, MIN_AGE, MIN_HEIGHT_CM } from './profile.ts';
 
 /** §4: after a decline or a withdrawal, a new request between the same two profiles waits this long. */
@@ -64,6 +77,13 @@ export const discoverQuerySchema = z
     familyInvolvement: z.enum(FAMILY_INVOLVEMENT, { error: 'validation.chooseOption' }).optional(),
     communityOpenness: z.enum(COMMUNITY_OPENNESS, { error: 'validation.chooseOption' }).optional(),
     motherTongue: z.string().trim().min(1).max(80).optional(),
+    // Owner, 2 Dec 2026: marriage timeline, relocation, languages spoken (any of them), and selfie verified only.
+    timeline: z.enum(TIMELINES, { error: 'validation.chooseOption' }).optional(),
+    relocation: z.enum(RELOCATION_PREFERENCES, { error: 'validation.chooseOption' }).optional(),
+    languages: list(z.enum(SPOKEN_LANGUAGES, { error: 'validation.chooseOption' }), 10).optional(),
+    selfieVerified: z.enum(['1']).optional(),
+    /** The profile the member acts as: the shared values score is counted against it. */
+    as: uuid('validation.actingProfile').optional(),
     cursor: z.string().max(400).optional(),
   })
   .refine((q) => q.ageMin === undefined || q.ageMax === undefined || q.ageMin <= q.ageMax, {

@@ -98,6 +98,8 @@ export const memberAccount = pgTable(
     /** Admin panel (decision A5): when staff suspended the account, and why (drizzle/0021). */
     suspendedAt: at('suspended_at'),
     suspensionReason: text('suspension_reason'),
+    /** When the member last used the app, kept to 5 minutes (owner, 2 Dec 2026): only "online" or "recently active" is shown. */
+    lastActiveAt: at('last_active_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

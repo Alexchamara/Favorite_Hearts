@@ -170,6 +170,14 @@ export function useDiscover(filters: string) {
   });
 }
 
+/** Discover's Featured carousel (owner, 2 Dec 2026), seen from the acting profile (for the shared values score). */
+export function useFeatured(as: string | null) {
+  return useQuery({
+    queryKey: ['discover', 'featured', as ?? ''] as const,
+    queryFn: async () => (await api<DiscoverPage>(`/discover/featured${as ? `?as=${as}` : ''}`)).profiles,
+  });
+}
+
 /** Another member's profile, seen from the acting profile `as` (where the two stand). */
 export function useMember(id: string, as: string | null, enabled = true) {
   return useQuery({

@@ -1,12 +1,14 @@
 /** A member as other members see them in lists: cover (blurred unless allowed), name, age, work and place. */
 import type { ReactNode } from 'react';
-import { BriefcaseBusiness, LockKeyhole, MapPin, Users } from 'lucide-react';
+import { BriefcaseBusiness, Crown, Heart, LockKeyhole, MapPin, Rocket, Sparkles, Users } from 'lucide-react';
+import { toast } from 'sonner';
 import { Link, useLocation, useNavigate } from 'react-router';
 import type { MemberCard, PhotoView, SharedContact } from '@fh/shared';
 import { TrustBadges } from '@/components/badges';
 import { cn } from '@/lib/utils';
 import { countriesIn, countryNameIn, managerTag, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
-import { useI18n } from '@/lib/i18n';
+import { say, useI18n } from '@/lib/i18n';
+import { MAX_COMPARE, toggleCompare, useCompare } from '@/features/compare/store';
 
 /** Staff screens only: the place with the country in English. */
 export const englishPlaceOf = (card: Pick<MemberCard, 'city' | 'countryCode'>) =>
@@ -97,10 +99,14 @@ export function MemberCardLink({ card, href, action }: { card: MemberCard; href:
 /**
  * A member in Discover and the shortlist as the demo draws it (.m-card, SCREEN-034/035): the portrait and the name lead
  * into the profile, then place, work, who manages the profile, the earned badges, and "View profile". The bookmark sits
- * beside the name. Requests are sent from the profile itself, where the sharing confirmation is.
+ * beside the name. Owner, 2 Dec 2026: a Featured or Boosted badge in the top-left corner (none for standard cards),
+ * "Online" / "Newly joined" / "Recently active", the shared values score and values, "Send interest" (which opens the
+ * profile with its sharing confirmation) and "Compare profiles".
  */
 export function DiscoverCard({ card, href, action }: { card: MemberCard; href: string; action?: ReactNode }) {
   const { t } = useI18n();
+  const picked = useCompare();
+  const comparing = picked.includes(card.id);
   const labels = useLabels();
   const placeOf = usePlaceOf();
   const name = card.displayName ?? t('member.member');
@@ -109,8 +115,15 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
   const navigate = useNavigate();
   // The list stays behind the profile, which opens as the demo's side sheet (App.tsx).
   const state = { background: useLocation() };
+  const sendHref = `${href}${href.includes('?') ? '&' : '?'}send=1`;
   return (
     <article className="m-card" aria-labelledby={`card-${card.id}`}>
+      {card.tier !== 'standard' && (
+        <span className={`m-tier-badge is-${card.tier}`}>
+          {card.tier === 'featured' ? <Crown size={13} aria-hidden="true" /> : <Rocket size={13} aria-hidden="true" />}
+          {t(card.tier === 'featured' ? 'card.tier.featured' : 'card.tier.boosted')}
+        </span>
+      )}
       <div className="m-card-identity">
         <Link className="m-card-photo" to={href} state={state} tabIndex={-1} aria-hidden="true">
           {photo ? (
@@ -141,6 +154,7 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
               {suggestionLabel(t, 'occupation', card.occupation)}
             </p>
           )}
+          {card.activity && <span className={`m-activity is-${card.activity}`}>{t(`card.activity.${card.activity}`)}</span>}
         </div>
         {action}
       </div>
@@ -150,6 +164,17 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
           {managerTag(t, labels, card.management, card.managerRelationship)}
         </div>
         <TrustBadges badges={card.badges} />
+        <p className="m-shared-values">
+          <Sparkles size={14} aria-hidden="true" />
+          {card.sharedValues === null ? t('card.sharedValues.none') : t('card.sharedValues', { score: card.sharedValues })}
+        </p>
+        {card.values.length > 0 && (
+          <div className="m-values m-card-values" aria-label={t('card.values')}>
+            {card.values.map((value) => (
+              <span key={value}>{labels.valueLabels[value]}</span>
+            ))}
+          </div>
+        )}
         <div className="m-common">
           <LockKeyhole size={13} aria-hidden="true" />
           {t('card.privateUntilAccepted')}
@@ -158,7 +183,22 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
           <Link className="m-btn m-secondary" to={href} state={state} aria-describedby={`card-${card.id}`}>
             {t('browse.view')}
           </Link>
+          <Link className="m-btn" to={sendHref} state={state} aria-describedby={`card-${card.id}`}>
+            <Heart size={15} aria-hidden="true" />
+            {t('send.button')}
+          </Link>
         </div>
+        <label className="m-compare-check">
+          <input
+            type="checkbox"
+            checked={comparing}
+            onChange={() => {
+              if (!toggleCompare(card.id)) toast.error(say('compare.full', { max: MAX_COMPARE }));
+            }}
+            aria-describedby={`card-${card.id}`}
+          />
+          {t('compare.pick')}
+        </label>
       </div>
     </article>
   );

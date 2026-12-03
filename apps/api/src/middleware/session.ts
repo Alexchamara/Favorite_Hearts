@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { RECENT_SIGN_IN_MINUTES, type StaffRole } from '@fh/shared';
@@ -60,6 +60,10 @@ export const requireMember = createMiddleware<AppEnv>(async (c, next) => {
     return created!;
   });
   if (account.status !== 'active') fail(403, 'ACCOUNT_SUSPENDED', 'api.accountInactive');
+  // "Online" and "Recently active" on cards (owner, 2 Dec 2026): written at most once every 5 minutes.
+  if (!account.lastActiveAt || Date.now() - account.lastActiveAt.getTime() > 5 * 60_000) {
+    await withActor(c, (tx) => tx.execute(sql`select app.touch_activity()`));
+  }
   await next();
 });
 

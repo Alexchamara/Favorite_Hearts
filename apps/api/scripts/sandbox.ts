@@ -179,6 +179,23 @@ for (const [index, member] of SEED.entries()) {
   if ('plan' in member) {
     await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: member.plan, startsAt: days(-1), endsAt: days(29) });
   }
+  // Discover's tiers (owner, 2 Dec 2026): the second member is featured for 7 days and the third boosted for a day, with
+  // the approved Boost payment a real one would have. Values give the shared values score something to count.
+  await db.update(schema.profile).set({ values: (['family', 'honesty', 'kindness', 'growth'] as const).slice(index % 2, index % 2 + 2) as never }).where(eq(schema.profile.id, profileId));
+  if (index === 1) {
+    await db.insert(schema.profilePromotion).values({ profileId, kind: 'featured', startsAt: new Date(), endsAt: days(7) });
+  }
+  if (index === 2) {
+    const [boost] = await db
+      .insert(schema.paymentSubmission)
+      .values({
+        profileId, payerUserId: userId, product: 'boost', currency: 'LKR', amountMinor: 70000, reference: `SANDBOX-BOOST-${index}`,
+        channel: 'lkr_bank_transfer', declaredResidenceCountry: 'LK', durationHours: 24, status: 'approved',
+        proofKey: 'sandbox/none', settlementRef: `SANDBOX-${index}`, reviewedAt: new Date(),
+      })
+      .returning({ id: schema.paymentSubmission.id });
+    await db.insert(schema.profilePromotion).values({ profileId, kind: 'boost', startsAt: new Date(), endsAt: days(1), paymentSubmissionId: boost!.id });
+  }
   seeded.push({ email, name: `${member.first} ${member.last}`, plan: 'plan' in member ? member.plan : 'no plan' });
 }
 

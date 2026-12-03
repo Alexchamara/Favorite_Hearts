@@ -25,6 +25,7 @@ export const cardColumns = {
   maritalStatus: profile.maritalStatus,
   religion: profile.religion,
   management: profile.management,
+  values: profile.values,
 };
 export type CardRow = Pick<ProfileRow, keyof typeof cardColumns>;
 
@@ -86,10 +87,25 @@ type CardExtras = {
   candidate_consent_verified: boolean;
   candidate_verified: boolean;
   candidate_identity_verified: boolean;
+  tier: MemberCard['tier'] | null;
+  activity: MemberCard['activity'];
 };
 
+/**
+ * The shared values score (owner, 2 Dec 2026): values both chose, out of all values either chose, as a whole percent;
+ * null when either side chose none.
+ */
+export function sharedValuesScore(mine: readonly string[] | null | undefined, theirs: readonly string[] | null | undefined): number | null {
+  if (!mine?.length || !theirs?.length) return null;
+  const a = new Set(mine);
+  const b = new Set(theirs);
+  const shared = [...a].filter((value) => b.has(value)).length;
+  return Math.round((shared / new Set([...a, ...b]).size) * 100);
+}
+
 /** Cards for profiles already read under row-level security, in the same order. */
-export async function memberCards(c: Context<AppEnv>, tx: Tx, profiles: CardRow[]): Promise<MemberCard[]> {
+/** `actingValues`: the acting profile's values, for the shared values score (Discover). */
+export async function memberCards(c: Context<AppEnv>, tx: Tx, profiles: CardRow[], actingValues?: readonly string[] | null): Promise<MemberCard[]> {
   if (!profiles.length) return [];
   const ids = profiles.map((p) => p.id);
   const extras = new Map(
@@ -122,6 +138,10 @@ export async function memberCards(c: Context<AppEnv>, tx: Tx, profiles: CardRow[
       },
       cover: list.find((ph) => ph.isCover) ?? null,
       photoCount: list.length,
+      tier: extra?.tier ?? 'standard',
+      activity: extra?.activity ?? null,
+      values: (p.values ?? []) as MemberCard['values'],
+      sharedValues: actingValues === undefined ? null : sharedValuesScore(actingValues, p.values),
     };
   });
 }

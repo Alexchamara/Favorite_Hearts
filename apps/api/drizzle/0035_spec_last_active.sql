@@ -1,0 +1,1 @@
+ALTER TABLE "member_account" ADD COLUMN "last_active_at" timestamp with time zone;

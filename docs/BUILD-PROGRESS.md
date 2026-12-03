@@ -2868,3 +2868,39 @@ Migrations 0033 (`ownership_request`) and 0034 (rules). Not applied to Neon dev.
 
 - The fee payment was not walked in the browser (no payment channel set up in the sandbox; covered by the tests). USD
   fee price, Sinhala, Neon dev migrations.
+
+## spec-6 evidence (3 Dec 2026): Discover feed, filters and cards
+
+Migrations 0035 (`member_account.last_active_at`) and 0036 (rules). Not applied to Neon dev.
+
+### What was built
+
+- Order (owner): Featured carousel at the top (`GET /discover/featured`, `app.featured_profiles`), the filters in use as
+  removable chips, then boosted profiles, then the rest. The feed ranks a running Boost first (`app.is_boosted`); the
+  page cursor carries the rank, so paging never repeats or skips.
+- Filters: marriage timeline, relocation, languages spoken (any of them), and "Show only selfie verified profiles"
+  (`app.selfie_verified`: the Candidate verified badge). "Sort profiles by" stays in the toolbar and the dialog.
+- Preferences in the owner's order: I'm looking to meet, age from/to, marital status, mother tongue / language (from
+  the language list, no longer free text), faith, marriage timeline, height from/to; then culture, language and family
+  (languages, plans for children, relocation, community, family involvement, caste); then everyday life; then the sort
+  and the selfie filter.
+- Cards: a Featured or Boosted badge in the top-left corner (none for standard), "Online" / "Newly joined" / "Recently
+  active" (`app.profile_activity`; the time itself is never sent; activity is recorded at most every 5 minutes by
+  `app.touch_activity`), the shared values score against the acting profile (shared / union, or "not enough
+  information yet"), the values, "Send interest" (opens the profile with the confirmation open, `?send=1`) and
+  "Compare profiles" (up to 3, kept for the tab; the compare window is spec-7).
+- The rail's "No compatibility scores" line now reads "Shared values are a starting point. People are more than a
+  percentage."; the request confirmation says "Send interest".
+- Sandbox: the second test member is featured and the third boosted, with values, so the tiers show.
+
+### Checks
+
+- `npm test`: api 255, website 5, scripts 9, all passing (new: carousel, boosted first across pages without repeats,
+  shared values score, "online", the new filters, selfie verified). `npm run typecheck`: exit 0.
+- Sandbox walkthrough: Featured carousel with its badge, the selfie filter and its chip, "Boosted profiles" then "More
+  profiles", Send interest opening the confirmation; no sideways scroll at 1024 px after wrapping the heading buttons.
+  axe-core: no violations on Discover (dark).
+
+### Not done here
+
+- Phone-width check of the carousel; Sinhala for the new texts; Neon dev migrations.

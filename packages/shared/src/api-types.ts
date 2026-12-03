@@ -24,6 +24,7 @@ import type {
   PROMOTION_KINDS,
   PROFILE_MANAGEMENT,
   PROFILE_STATUSES,
+  PROFILE_VALUES,
   REFUND_REASONS,
   REPORT_CATEGORIES,
   REPORT_STATUSES,
@@ -205,6 +206,13 @@ export type MemberCard = {
   badges: Badges;
   cover: PhotoView | null;
   photoCount: number;
+  /** Owner, 2 Dec 2026: the Featured or Boosted badge in the card's corner; standard cards show none. */
+  tier: 'featured' | 'boosted' | 'standard';
+  /** "Online", "Newly joined" or "Recently active"; never the time itself. */
+  activity: 'online' | 'new' | 'recent' | null;
+  values: (typeof PROFILE_VALUES)[number][];
+  /** Shared values score against the acting profile (shared / either side's, as a %); null without values. */
+  sharedValues: number | null;
 };
 
 export type DiscoverPage = { profiles: MemberCard[]; nextCursor: string | null };

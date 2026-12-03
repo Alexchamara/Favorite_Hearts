@@ -31,8 +31,11 @@ const SORT_KEYS: Record<DiscoverSort, { key: SQL; cast: string; dir: 'asc' | 'de
   district: { key: sql`coalesce(lower(${profile.region}), '~')`, cast: 'text', dir: 'asc' },
 };
 
-const cursorSchema = z.object({ s: z.enum(DISCOVER_SORTS), k: z.string().max(200), id: z.uuid() });
-const encodeCursor = (s: DiscoverSort, k: string, id: string) => Buffer.from(JSON.stringify({ s, k, id })).toString('base64url');
+/** Boosted profiles come first (owner, 2 Dec 2026): 0 for a Boost running now, 1 otherwise. The cursor carries it. */
+const RANK = sql<number>`(case when app.is_boosted(${profile.id}) then 0 else 1 end)`;
+
+const cursorSchema = z.object({ s: z.enum(DISCOVER_SORTS), r: z.union([z.literal(0), z.literal(1)]), k: z.string().max(200), id: z.uuid() });
+const encodeCursor = (s: DiscoverSort, r: number, k: string, id: string) => Buffer.from(JSON.stringify({ s, r, k, id })).toString('base64url');
 function decodeCursor(value: string, sort: DiscoverSort) {
   try {
     const cursor = cursorSchema.parse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
@@ -78,30 +81,67 @@ discover.get('/', async (c) => {
       q.familyInvolvement ? eq(profile.familyInvolvement, q.familyInvolvement) : undefined,
       q.communityOpenness ? eq(profile.communityOpenness, q.communityOpenness) : undefined,
       q.motherTongue ? sql`lower(${profile.motherTongue}) = lower(${q.motherTongue})` : undefined,
+      q.timeline ? eq(profile.timeline, q.timeline) : undefined,
+      q.relocation ? eq(profile.relocation, q.relocation) : undefined,
+      q.languages?.length ? sql`${profile.languages} && ${sql`ARRAY[${sql.join(q.languages.map((l) => sql`${l}`), sql`, `)}]::text[]`}` : undefined,
+      q.selfieVerified ? sql`app.selfie_verified(${profile.id})` : undefined,
     ];
+    if (q.as) await operatedProfile(tx, q.as);
     const sort: DiscoverSort = q.sort ?? 'newest';
     const { key, cast, dir } = SORT_KEYS[sort];
     if (q.cursor) {
       const after = decodeCursor(q.cursor, sort);
-      where.push(
+      const within =
         dir === 'desc'
           ? sql`(${key}, ${profile.id}) < (${after.k}::${sql.raw(cast)}, ${after.id}::uuid)`
-          : sql`(${key}, ${profile.id}) > (${after.k}::${sql.raw(cast)}, ${after.id}::uuid)`,
-      );
+          : sql`(${key}, ${profile.id}) > (${after.k}::${sql.raw(cast)}, ${after.id}::uuid)`;
+      where.push(sql`(${RANK} > ${after.r} or (${RANK} = ${after.r} and ${within}))`);
     }
     const found = await tx
-      .select({ ...cardColumns, sortKey: sql<string | null>`(${key})::text` })
+      .select({ ...cardColumns, rank: RANK, sortKey: sql<string | null>`(${key})::text` })
       .from(profile)
       .where(and(...where))
-      .orderBy(dir === 'desc' ? sql`${key} desc nulls last` : sql`${key} asc nulls last`, dir === 'desc' ? desc(profile.id) : asc(profile.id))
+      .orderBy(
+        sql`${RANK}`,
+        dir === 'desc' ? sql`${key} desc nulls last` : sql`${key} asc nulls last`,
+        dir === 'desc' ? desc(profile.id) : asc(profile.id),
+      )
       .limit(DISCOVER_PAGE_SIZE + 1);
     const more = found.length > DISCOVER_PAGE_SIZE;
     const shown = found.slice(0, DISCOVER_PAGE_SIZE);
     const last = shown.at(-1);
     return {
-      profiles: await memberCards(c, tx, shown),
-      nextCursor: more && last?.sortKey ? encodeCursor(sort, last.sortKey, last.id) : null,
+      profiles: await memberCards(c, tx, shown, await actingValues(tx, q.as)),
+      nextCursor: more && last?.sortKey ? encodeCursor(sort, Number(last.rank), last.sortKey, last.id) : null,
     };
+  });
+  return c.json(page);
+});
+
+/** The acting profile's values (for the shared values score), when the member acts as one. */
+async function actingValues(tx: Tx, as: string | undefined): Promise<string[] | null | undefined> {
+  if (!as) return undefined;
+  const [row] = await tx.select({ values: profile.values }).from(profile).where(eq(profile.id, as));
+  return row?.values ?? null;
+}
+
+/** Discover's Featured carousel (owner, 2 Dec 2026): profiles the owner features now that this member may see. */
+discover.get('/featured', async (c) => {
+  const as = c.req.query('as') === undefined ? undefined : parse(actingProfileSchema, c.req.query('as'));
+  const page = await withActor(c, async (tx): Promise<DiscoverPage> => {
+    if (as) await operatedProfile(tx, as);
+    const found = await tx
+      .select(cardColumns)
+      .from(profile)
+      .where(
+        and(
+          sql`${profile.id} in (select app.featured_profiles())`,
+          eq(profile.status, 'published'),
+          isNull(profile.moderationHiddenAt),
+          sql`not app.operates_profile(${profile.id})`,
+        ),
+      );
+    return { profiles: await memberCards(c, tx, found, await actingValues(tx, as)), nextCursor: null };
   });
   return c.json(page);
 });

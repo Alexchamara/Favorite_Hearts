@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, CheckCircle2, Flag, Heart, LockKeyhole, MapPin, Phone, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import type { MemberProfileView, ProfileView, RelationView } from '@fh/shared';
 import { TrustBadges, UnverifiedTags } from '@/components/badges';
@@ -359,6 +359,8 @@ const reasons: Partial<Record<NonNullable<RelationView['reason']>, AppTextKey>> 
 
 /** Where the acting profile stands with this member, and what it can do next. */
 function RelationPanel({ view, acting }: { view: MemberProfileView; acting: ProfileView | null }) {
+  const [search] = useSearchParams();
+  const sendRequested = search.get('send') === '1';
   const { t } = useI18n();
   const name = view.displayName ?? t('connections.thisMember');
   const relation = view.relation;
@@ -427,7 +429,8 @@ function RelationPanel({ view, acting }: { view: MemberProfileView; acting: Prof
   } else if (relation?.reason === 'cooldown' && relation.cooldownUntil) {
     status = <p>{t('relation.cooldown', { name, date: formatDay(relation.cooldownUntil) })}</p>;
   } else if (relation?.canSend) {
-    status = <SendRequestDialog acting={acting} receiverId={view.id} name={name} />;
+    // A card's "Send interest" opens the profile with this confirmation already open (owner, 2 Dec 2026).
+    status = <SendRequestDialog acting={acting} receiverId={view.id} name={name} startOpen={sendRequested} />;
   } else {
     const reason = reasons[relation?.reason ?? 'no_plan'];
     status = <p className="text-muted-foreground">{reason ? t(reason) : null}</p>;
@@ -496,8 +499,8 @@ function SafetyCard({ view, acting }: { view: MemberProfileView; acting: Profile
 }
 
 /** Section 4: before sending, the member sees exactly what is shared if both accept. */
-function SendRequestDialog({ acting, receiverId, name }: { acting: ProfileView; receiverId: string; name: string }) {
-  const [open, setOpen] = useState(false);
+function SendRequestDialog({ acting, receiverId, name, startOpen = false }: { acting: ProfileView; receiverId: string; name: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const shared = acting.contacts.filter((contact) => contact.shareWithConnections);
   const photos = usePhotos(acting.id).data ?? [];
   const names = [acting.fields.motherName, acting.fields.fatherName].some(Boolean);

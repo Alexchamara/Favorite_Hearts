@@ -10,37 +10,42 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Crown, Heart, MapPin, Rocket, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { DISCOVER_SORTS, type DiscoverSort, type ProfileView } from '@fh/shared';
-import { SelectField, TextField } from '@/components/form/fields';
+import { DISCOVER_SORTS, SPOKEN_LANGUAGES, type DiscoverSort, type MemberCard, type ProfileView } from '@fh/shared';
+import { CheckboxField, SelectField, TextField } from '@/components/form/fields';
 import { AppShell, Loading, Notice } from '@/components/layout';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError, errorMessage } from '@/lib/api';
-import { useDiscover } from '@/lib/queries';
-import { options, SRI_LANKA_DISTRICTS, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
+import { useDiscover, useFeatured } from '@/lib/queries';
+import { listOptions, options, SRI_LANKA_DISTRICTS, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
 import { useI18n } from '@/lib/i18n';
 import { ActingPicker, useActingProfile, withAs } from './acting';
 import { DiscoverCard } from './MemberCard';
 import { SaveIcon } from './shortlist';
+import { ActiveFilters, FeaturedCarousel } from './DiscoverExtras';
 
 /** Filters set in "Your preferences"; the toolbar's search, location and sort are kept beside them in the address. */
 const FILTERS = [
   'gender',
   'ageMin',
   'ageMax',
-  'religion',
   'maritalStatus',
+  'motherTongue',
+  'religion',
+  'timeline',
   'heightMin',
   'heightMax',
-  'caste',
-  'motherTongue',
+  'languages',
+  'childrenPlan',
+  'relocation',
   'communityOpenness',
   'familyInvolvement',
-  'childrenPlan',
+  'caste',
   'diet',
   'smoking',
   'drinking',
+  'selfieVerified',
 ] as const;
 const TOOLBAR = ['q', 'sort', 'location', 'regions', 'countries', 'countryCode'] as const;
 type FilterKey = (typeof FILTERS)[number];
@@ -52,9 +57,12 @@ export default function BrowsePage() {
   const { acting, profiles, choose, ready } = useActingProfile();
   const [params, setParams] = useSearchParams();
   const applied = readFilters(params);
-  const query = new URLSearchParams(
-    [...FILTERS, ...TOOLBAR].flatMap((key) => (params.get(key) ? [[key, params.get(key)!] as [string, string]] : [])),
-  ).toString();
+  const query = new URLSearchParams([
+    ...[...FILTERS, ...TOOLBAR].flatMap((key) => (params.get(key) ? [[key, params.get(key)!] as [string, string]] : [])),
+    // The shared values score is counted against the profile being acted for.
+    ...(acting ? [['as', acting.id] as [string, string]] : []),
+  ]).toString();
+  const featured = useFeatured(acting?.id ?? null);
   const discover = useDiscover(query);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState(params.get('q') ?? '');
@@ -87,6 +95,16 @@ export default function BrowsePage() {
 
   const error = discover.error instanceof ApiError ? discover.error : null;
   const cards = discover.data?.pages.flatMap((page) => page.profiles) ?? [];
+  const boosted = cards.filter((card) => card.tier === 'boosted');
+  const standard = cards.filter((card) => card.tier !== 'boosted');
+  const cardFor = (card: MemberCard) => (
+    <DiscoverCard
+      key={card.id}
+      card={card}
+      href={withAs(`/members/${card.id}`, acting)}
+      action={<SaveIcon className="m-bookmark" actingId={acting?.id ?? null} profileId={card.id} name={card.displayName ?? t('member.member')} />}
+    />
+  );
   const active = FILTERS.filter((key) => applied[key]).length + (params.get('q') ? 1 : 0) + (params.get('location') ? 1 : 0);
 
   return (
@@ -115,6 +133,8 @@ export default function BrowsePage() {
 
         <div className="m-discover-layout">
           <section aria-label={t('browse.list')}>
+            {/* The owner's order (2 Dec 2026): Featured carousel, the filters in use, boosted profiles, then the rest. */}
+            {featured.data && featured.data.length > 0 && <FeaturedCarousel cards={featured.data} acting={acting} />}
             <div className="m-discover-toolbar">
               <div className="m-search">
                 <Search size={18} aria-hidden="true" />
@@ -146,6 +166,15 @@ export default function BrowsePage() {
                 </SelectContent>
               </Select>
             </div>
+            <label className="m-selfie-filter">
+              <input
+                type="checkbox"
+                checked={applied.selfieVerified === '1'}
+                onChange={(event) => update({ selfieVerified: event.target.checked ? '1' : null })}
+              />
+              {t('browse.selfieOnly')}
+            </label>
+            <ActiveFilters applied={applied} search={params.get('q')} onRemove={(keys) => update(Object.fromEntries(keys.map((key) => [key, null])))} />
             <div className="m-discovery-summary">
               <span>{t('browse.sortedBy', { sort: t(`browse.sort.${sort}`).toLowerCase() })}</span>
               {active > 0 && (
@@ -177,16 +206,14 @@ export default function BrowsePage() {
               </div>
             ) : (
               <>
-                <div className="m-profile-grid">
-                  {cards.map((card) => (
-                    <DiscoverCard
-                      key={card.id}
-                      card={card}
-                      href={withAs(`/members/${card.id}`, acting)}
-                      action={<SaveIcon className="m-bookmark" actingId={acting?.id ?? null} profileId={card.id} name={card.displayName ?? t('member.member')} />}
-                    />
-                  ))}
-                </div>
+                {boosted.length > 0 && (
+                  <>
+                    <h3 className="m-feed-heading">{t('browse.boosted')}</h3>
+                    <div className="m-profile-grid">{boosted.map(cardFor)}</div>
+                    {standard.length > 0 && <h3 className="m-feed-heading">{t('browse.everyone')}</h3>}
+                  </>
+                )}
+                <div className="m-profile-grid">{standard.map(cardFor)}</div>
                 {discover.hasNextPage && (
                   <button type="button" className="m-btn m-secondary mx-auto mt-6 flex" disabled={discover.isFetchingNextPage} onClick={() => discover.fetchNextPage()}>
                     {discover.isFetchingNextPage ? t('common.loading') : t('browse.more')}
@@ -366,6 +393,7 @@ function PreferencesDialog({
   }, [open]);
   const set = (key: FilterKey) => (value: string) => setDraft((current) => ({ ...current, [key]: value }));
   const none = t('browse.noPreference');
+  const languageOptions = listOptions(t, 'spokenLanguage', SPOKEN_LANGUAGES);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -380,11 +408,16 @@ function PreferencesDialog({
             onSave(draft, draftSort);
           }}
         >
+          {/* The owner's order (2 Dec 2026): who, age, marital status, mother tongue, faith, marriage timeline and
+              height; then culture, language and family; then everyday life; then the sort and the selfie filter. */}
           <div className="m-form-grid">
             <SelectField label={t('browse.filters.lookingFor')} value={draft.gender} onChange={set('gender')} options={options(labels.genderLabels)} placeholder={none} />
-            <SelectField label={t('details.religion')} value={draft.religion} onChange={set('religion')} options={options(labels.religionLabels)} placeholder={none} />
             <TextField label={t('browse.ageFrom')} type="number" inputMode="numeric" min={18} max={100} value={draft.ageMin} onChange={set('ageMin')} error={error?.fields.ageMin} />
             <TextField label={t('browse.ageTo')} type="number" inputMode="numeric" min={18} max={100} value={draft.ageMax} onChange={set('ageMax')} error={error?.fields.ageMax} />
+            <SelectField label={t('details.marital')} value={draft.maritalStatus} onChange={set('maritalStatus')} options={options(labels.maritalLabels)} placeholder={none} />
+            <SelectField label={t('browse.motherTongue')} value={draft.motherTongue} onChange={set('motherTongue')} options={languageOptions} placeholder={none} />
+            <SelectField label={t('browse.faith')} value={draft.religion} onChange={set('religion')} options={options(labels.religionLabels)} placeholder={none} />
+            <SelectField label={t('details.timeline')} value={draft.timeline} onChange={set('timeline')} options={options(labels.timelineLabels)} placeholder={none} />
             <TextField label={t('browse.heightFrom')} type="number" inputMode="decimal" step="0.1" min={100} max={230} value={draft.heightMin} onChange={set('heightMin')} error={error?.fields.heightMin} />
             <TextField label={t('browse.heightTo')} type="number" inputMode="decimal" step="0.1" min={100} max={230} value={draft.heightMax} onChange={set('heightMax')} error={error?.fields.heightMax} />
           </div>
@@ -392,12 +425,12 @@ function PreferencesDialog({
             <summary>{t('browse.filters.culture')}</summary>
             <p className="m-small-print">{t('browse.filters.cultureHint')}</p>
             <div className="m-form-grid">
-              <TextField label={t('details.motherTongue')} maxLength={80} value={draft.motherTongue} onChange={set('motherTongue')} />
+              <SelectField label={t('memberPage.languages')} value={draft.languages} onChange={set('languages')} options={languageOptions} placeholder={none} />
+              <SelectField label={t('details.children')} value={draft.childrenPlan} onChange={set('childrenPlan')} options={options(labels.childrenLabels)} placeholder={none} />
+              <SelectField label={t('details.relocation')} value={draft.relocation} onChange={set('relocation')} options={options(labels.relocationLabels)} placeholder={none} />
               <SelectField label={t('details.community')} value={draft.communityOpenness} onChange={set('communityOpenness')} options={options(labels.communityLabels)} placeholder={none} />
               <SelectField label={t('details.involvement')} value={draft.familyInvolvement} onChange={set('familyInvolvement')} options={options(labels.involvementLabels)} placeholder={none} />
-              <SelectField label={t('details.children')} value={draft.childrenPlan} onChange={set('childrenPlan')} options={options(labels.childrenLabels)} placeholder={none} />
               <TextField label={t('details.caste')} hint={t('browse.caste.hint')} maxLength={80} value={draft.caste} onChange={set('caste')} />
-              <SelectField label={t('details.marital')} value={draft.maritalStatus} onChange={set('maritalStatus')} options={options(labels.maritalLabels)} placeholder={none} />
             </div>
           </details>
           <details className="m-filter-section">
@@ -415,6 +448,9 @@ function PreferencesDialog({
               onChange={(value) => setDraftSort((value || 'newest') as DiscoverSort)}
               options={DISCOVER_SORTS.map((option) => ({ value: option, label: t(`browse.sort.${option}`) }))}
             />
+            <div className="flex items-end">
+              <CheckboxField checked={draft.selfieVerified === '1'} onChange={(checked) => set('selfieVerified')(checked ? '1' : '')} label={t('browse.selfieOnly')} />
+            </div>
           </div>
           <div className="m-actions">
             <button
