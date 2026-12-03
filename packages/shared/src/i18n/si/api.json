@@ -129,6 +129,8 @@
   "api.rule.boostNotPublished": "",
   "api.rule.boostNotVerified": "",
   "api.rule.alreadyBoosted": "",
+  "api.rule.ownershipRequestNeeded": "",
+  "api.rule.ownershipNotNeeded": "",
   "api.rule.downgrade": "පහළ සැලැස්මක් මිලදී ගත හැක්කේ වත්මන් සැලැස්ම අවසන් වූ පසුය.",
   "api.rule.renewalTooEarly": "එකම මට්ටමේ සැලැස්මක් අලුත් කළ හැක්කේ වත්මන් සැලැස්මේ අවසාන දින {renewalWindowDays} තුළයි.",
   "api.rule.planUnavailable": "මෙම සැලැස්ම අලෙවියට නැත.",

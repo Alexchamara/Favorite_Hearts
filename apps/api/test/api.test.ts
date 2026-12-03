@@ -332,12 +332,12 @@ describe('invitations and the candidate (I01–I09)', () => {
   test('withdrawing consent takes the profile down; the manager cannot override (I06, I09)', async () => {
     assert.equal(ok(await candidate.post(`/api/v1/profiles/${profileId}/withdraw-consent`)).status, 'paused');
     rejected(await manager.post(`/api/v1/profiles/${profileId}/publish`), 409, 'CANDIDATE_OBJECTED');
-    const restored = ok(await candidate.post(`/api/v1/profiles/${profileId}/restore-consent`));
-    assert.equal(restored.status, 'paused', 'restoring consent does not republish');
-    assert.equal(ok(await manager.post(`/api/v1/profiles/${profileId}/publish`)).status, 'published');
+    // Consent is not restored for free (owner, 2 Dec 2026): the candidate asks for ownership and pays the fee.
+    rejected(await candidate.post(`/api/v1/profiles/${profileId}/restore-consent`), 409, 'OWNERSHIP_REQUEST_NEEDED');
+    rejected(await manager.post(`/api/v1/profiles/${profileId}/publish`), 409, 'CANDIDATE_OBJECTED');
   });
 
-  test('takeover: the manager loses access at once and the plan carries over (I08)', async () => {
+  test('removing the manager: the manager loses access at once and the plan carries over (I08)', async () => {
     await t.db.insert(entitlementEvent).values({
       profileId,
       kind: 'grant',
@@ -346,10 +346,9 @@ describe('invitations and the candidate (I01–I09)', () => {
       endsAt: new Date(Date.now() + 80 * 86_400_000),
       dailyRequestCap: 30,
     });
+    // The manager is out at once; the profile is the candidate's to run once the ownership fee is approved (payments tests).
     const taken = ok(await candidate.post(`/api/v1/profiles/${profileId}/take-over`));
-    assert.equal(taken.management, 'self');
-    assert.equal(taken.status, 'paused', 'paused until the candidate’s own identity is verified');
-    assert.equal(taken.me.canEdit, true);
+    assert.deepEqual([taken.management, taken.status, taken.me.canEdit, taken.manager], ['manager', 'paused', false, null]);
     rejected(await manager.get(`/api/v1/profiles/${profileId}`), 404, 'NOT_FOUND');
     assert.equal(ok(await manager.get('/api/v1/profiles')).profiles.length, 0);
     const [plan] = (await t.db.execute(sql`select app.has_active_entitlement(${profileId}) as active`)).rows as { active: boolean }[];

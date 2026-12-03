@@ -336,16 +336,31 @@ async function candidateAction(
     );
     if (result.status === 'forbidden') fail(403, 'CANDIDATE_ONLY', 'api.candidate.only');
     if (result.status === 'already_self_managed') fail(409, 'ALREADY_SELF_MANAGED', 'api.candidate.alreadySelfManaged');
+    if (result.status === 'ownership_request_needed') fail(409, 'OWNERSHIP_REQUEST_NEEDED', 'api.rule.ownershipRequestNeeded');
     return ownProfileView(tx, id, userId);
   });
 }
 
-/** Takeover: the manager loses all access now; the plan carries over; no fee (§5, spec I08). */
+/**
+ * Removing the manager (owner, 2 Dec 2026): the manager loses all access now and the profile pauses; the candidate gets
+ * it back with an ownership request and the ownership fee (the plan carries over).
+ */
 profiles.post('/:id/take-over', async (c) => c.json(await candidateAction('candidate_take_over', c)));
 /** One-click takedown: hidden at once, and only the candidate can lift it (spec I06). */
 profiles.post('/:id/withdraw-consent', async (c) => c.json(await candidateAction('candidate_withdraw_consent', c)));
-/** Lifts the objection; publishing again is a separate, explicit step (spec I09). */
+/** Consent is no longer restored for free (owner, 2 Dec 2026): answers OWNERSHIP_REQUEST_NEEDED. */
 profiles.post('/:id/restore-consent', async (c) => c.json(await candidateAction('candidate_restore_consent', c)));
+/** The candidate asks for ownership (after withdrawing consent); the fee is paid from Membership's billing routes. */
+profiles.post('/:id/ownership-request', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const userId = c.var.user!.id;
+  const view = await withActor(c, async (tx) => {
+    await operatedProfile(tx, id);
+    await tx.execute(sql`select app.request_ownership(${id})`);
+    return ownProfileView(tx, id, userId);
+  });
+  return c.json(view, 201);
+});
 
 // --- Deleting a profile and handing it over (section 8; owner decision 30 Oct 2026: the candidate decides) -------
 

@@ -2,18 +2,21 @@
  * Guardian-managed profiles (OWNER-DECISIONS section 5). The manager invites the candidate (from Trust & access since
  * 2 Dec 2026); the candidate confirms, switches the manager's photo uploads, withdraws consent, or takes the profile over.
  */
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import type { ProfileView } from '@fh/shared';
+import type { BillingOverview, OwnershipOverview, ProfileView } from '@fh/shared';
 import { Card, Notice } from '@/components/layout';
 import { Confirm } from '@/components/confirm';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { errorMessage, patch, post } from '@/lib/api';
-import { keys, storeProfile } from '@/lib/queries';
+import { keys, refreshBilling, storeProfile, useBilling, useRules } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
-import { formatWhen as when } from '@/lib/format';
+import { formatMoney, formatWhen as when } from '@/lib/format';
+import { ProductCheckout } from '@/features/billing/BoostCard';
+import { OpenPayment } from '@/features/billing/PlanPanel';
 import { say, useI18n } from '@/lib/i18n';
 import { useLabels } from './options';
 
@@ -133,11 +136,16 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
   const manager = profile.manager;
   const { t } = useI18n();
   const { relationshipLabels } = useLabels();
+  const rules = useRules();
+  const inWorkspace = useLocation().pathname.startsWith('/candidate/');
+  const billing = useBilling(profile.id);
+  const ownership = billing.data?.ownership ?? null;
   const act = useMutation({
-    mutationFn: (path: 'take-over' | 'withdraw-consent' | 'restore-consent') => post<ProfileView>(`/profiles/${profile.id}/${path}`),
+    mutationFn: (path: 'take-over' | 'withdraw-consent' | 'ownership-request') => post<ProfileView>(`/profiles/${profile.id}/${path}`),
     onSuccess: async (updated, path) => {
       await storeProfile(updated);
-      toast.success(say(path === 'take-over' ? 'people.tookOver' : path === 'withdraw-consent' ? 'people.withdrawn' : 'people.restored'));
+      await refreshBilling();
+      toast.success(say(path === 'take-over' ? 'people.managerRemoved' : path === 'withdraw-consent' ? 'people.withdrawn' : 'people.ownershipAsked'));
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -172,23 +180,29 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
             <div className="mt-4">
               <Notice>
                 {t('people.perm.verifyFirst')}{' '}
-                <Link className="underline underline-offset-4" to={`/candidate/${profile.id}`}>
-                  {t('workspace.open')}
-                </Link>
+                {!inWorkspace && (
+                  <Link className="underline underline-offset-4" to={`/candidate/${profile.id}`}>
+                    {t('workspace.open')}
+                  </Link>
+                )}
               </Notice>
             </div>
           )}
         </Card>
       )}
 
+      {ownership && billing.data && <OwnershipCard profile={profile} overview={billing.data} ownership={ownership} />}
+
       <Card>
         <h2 className="font-serif text-2xl">{t('consent.title')}</h2>
         {profile.candidate.objectedAt ? (
           <>
-            <p className="mt-2 text-sm">{t('consent.objected')}</p>
-            <Button className="mt-5 h-11" variant="outline" disabled={act.isPending} onClick={() => act.mutate('restore-consent')}>
-              {t('consent.restore')}
-            </Button>
+            <p className="mt-2 text-sm">{t('consent.objected', { days: rules.consent_withdrawal_grace_days })}</p>
+            {!ownership && (
+              <Button className="mt-5 h-11" variant="outline" disabled={act.isPending} onClick={() => act.mutate('ownership-request')}>
+                {t('ownership.ask')}
+              </Button>
+            )}
           </>
         ) : (
           <>
@@ -205,6 +219,8 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
               onConfirm={() => act.mutate('withdraw-consent')}
             >
               <p>{t('consent.confirm.body')}</p>
+              <p>{t('consent.confirm.connections', { days: rules.consent_withdrawal_grace_days })}</p>
+              <p>{t('consent.confirm.back')}</p>
             </Confirm>
           </>
         )}
@@ -227,9 +243,49 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
             <p>{t('takeOver.confirm.access', { name: manager.name })}</p>
             <p>{t('takeOver.confirm.contacts', { name: manager.name })}</p>
             <p>{t('takeOver.confirm.paused')}</p>
+            <p>{t('takeOver.confirm.fee')}</p>
           </Confirm>
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * Getting the profile back (owner, 2 Dec 2026): the open ownership request, its fee, and the same payment steps as a
+ * plan's (reference, transfer, receipt, the owner's check). Once approved, the profile is the candidate's to run.
+ */
+function OwnershipCard({ profile, overview, ownership }: { profile: ProfileView; overview: BillingOverview; ownership: OwnershipOverview }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
+  const price = ownership.prices.find((p) => p.currency === currency) ?? ownership.prices[0] ?? null;
+  return (
+    <Card>
+      <span id="ownership" />
+      <h2 className="font-serif text-2xl">{t('ownership.title')}</h2>
+      <p className="mt-2 text-sm text-muted-foreground">{t(ownership.reason === 'manager_removed' ? 'ownership.why.removed' : 'ownership.why.consent')}</p>
+      {price && <p className="mt-3 text-sm font-semibold">{t('ownership.fee', { price: formatMoney(price.amountMinor, price.currency) })}</p>}
+      {ownership.openPayment ? (
+        <div className="mt-4">
+          <OpenPayment payment={ownership.openPayment} anchor="open-ownership-payment" />
+        </div>
+      ) : (
+        <Button className="mt-5 h-11" disabled={!price} onClick={() => setOpen(true)}>
+          {t('ownership.pay')}
+        </Button>
+      )}
+      <ProductCheckout
+        open={open}
+        onClose={() => setOpen(false)}
+        overview={overview}
+        profile={profile}
+        path="ownership-payments"
+        prices={ownership.prices}
+        title={t('ownership.checkout.title')}
+        body={t('ownership.checkout.body')}
+        anchor="ownership"
+      />
+    </Card>
   );
 }

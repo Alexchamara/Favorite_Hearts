@@ -2831,3 +2831,40 @@ Neon dev.
 
 - The admin screens were checked by typecheck and API tests, not in the browser. USD prices for Boost and the
   ownership fee are the owner's to set. Neon dev migrations.
+
+## spec-5 evidence (3 Dec 2026): ownership requests and the ownership fee
+
+Migrations 0033 (`ownership_request`) and 0034 (rules). Not applied to Neon dev.
+
+### What was built
+
+- Removing the manager (D2, replacing the free, instant takeover): the manager's access ends at once (requests,
+  connections, contact details), their own contact details leave the profile, their unsent payments stop, and a
+  published profile pauses. The profile stays "managed" (the candidate cannot edit it yet) and an ownership request
+  opens. The manager is emailed ("manager_removed").
+- Withdrawing consent: hidden at once and its pending sent requests withdrawn; its connections end after the owner's
+  grace (new rule `consent_withdrawal_grace_days`, default 7, on the Rules screen) through the daily job
+  `consent.connections_end` (03:00 Sri Lanka time; end reason "candidate_takedown", logged). Consent is no longer
+  restored for free: the candidate asks for ownership (`POST /profiles/:id/ownership-request`).
+- The ownership fee: paid like a Boost (`POST /profiles/:id/ownership-payments`, only by the candidate, for their open
+  request), approved once by the owner against the statement (`app.complete_ownership`): the profile moves to the
+  candidate (`app.move_to_candidate`; any manager left is revoked), the objection is lifted, plan time carries over, and
+  the candidate is emailed ("ownership_approved"). The profile stays hidden until they publish it.
+- Screens: the candidate's controls ("Remove the manager", "Withdraw my consent", "Ask for ownership") say what happens
+  and that the fee follows; "Get your profile back" shows the fee and opens the same checkout and payment steps.
+  Membership and the admin payments call it "Ownership fee". Once removed, the manager's badge no longer applies.
+- Fixed on the way: the plan expiry email took any waiting payment for a renewal; only a plan's counts now. A Boost's
+  approval sends its own email ("boost_approved"), not the plan's.
+
+### Checks
+
+- `npm test`: api 254, website 5, scripts 9, all passing (new: removal ends access at once, pause, fee paid and
+  approved once, plan time kept, the candidate runs it; withdrawal withdraws sent requests, connections end only after
+  the grace, no free restore, ownership by fee). `npm run typecheck`: exit 0.
+- Sandbox walkthrough (restarted with 0033–0034): a manager's profile and its joined candidate; the workspace's "Remove
+  the manager" confirmation; after it, "Get your profile back" with the LKR 1,500 fee. axe-core: no violations (dark).
+
+### Not done here
+
+- The fee payment was not walked in the browser (no payment channel set up in the sandbox; covered by the tests). USD
+  fee price, Sinhala, Neon dev migrations.

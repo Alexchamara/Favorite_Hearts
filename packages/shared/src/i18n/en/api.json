@@ -129,6 +129,8 @@
   "api.rule.boostNotPublished": "A profile can be boosted only while it is published.",
   "api.rule.boostNotVerified": "A profile can be boosted once its checks are done.",
   "api.rule.alreadyBoosted": "This profile already has a Boost running or waiting to start.",
+  "api.rule.ownershipRequestNeeded": "To get this profile back, ask for ownership and pay the ownership fee first.",
+  "api.rule.ownershipNotNeeded": "This profile is already yours to run.",
   "api.rule.downgrade": "A lower plan can be bought once the current plan has ended.",
   "api.rule.renewalTooEarly": "A plan at the same level can be renewed in the last {renewalWindowDays} days of the current one.",
   "api.rule.planUnavailable": "This plan is not on sale.",

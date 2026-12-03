@@ -93,6 +93,15 @@ export const PLATFORM_SETTINGS = {
     textVar: 'renewalGraceDays',
     source: 'Owner, 29 Oct 2026',
   },
+  consent_withdrawal_grace_days: {
+    label: 'Connections after a candidate withdraws consent',
+    help: 'When a candidate withdraws consent, the profile is hidden and its pending requests are withdrawn at once; its connections end after this many days. 0 ends them at once.',
+    min: 0,
+    max: 30,
+    default: 7,
+    unit: 'days',
+    source: 'Owner, 2 Dec 2026',
+  },
 } as const satisfies Record<string, Setting>;
 
 export type SettingKey = keyof typeof PLATFORM_SETTINGS;

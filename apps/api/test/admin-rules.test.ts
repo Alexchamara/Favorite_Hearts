@@ -71,7 +71,7 @@ describe('the rules screen', () => {
     assert.deepEqual(ok(await t.client().get('/api/v1/rules')).rules, DEFAULT_RULES);
     rejected(await reviewer.get('/settings'), 403, 'FORBIDDEN');
     const { settings } = ok(await owner.get('/settings'));
-    assert.equal(settings.length, 7);
+    assert.equal(settings.length, 8);
     assert.ok(settings.every((s: { value: number; default: number }) => s.value === s.default));
 
     rejected(await owner.put('/settings/shortlist_limit', { value: 1000, reason: 'Too many' }), 400, 'VALIDATION');

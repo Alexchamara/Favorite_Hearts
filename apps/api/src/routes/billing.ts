@@ -16,10 +16,11 @@ import {
   startPaymentSchema,
   type BillingOverview,
   type BoostOverview,
+  type OwnershipOverview,
   type PaymentView,
 } from '@fh/shared';
 import { memberAccount } from '../db/schema/members.ts';
-import { paymentChannelSetting, paymentSubmission, productPrice, profilePromotion } from '../db/schema/billing.ts';
+import { ownershipRequest, paymentChannelSetting, paymentSubmission, productPrice, profilePromotion } from '../db/schema/billing.ts';
 import { fail, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { currentPlan, paymentViews, planChange, planRows, planView } from '../lib/billing-view.ts';
 import { operatedProfile, rows } from '../lib/profile-view.ts';
@@ -82,6 +83,7 @@ profileBilling.get('/:id/billing', async (c) => {
       residenceCountry: account?.residenceCountry ?? null,
       refundTermsVersion: REFUND_TERMS_VERSION,
       boost: await boostOverview(tx, id, open('boost')),
+      ownership: await ownershipOverview(tx, id, open('ownership')),
     };
   });
   return c.json(overview);
@@ -105,6 +107,39 @@ async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['ope
     openPayment,
   };
 }
+
+/** The candidate's open ownership request and the fee to pay for it (row-level security: the candidate and staff). */
+async function ownershipOverview(tx: Tx, id: string, openPayment: OwnershipOverview['openPayment']): Promise<OwnershipOverview | null> {
+  const [request] = await tx
+    .select()
+    .from(ownershipRequest)
+    .where(and(eq(ownershipRequest.profileId, id), eq(ownershipRequest.status, 'open')));
+  if (!request) return null;
+  const prices = await tx.select().from(productPrice).where(eq(productPrice.product, 'ownership')).orderBy(asc(productPrice.currency));
+  return {
+    requestId: request.id,
+    reason: request.reason,
+    requestedAt: request.createdAt.toISOString(),
+    prices: prices.map((p) => ({ currency: p.currency, amountMinor: p.amountMinor })),
+    openPayment,
+  };
+}
+
+/** Starts paying the ownership fee for the candidate's open request; repeating returns the open payment. */
+profileBilling.post('/:id/ownership-payments', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const input = parse(startBoostSchema, await readJson(c));
+  const payment = await withActor(c, async (tx) => {
+    await operatedProfile(tx, id);
+    const [row] = rows<{ id: string }>(
+      await tx.execute(sql`
+        select app.start_product_payment(${id}, 'ownership'::payment_product, ${input.residenceCountry},
+          ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
+    );
+    return ownPayment(tx, row!.id);
+  });
+  return c.json(payment, 201);
+});
 
 /** Starts paying for a Boost; repeating the same choice returns the open payment. */
 profileBilling.post('/:id/boosts', async (c) => {

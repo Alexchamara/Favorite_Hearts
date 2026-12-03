@@ -17,6 +17,7 @@ export const JOBS = {
   storageCleanup: { name: 'storage.cleanup', does: 'Retries file deletions and removes old document drafts', every: 'every 10 minutes' },
   notificationsSend: { name: 'notifications.send', does: 'Sends queued emails', every: 'every 2 minutes' },
   planExpiry: { name: 'plans.expiry_warnings', does: 'Queues plan expiry emails', every: 'daily, 09:00 Sri Lanka time' },
+  consentConnections: { name: 'consent.connections_end', does: 'Ends connections once the grace after a withdrawn consent has passed', every: 'daily, 03:00 Sri Lanka time' },
 } as const;
 
 /** A job's result reduced to what the screen shows: numbers, true/false and short strings, never nested data. */

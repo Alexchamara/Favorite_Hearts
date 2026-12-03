@@ -16,6 +16,7 @@ import type {
   LOCALES,
   MANAGER_RELATIONSHIPS,
   OPERATIONS_FLAGS,
+  OWNERSHIP_REASONS,
   PAYMENT_CHANNELS,
   PAYMENT_PRODUCTS,
   PAYMENT_STATUSES,
@@ -441,6 +442,16 @@ export type BillingOverview = {
   residenceCountry: string | null;
   refundTermsVersion: string;
   boost: BoostOverview;
+  /** The candidate's ownership request and its fee (owner, 2 Dec 2026); null when there is none open. */
+  ownership: OwnershipOverview | null;
+};
+
+export type OwnershipOverview = {
+  requestId: string;
+  reason: (typeof OWNERSHIP_REASONS)[number];
+  requestedAt: ApiDate;
+  prices: { currency: Currency; amountMinor: number }[];
+  openPayment: PaymentView | null;
 };
 
 /** A promotion's dates (owner, 2 Dec 2026). */

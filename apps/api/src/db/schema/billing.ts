@@ -23,6 +23,8 @@ import {
   ENTITLEMENT_KINDS,
   PAYMENT_CHANNELS,
   PAYMENT_PRODUCTS,
+  OWNERSHIP_REASONS,
+  OWNERSHIP_STATUSES,
   PAYMENT_STATUSES,
   PROMOTION_KINDS,
   PLAN_TIERS,
@@ -42,6 +44,8 @@ export const refundReason = pgEnum('refund_reason', REFUND_REASONS);
 export const entitlementKind = pgEnum('entitlement_kind', ENTITLEMENT_KINDS);
 export const paymentProduct = pgEnum('payment_product', PAYMENT_PRODUCTS);
 export const promotionKind = pgEnum('promotion_kind', PROMOTION_KINDS);
+export const ownershipReason = pgEnum('ownership_reason', OWNERSHIP_REASONS);
+export const ownershipStatus = pgEnum('ownership_status', OWNERSHIP_STATUSES);
 
 export const plan = pgTable(
   'plan',
@@ -289,5 +293,31 @@ export const profilePromotion = pgTable(
     index('profile_promotion_profile_idx').on(t.profileId),
     check('profile_promotion_period', sql`${t.endsAt} > ${t.startsAt}`),
     check('profile_promotion_paid', sql`(${t.kind} = 'boost') = (${t.paymentSubmissionId} is not null)`),
+  ],
+);
+
+/**
+ * A candidate's request to own their profile (owner, 2 Dec 2026): opened when they remove the manager, or when they ask
+ * after withdrawing consent. It is approved with its ownership fee payment; one open request per profile.
+ */
+export const ownershipRequest = pgTable(
+  'ownership_request',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profile.id, { onDelete: 'cascade' }),
+    candidateUserId: text('candidate_user_id').references(() => user.id, { onDelete: 'set null' }),
+    reason: ownershipReason('reason').notNull(),
+    status: ownershipStatus('status').notNull().default('open'),
+    paymentSubmissionId: uuid('payment_submission_id')
+      .unique()
+      .references(() => paymentSubmission.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    decidedAt: at('decided_at'),
+  },
+  (t) => [
+    uniqueIndex('ownership_request_one_open_idx').on(t.profileId).where(sql`${t.status} = 'open'`),
+    check('ownership_request_decided', sql`(${t.status} = 'open') = (${t.decidedAt} is null)`),
   ],
 );

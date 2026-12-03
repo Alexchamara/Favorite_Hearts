@@ -120,6 +120,12 @@ export function notificationEmail(
   switch (template) {
     case 'payment_approved':
       return send('email.paymentApproved.subject', [say('email.paymentApproved.matched'), say('email.paymentApproved.unlocked')]);
+    case 'boost_approved':
+      return send('email.boostApproved.subject', [say('email.boostApproved.body')]);
+    case 'ownership_approved':
+      return send('email.ownershipApproved.subject', [say('email.ownershipApproved.body'), say('email.ownershipApproved.next')]);
+    case 'manager_removed':
+      return send('email.managerRemoved.subject', [say('email.managerRemoved.body')]);
     case 'payment_rejected':
       return send('email.paymentRejected.subject', [
         say('email.paymentRejected.notConfirmed'),

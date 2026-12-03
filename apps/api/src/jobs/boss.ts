@@ -22,6 +22,7 @@ import type { Messenger } from '../messaging/messenger.ts';
 import type { Storage } from '../storage/storage.ts';
 import { sendNotifications } from './notifications.ts';
 import { JOBS, pruneJobRuns, recordRun } from './runs.ts';
+import { endWithdrawnConnections } from './consent-connections.ts';
 import { queueExpiryWarnings } from './plan-expiry.ts';
 import { purgeDocuments } from './purge-documents.ts';
 import { sweepRetention } from './retention.ts';
@@ -33,6 +34,7 @@ export const QUEUES = {
   notificationsSend: JOBS.notificationsSend.name,
   planExpiry: JOBS.planExpiry.name,
   auditChain: JOBS.auditChain.name,
+  consentConnections: JOBS.consentConnections.name,
 } as const;
 
 type JobDeps = { db: Db; storage: Storage; messenger: Messenger; config: Config };
@@ -52,6 +54,8 @@ export async function startJobs(deps: JobDeps, connectionString: string): Promis
   await boss.schedule(QUEUES.notificationsSend, '*/2 * * * *');
   // 21:00 UTC = 02:30 Sri Lanka time, after the retention sweep (whose deletes leave tombstones).
   await boss.schedule(QUEUES.auditChain, '0 21 * * *');
+  // 21:30 UTC = 03:00 Sri Lanka time.
+  await boss.schedule(QUEUES.consentConnections, '30 21 * * *');
 
   // Every run is recorded in job_run (jobs/runs.ts) for the admin site's System screen.
   const { db } = deps;
@@ -76,6 +80,9 @@ export async function startJobs(deps: JobDeps, connectionString: string): Promis
   });
   await boss.work(QUEUES.planExpiry, async () => {
     await recordRun(db, QUEUES.planExpiry, () => queueExpiryWarnings(deps));
+  });
+  await boss.work(QUEUES.consentConnections, async () => {
+    await recordRun(db, QUEUES.consentConnections, () => endWithdrawnConnections(deps));
   });
   await boss.work(QUEUES.notificationsSend, async () => {
     await recordRun(db, QUEUES.notificationsSend, () => sendNotifications(deps));

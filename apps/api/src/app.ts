@@ -101,6 +101,9 @@ const RAISED: Record<string, Answer> = {
   boost_not_published: [409, 'BOOST_NOT_PUBLISHED', 'api.rule.boostNotPublished'],
   boost_not_verified: [409, 'BOOST_NOT_VERIFIED', 'api.rule.boostNotVerified'],
   boost_already_boosted: [409, 'ALREADY_BOOSTED', 'api.rule.alreadyBoosted'],
+  // Ownership requests (drizzle/0034_spec_ownership_rules.sql).
+  ownership_request_needed: [409, 'OWNERSHIP_REQUEST_NEEDED', 'api.rule.ownershipRequestNeeded'],
+  ownership_not_needed: [409, 'OWNERSHIP_NOT_NEEDED', 'api.rule.ownershipNotNeeded'],
   feature_days_invalid: [400, 'VALIDATION', 'api.staff.featureDays'],
   feature_profile_not_published: [409, 'NOT_PUBLISHED', 'api.staff.featureNotPublished'],
   feature_already_featured: [409, 'ALREADY_FEATURED', 'api.staff.alreadyFeatured'],

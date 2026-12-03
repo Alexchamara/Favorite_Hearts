@@ -95,7 +95,9 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
   if (billing.isError) return <Notice tone="error">{errorMessage(billing.error)}</Notice>;
   const overview = billing.data;
   const open = overview.openPayment;
-  const past = overview.history.filter((payment) => payment.id !== open?.id && payment.id !== overview.boost.openPayment?.id);
+  const past = overview.history.filter(
+    (payment) => payment.id !== open?.id && payment.id !== overview.boost.openPayment?.id && payment.id !== overview.ownership?.openPayment?.id,
+  );
   const active = Boolean(usage.data?.active);
   const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
   return (
@@ -437,7 +439,7 @@ export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: Pay
   return (
     <section className="m-surface" id={anchor} aria-labelledby={`${anchor}-title`}>
       <span className="m-kicker uppercase">{t('open.kicker')}</span>
-      <h2 id={`${anchor}-title`}>{t('open.title', { plan: payment.product === 'boost' ? t('boost.name') : (payment.planName ?? t('open.plan')), amount })}</h2>
+      <h2 id={`${anchor}-title`}>{t('open.title', { plan: payment.product === 'boost' ? t('boost.name') : payment.product === 'ownership' ? t('ownership.name') : (payment.planName ?? t('open.plan')), amount })}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{paymentStatusLabels[payment.status]}</p>
 
       {payment.status === 'held' && payment.message && (
@@ -582,7 +584,7 @@ function PaymentHistory({ payments }: { payments: PaymentView[] }) {
               {payments.map((payment) => (
                 <TableRow key={payment.id}>
                   <TableCell>{formatDay(payment.createdAt)}</TableCell>
-                  <TableCell>{payment.product === 'boost' ? t('boost.name') : (payment.planName ?? t('open.plan'))}</TableCell>
+                  <TableCell>{payment.product === 'boost' ? t('boost.name') : payment.product === 'ownership' ? t('ownership.name') : (payment.planName ?? t('open.plan'))}</TableCell>
                   <TableCell>{formatMoney(payment.amountMinor, payment.currency)}</TableCell>
                   <TableCell>
                     <span className="m-tag">{paymentStatusLabels[payment.status]}</span>

@@ -109,7 +109,7 @@ describe('the system screen (owner)', () => {
     assert.equal(view.migrations.applied, view.migrations.expected);
     assert.deepEqual(
       view.jobs.map((j: { name: string }) => j.name).sort(),
-      ['audit.chain_check', 'documents.purge', 'notifications.send', 'plans.expiry_warnings', 'retention.sweep', 'storage.cleanup'],
+      ['audit.chain_check', 'consent.connections_end', 'documents.purge', 'notifications.send', 'plans.expiry_warnings', 'retention.sweep', 'storage.cleanup'],
     );
     const purge = view.jobs.find((j: { name: string }) => j.name === 'documents.purge');
     assert.deepEqual([purge.last.ok, purge.lastFailure.error, purge.failures24h], [false, 'R2 unreachable', 1]);

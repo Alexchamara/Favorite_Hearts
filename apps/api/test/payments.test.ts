@@ -108,6 +108,7 @@ const usage = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.p
 const billing = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/billing`));
 const option = (overview: { options: { id: string; change: unknown }[] }, planId: string) =>
   overview.options.find((o) => o.id === planId)!.change as { kind: string; reason: string | null; lostDays: number; renewalOpensAt: string | null };
+const ownershipBody = { residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true };
 const sendRequest = (from: Member, to: Member) =>
   from.client.post(`/api/v1/profiles/${from.profileId}/interests`, { receiverProfileId: to.profileId, confirmSharing: true });
 /** What was done to `entityId`, in order. Opening its detail page is audited too (admin/policy.ts) but left out here. */
@@ -656,7 +657,14 @@ describe('takeover keeps the paid plan (section 5)', () => {
     const code = latestCode(t.outbox, 'nimali@example.test');
     const candidate = await t.client().signIn('nimali@example.test', 'Nimali');
     ok(await candidate.post('/api/v1/invitations/accept', { token, code }));
-    ok(await candidate.post(`/api/v1/profiles/${created.id}/take-over`));
+    // Removing the manager (owner, 2 Dec 2026): the manager is out at once and the profile pauses; the candidate gets it
+    // back with the ownership fee, approved by the owner.
+    const removed = ok(await candidate.post(`/api/v1/profiles/${created.id}/take-over`));
+    assert.deepEqual([removed.management, removed.status, removed.me.canEdit, removed.manager], ['manager', 'paused', false, null]);
+    rejected(await manager.get(`/api/v1/profiles/${created.id}/billing`), 404, 'NOT_FOUND');
+    const stopped = ok(await manager.get(`/api/v1/payments/${unsent.id}`));
+    assert.equal(stopped.status, 'cancelled');
+    rejected(await uploadReceipt(manager, unsent.id), 409, 'PAYMENT_CLOSED');
 
     const own: Member = { client: candidate, profileId: created.id };
     const plan = await usage(own);
@@ -665,12 +673,69 @@ describe('takeover keeps the paid plan (section 5)', () => {
     const overview = await billing(own);
     assert.deepEqual(overview.history, [], 'the manager’s payments stay with the manager');
     assert.equal(overview.openPayment, null);
+    assert.deepEqual(
+      [overview.ownership.reason, overview.ownership.prices, overview.ownership.openPayment],
+      ['manager_removed', [{ currency: 'LKR', amountMinor: 150000 }], null],
+    );
+    rejected(await manager.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 404, 'NOT_FOUND');
 
-    rejected(await manager.get(`/api/v1/profiles/${created.id}/billing`), 404, 'NOT_FOUND');
-    const stopped = ok(await manager.get(`/api/v1/payments/${unsent.id}`));
-    assert.equal(stopped.status, 'cancelled');
-    rejected(await uploadReceipt(manager, unsent.id), 409, 'PAYMENT_CLOSED');
+    const fee = ok(await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 201);
+    assert.deepEqual([fee.product, fee.amountMinor], ['ownership', 150000]);
+    ok(await uploadReceipt(own, fee.id), 201);
+    assert.equal(ok(await approve(fee.id, 'BOC OWNER-1')).status, 'approved');
+    assert.equal(ok(await approve(fee.id, 'BOC OWNER-1')).status, 'already_approved', 'a second click changes nothing');
+    const mine = ok(await candidate.get(`/api/v1/profiles/${created.id}`));
+    assert.deepEqual([mine.management, mine.status, mine.me.canEdit], ['self', 'paused', true]);
+    assert.equal((await billing(own)).ownership, null, 'the request is approved');
+    assert.equal((await usage(own)).active, true, 'the plan time carries over');
     ok(await start(own, 'premium_3m', { confirmLostDays: true }), 201);
+  });
+
+  test('withdrawing consent: hidden at once, sent requests withdrawn, connections end after the grace; ownership brings it back', async () => {
+    const mother = await verifiedClient('padma@example.test', 'Padma');
+    const created = ok(await mother.post('/api/v1/profiles', { management: 'manager', relationship: 'mother', authorityDeclared: true }), 201);
+    ok(await mother.patch(`/api/v1/profiles/${created.id}`, { version: created.version, ...base, displayName: 'Ruvi', gender: 'woman', birthDate: '1996-06-06', heightCm: 159 }));
+    ok(await mother.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'phone', value: nextPhone() }), 201);
+    ok(await mother.post(`/api/v1/profiles/${created.id}/publish`));
+    const ruvi: Member = { client: mother, profileId: created.id };
+    ok(await approve((await paid(ruvi, 'starter_1m')).id, 'BOC CONSENT-1'));
+    const kasun = await publishedMember('kasun@example.test', 'Kasun', { gender: 'man', heightCm: 176 });
+    ok(await approve((await paid(kasun, 'starter_1m')).id, 'BOC CONSENT-2'));
+    const lahiru = await publishedMember('lahiru@example.test', 'Lahiru', { gender: 'man', heightCm: 174 });
+    const toRuvi = ok(await sendRequest(kasun, ruvi), 201);
+    ok(await mother.post(`/api/v1/interests/${toRuvi.id}/accept`));
+    const sent = ok(await sendRequest(ruvi, lahiru), 201);
+
+    ok(await mother.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'email', value: 'ruvi@example.test' }), 201);
+    ok(await mother.post(`/api/v1/profiles/${created.id}/invitations`, { channel: 'email', contact: 'ruvi@example.test' }), 201);
+    const token = latestInvitationToken(t.outbox, 'ruvi@example.test');
+    ok(await t.client().post('/api/v1/invitations/code', { token }));
+    const code = latestCode(t.outbox, 'ruvi@example.test');
+    const candidate = await t.client().signIn('ruvi@example.test', 'Ruvi');
+    ok(await candidate.post('/api/v1/invitations/accept', { token, code }));
+
+    assert.equal(ok(await candidate.post(`/api/v1/profiles/${created.id}/withdraw-consent`)).status, 'paused');
+    assert.equal(await scalar<string>(sql`select status::text as v from interest where id = ${sent.id}`), 'withdrawn');
+    const live = sql`select count(*)::int as v from connection where ended_at is null and ${created.id} in (profile_low, profile_high)`;
+    assert.equal(await scalar<number>(sql`select app.end_withdrawn_connections() as v`), 0, 'within the grace');
+    assert.equal(await scalar<number>(live), 1);
+    await t.db.execute(sql`update profile set candidate_objection_at = now() - interval '8 days' where id = ${created.id}`);
+    assert.equal(await scalar<number>(sql`select app.end_withdrawn_connections() as v`), 1);
+    assert.equal(await scalar<number>(live), 0);
+    assert.equal(await scalar<string>(sql`select end_reason::text as v from connection where ${created.id} in (profile_low, profile_high)`), 'candidate_takedown');
+
+    rejected(await candidate.post(`/api/v1/profiles/${created.id}/restore-consent`), 409, 'OWNERSHIP_REQUEST_NEEDED');
+    rejected(await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 409, 'OWNERSHIP_REQUEST_NEEDED');
+    rejected(await mother.post(`/api/v1/profiles/${created.id}/ownership-request`), 403, 'NOT_ALLOWED');
+    ok(await candidate.post(`/api/v1/profiles/${created.id}/ownership-request`), 201);
+    const own: Member = { client: candidate, profileId: created.id };
+    assert.equal((await billing(own)).ownership.reason, 'consent_withdrawn');
+    const fee = ok(await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 201);
+    ok(await uploadReceipt(own, fee.id), 201);
+    ok(await approve(fee.id, 'BOC OWNER-2'));
+    const mine = ok(await candidate.get(`/api/v1/profiles/${created.id}`));
+    assert.deepEqual([mine.management, mine.candidate.objectedAt, mine.manager], ['self', null, null]);
+    rejected(await mother.get(`/api/v1/profiles/${created.id}`), 404, 'NOT_FOUND');
   });
 });
 

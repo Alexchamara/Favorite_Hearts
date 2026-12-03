@@ -19,7 +19,7 @@ export async function queueExpiryWarnings({ db }: { db: Db }): Promise<{ queued:
         SELECT l.id, l.profile_id, l.ends_at, pl.name AS plan_name, p.display_name,
           CASE WHEN l.ends_at <= now() THEN 'ended' WHEN l.ends_at <= now() + interval '1 day' THEN 'last_day' ELSE 'week' END AS stage,
           EXISTS (SELECT 1 FROM payment_submission s
-                  WHERE s.profile_id = l.profile_id AND s.status IN ('pending_review', 'held')) AS renewal_pending
+                  WHERE s.profile_id = l.profile_id AND s.product = 'plan' AND s.status IN ('pending_review', 'held')) AS renewal_pending
         FROM latest l JOIN profile p ON p.id = l.profile_id LEFT JOIN plan pl ON pl.id = l.plan_id
         WHERE l.kind IN ('grant', 'replace') AND p.status IN ('published', 'paused')
           AND l.ends_at > now() - interval '2 days' AND l.ends_at <= now() + interval '7 days'

@@ -67,24 +67,55 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
           {t('boost.buy')}
         </Button>
       )}
-      <BoostCheckout open={open} onClose={() => setOpen(false)} overview={overview} profile={profile} />
+      <ProductCheckout
+        open={open}
+        onClose={() => setOpen(false)}
+        overview={overview}
+        profile={profile}
+        path="boosts"
+        prices={boost.prices}
+        title={t('boost.checkout.title')}
+        body={t('boost.checkout.body')}
+        anchor="boost"
+      />
     </section>
   );
 }
 
-function BoostCheckout({ open, onClose, overview, profile }: { open: boolean; onClose: () => void; overview: BillingOverview; profile: ProfileView }) {
+/** A Boost's or the ownership fee's checkout: where you live (the currency), how you pay, and the refund terms. */
+export function ProductCheckout({
+  open,
+  onClose,
+  overview,
+  profile,
+  path,
+  prices,
+  title,
+  body,
+  anchor,
+}: {
+  open: boolean;
+  onClose: () => void;
+  overview: BillingOverview;
+  profile: ProfileView;
+  path: 'boosts' | 'ownership-payments';
+  prices: { currency: string; amountMinor: number; durationHours?: number }[];
+  title: string;
+  body: string;
+  anchor: string;
+}) {
   const { t, rich } = useI18n();
   const countries = useCountries();
   const [country, setCountry] = useState(overview.residenceCountry ?? profile.fields.countryCode ?? 'LK');
   const [channel, setChannel] = useState<PaymentChannel | ''>('');
   const [termsRead, setTermsRead] = useState(false);
   const start = useMutation({
-    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/boosts`, { residenceCountry: country, channel, confirmRefundTerms: true }),
+    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/${path}`, { residenceCountry: country, channel, confirmRefundTerms: true }),
     onSuccess: async () => {
       await refreshBilling();
       toast.success(say('checkout.ready'));
       close();
-      document.getElementById('boost')?.scrollIntoView({ behavior: 'smooth' });
+      document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' });
     },
   });
   function close() {
@@ -94,7 +125,7 @@ function BoostCheckout({ open, onClose, overview, profile }: { open: boolean; on
     start.reset();
   }
   const currency = country === 'LK' ? 'LKR' : 'USD';
-  const price = overview.boost.prices.find((p) => p.currency === currency) ?? null;
+  const price = prices.find((p) => p.currency === currency) ?? null;
   const methods = overview.channels.filter((c) => c.currency === currency);
   const ready = Boolean(price && channel && termsRead);
   function submit(event: FormEvent) {
@@ -107,8 +138,8 @@ function BoostCheckout({ open, onClose, overview, profile }: { open: boolean; on
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <span className="m-kicker uppercase">{t('checkout.kicker')}</span>
-            <DialogTitle>{t('boost.checkout.title')}</DialogTitle>
-            <DialogDescription>{t('boost.checkout.body')}</DialogDescription>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{body}</DialogDescription>
           </DialogHeader>
           <div className="m-payment-steps">
             {(['1', '2', '3'] as const).map((n) => (
@@ -131,14 +162,16 @@ function BoostCheckout({ open, onClose, overview, profile }: { open: boolean; on
           />
           {price ? (
             <p className="text-sm">
-              {rich(
-                'boost.checkout.price',
-                { strong: (words) => <strong>{words}</strong> },
-                { price: formatMoney(price.amountMinor, price.currency), duration: t('boost.hours', { count: price.durationHours }) },
-              )}
+              {price.durationHours
+                ? rich(
+                    'boost.checkout.price',
+                    { strong: (words) => <strong>{words}</strong> },
+                    { price: formatMoney(price.amountMinor, price.currency), duration: t('boost.hours', { count: price.durationHours }) },
+                  )
+                : rich('ownership.price', { strong: (words) => <strong>{words}</strong> }, { price: formatMoney(price.amountMinor, price.currency) })}
             </p>
           ) : (
-            <Notice>{t('boost.noPrice', { currency })}</Notice>
+            <Notice>{t(path === 'boosts' ? 'boost.noPrice' : 'ownership.noPrice', { currency })}</Notice>
           )}
           <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
           <RefundTermsBox />
