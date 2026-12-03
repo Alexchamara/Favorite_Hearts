@@ -39,6 +39,7 @@
   "validation.confirmRefundTerms": "Confirm that you have read the refund terms.",
   "validation.confirmIrreversible": "Confirm that you understand this cannot be undone.",
   "validation.staff.priceMinor": "Enter the price in cents, as a whole number above 0.",
+  "validation.staff.boostHours": "A Boost lasts 1 to 720 hours.",
   "validation.staff.statementLine": "Enter the transaction ID or line from the bank, Wise or PayPal statement (3–100 characters).",
   "validation.staff.planName": "Use 2 to 40 characters for the name.",
   "validation.staff.planTier": "Choose Starter or Premium.",

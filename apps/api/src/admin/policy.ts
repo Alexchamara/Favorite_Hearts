@@ -63,6 +63,14 @@ export const ADMIN_ROUTES: RoutePolicy[] = [
   { method: 'POST', path: r('/owner/profiles/:id/plan/grant'), permission: 'entitlements.manage', stepUp: true },
   { method: 'POST', path: r('/owner/profiles/:id/plan/revoke'), permission: 'entitlements.manage', stepUp: true },
 
+  // Boost and ownership fee prices, and Featured profiles (owner, 2 Dec 2026): prices with the plans; promotions with
+  // a profile's plan.
+  { method: 'GET', path: r('/owner/product-prices'), permission: 'plans.manage' },
+  { method: 'PUT', path: r('/owner/product-prices/:id/:id'), permission: 'plans.manage', stepUp: true },
+  { method: 'GET', path: r('/owner/promotions'), permission: 'entitlements.manage' },
+  { method: 'POST', path: r('/owner/profiles/:id/feature'), permission: 'entitlements.manage', stepUp: true },
+  { method: 'POST', path: r('/owner/promotions/:id/end'), permission: 'entitlements.manage', stepUp: true },
+
   // Staff accounts (routes/admin/team.ts): the owner's alone; every change needs step-up.
   { method: 'GET', path: r('/team'), permission: 'staff.manage' },
   { method: 'POST', path: r('/team/invites'), permission: 'staff.manage', stepUp: true },

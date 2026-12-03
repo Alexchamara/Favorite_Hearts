@@ -271,11 +271,29 @@ function ProfilesCard({ detail, owner, refresh }: { detail: MemberDetail; owner:
                   }}
                 />
               )}
+              {/* Featured (owner, 2 Dec 2026): the owner shows a published profile in Discover's carousel for 7 days. */}
+              {owner && p.status === 'published' && !p.hidden && <FeatureButton profileId={p.id} />}
             </div>
           </div>
         ))
       )}
     </Card>
+  );
+}
+
+function FeatureButton({ profileId }: { profileId: string }) {
+  const feature = useMutation({
+    mutationFn: () => post(`/owner/profiles/${profileId}/feature`, {}),
+    onSuccess: async () => {
+      toast.success('Featured for 7 days.');
+      await queryClient.invalidateQueries({ queryKey: ['owner', 'promotions'] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <Button variant="outline" className="h-11" disabled={feature.isPending} onClick={() => feature.mutate()}>
+      Feature for 7 days
+    </Button>
   );
 }
 

@@ -6,14 +6,14 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CURRENCIES, PLAN_TIERS, type OwnerPlanView } from '@fh/shared';
+import { CURRENCIES, PLAN_TIERS, type OwnerPlanView, type ProductPriceView } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
 import { SelectField, TextAreaField, TextField } from '@/components/form/fields';
 import { Card, Loading, Notice } from '@admin/components/shell';
 import { Button } from '@/components/ui/button';
-import { ApiError, del, errorMessage, patch, post } from '@admin/lib/api';
-import { formatDay, formatMoney, moneyInput, parseMoney } from '@/lib/format';
-import { useOwnerPlans } from '@admin/lib/queries';
+import { ApiError, del, errorMessage, patch, post, put } from '@admin/lib/api';
+import { formatDay, formatMoney, formatWhen, moneyInput, parseMoney } from '@/lib/format';
+import { useOwnerPlans, useProductPrices, usePromotions } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { ENGLISH_BILLING } from '@/features/billing/labels';
 
@@ -135,7 +135,138 @@ export function PlansAdmin() {
           ))}
         </div>
       )}
+      <ProductPrices />
+      <Promotions />
     </div>
+  );
+}
+
+const PRODUCTS = [
+  { product: 'boost', title: 'Boost', help: 'Lifts a profile above standard profiles in Discover, with a "Boosted" badge, for the hours set here.' },
+  { product: 'ownership', title: 'Ownership fee', help: 'What a candidate pays to take a profile over after removing the manager or withdrawing consent.' },
+] as const;
+
+/** The owner's prices for a Boost and for the ownership fee (owner, 2 Dec 2026). Empty removes that currency. */
+function ProductPrices() {
+  const prices = useProductPrices();
+  return (
+    <section className="mt-8 flex flex-col gap-4" aria-labelledby="product-prices">
+      <h3 id="product-prices">Boost and ownership fee</h3>
+      <p>New payments use these prices; a payment already started keeps its quote. Leave a price empty to stop selling it in that currency.</p>
+      {prices.isPending ? (
+        <Loading />
+      ) : prices.isError ? (
+        <Notice tone="error">{errorMessage(prices.error)}</Notice>
+      ) : (
+        PRODUCTS.map(({ product, title, help }) => (
+          <Card key={product}>
+            <h4 className="font-serif text-xl">{title}</h4>
+            <p className="mt-1 text-sm text-muted-foreground">{help}</p>
+            <div className="mt-4 flex flex-col gap-4">
+              {CURRENCIES.map((currency) => (
+                <ProductPriceRow
+                  key={`${product}-${currency}-${prices.dataUpdatedAt}`}
+                  product={product}
+                  currency={currency}
+                  saved={prices.data.find((p) => p.product === product && p.currency === currency) ?? null}
+                />
+              ))}
+            </div>
+          </Card>
+        ))
+      )}
+    </section>
+  );
+}
+
+function ProductPriceRow({ product, currency, saved }: { product: 'boost' | 'ownership'; currency: (typeof CURRENCIES)[number]; saved: ProductPriceView | null }) {
+  const [amount, setAmount] = useState(saved ? moneyInput(saved.amountMinor) : '');
+  const [hours, setHours] = useState(saved?.durationHours ? String(saved.durationHours) : '24');
+  const save = useMutation({
+    mutationFn: () => {
+      const amountMinor = amount.trim() ? parseMoney(amount) : null;
+      return put(`/owner/product-prices/${product}/${currency}`, {
+        amountMinor,
+        ...(product === 'boost' && amountMinor !== null ? { durationHours: Number(hours) } : {}),
+      });
+    },
+    onSuccess: async () => {
+      toast.success('Price saved.');
+      await queryClient.invalidateQueries({ queryKey: ['owner', 'product-prices'] });
+    },
+  });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save.mutate();
+  }
+  return (
+    <form onSubmit={submit} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+      <TextField label={`Price in ${currency}`} hint={saved ? `Now ${formatMoney(saved.amountMinor, currency)}` : 'Not on sale'} inputMode="decimal" value={amount} onChange={setAmount} />
+      {product === 'boost' ? (
+        <TextField label="Hours" inputMode="numeric" value={hours} onChange={(value) => setHours(value.replace(/\D/g, '').slice(0, 3))} />
+      ) : (
+        <span />
+      )}
+      <Button type="submit" variant="outline" className="h-11" disabled={save.isPending}>
+        Save
+      </Button>
+      {save.isError && (
+        <div className="sm:col-span-3">
+          <Notice tone="error">{errorMessage(save.error)}</Notice>
+        </div>
+      )}
+    </form>
+  );
+}
+
+/** Boosts and Featured profiles running now or about to start; the owner can end one early. */
+function Promotions() {
+  const promotions = usePromotions();
+  const end = useMutation({
+    mutationFn: (id: string) => post(`/owner/promotions/${id}/end`),
+    onSuccess: async () => {
+      toast.success('Ended.');
+      await queryClient.invalidateQueries({ queryKey: ['owner', 'promotions'] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <section className="mt-8 flex flex-col gap-4" aria-labelledby="promotions">
+      <h3 id="promotions">Boosted and Featured now</h3>
+      <p>Feature a profile from its payment or member page. A Boost starts when its payment is approved.</p>
+      {promotions.isPending ? (
+        <Loading />
+      ) : promotions.isError ? (
+        <Notice tone="error">{errorMessage(promotions.error)}</Notice>
+      ) : promotions.data.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No profile is boosted or featured.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {promotions.data.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border p-3 text-sm">
+              <span>
+                <strong>{item.kind === 'boost' ? 'Boosted' : 'Featured'}</strong>: {item.displayName ?? 'Deleted profile'} · {formatWhen(item.startsAt)} to{' '}
+                {formatWhen(item.endsAt)}
+                {item.paymentReference && <span className="font-mono"> · {item.paymentReference}</span>}
+              </span>
+              <Confirm
+                title={`End this ${item.kind === 'boost' ? 'Boost' : 'Featured period'} now?`}
+                action="End now"
+                destructive
+                onConfirm={() => end.mutate(item.id)}
+                trigger={
+                  <Button variant="outline" className="h-11" disabled={end.isPending}>
+                    End now
+                  </Button>
+                }
+              >
+                <p>{item.kind === 'boost' ? 'The time left is not given back. Refund the payment separately if that is due.' : 'The profile leaves the Featured carousel at once.'}</p>
+              </Confirm>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

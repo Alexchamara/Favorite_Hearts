@@ -6,6 +6,8 @@ import type {
   OwnerPaymentItem,
   OwnerPlanView,
   OwnerProfilePlan,
+  OwnerPromotionView,
+  ProductPriceView,
   Permission,
   PaymentSettingView,
   StaffRole,
@@ -38,6 +40,8 @@ export const keys = {
   ownerPayment: (id: string) => ['owner', 'payment', id] as const,
   ownerProfilePlan: (profileId: string) => ['owner', 'profile-plan', profileId] as const,
   ownerOperations: ['owner', 'operations'] as const,
+  productPrices: ['owner', 'product-prices'] as const,
+  promotions: ['owner', 'promotions'] as const,
   passkeys: ['admin', 'passkeys'] as const,
   sessions: ['admin', 'sessions'] as const,
   team: ['team'] as const,
@@ -243,6 +247,15 @@ export function useOwnerPayment(id: string) {
 
 export function useOwnerProfilePlan(profileId: string) {
   return useQuery({ queryKey: keys.ownerProfilePlan(profileId), queryFn: () => api<OwnerProfilePlan>(`/owner/profiles/${profileId}/plan`) });
+}
+
+/** Boost and ownership fee prices, and the promotions running now (owner, 2 Dec 2026). */
+export function useProductPrices() {
+  return useQuery({ queryKey: keys.productPrices, queryFn: async () => (await api<{ prices: ProductPriceView[] }>('/owner/product-prices')).prices });
+}
+
+export function usePromotions() {
+  return useQuery({ queryKey: keys.promotions, queryFn: async () => (await api<{ promotions: OwnerPromotionView[] }>('/owner/promotions')).promotions });
 }
 
 export function useOwnerOperations() {

@@ -6,12 +6,18 @@
  * before approving it, and can hold, reject, refund, grant or revoke. The owner also pauses new sign-ups or document
  * submissions when the review queue is overwhelmed (section 10). Every change is written to the audit trail.
  */
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
   approvePaymentSchema,
   CHANNEL_CURRENCY,
+  CURRENCIES,
+  FEATURED_DAYS,
+  featureProfileSchema,
+  productPriceSchema,
+  type OwnerPromotionView,
+  type ProductPriceView,
   grantPlanSchema,
   holdPaymentSchema,
   operationsFlagKeySchema,
@@ -37,7 +43,8 @@ import {
   type PaymentSettingView,
   type PlanChange,
 } from '@fh/shared';
-import { entitlementEvent, paymentChannelSetting, paymentProof, plan } from '../db/schema/billing.ts';
+import { entitlementEvent, paymentChannelSetting, paymentProof, paymentSubmission, plan, productPrice, profilePromotion } from '../db/schema/billing.ts';
+import { profile } from '../db/schema/members.ts';
 import { auditEvent, operationsFlag } from '../db/schema/operations.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { audit } from '../lib/audit.ts';
@@ -465,6 +472,82 @@ owner.post('/profiles/:id/plan/grant', async (c) => {
     return currentPlan(tx, id);
   });
   return c.json({ current }, 201);
+});
+
+// --- Boost, Featured and the ownership fee (owner, 2 Dec 2026) -----------------------------------------------------
+
+owner.get('/product-prices', async (c) => {
+  const prices = await withActor(c, async (tx): Promise<ProductPriceView[]> =>
+    (await tx.select().from(productPrice).orderBy(productPrice.product, productPrice.currency)).map((p) => ({
+      product: p.product as ProductPriceView['product'],
+      currency: p.currency,
+      amountMinor: p.amountMinor,
+      durationHours: p.durationHours,
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+  );
+  return c.json({ prices });
+});
+
+owner.put('/product-prices/:product/:currency', async (c) => {
+  const product = parse(z.enum(['boost', 'ownership']), c.req.param('product'));
+  const currency = parse(z.enum(CURRENCIES), c.req.param('currency'));
+  const input = parse(productPriceSchema, await readJson(c));
+  if (product === 'boost' && input.amountMinor !== null && !input.durationHours) {
+    fail(400, 'VALIDATION', 'api.validation', { durationHours: 'validation.staff.boostHours' });
+  }
+  await withActor(c, async (tx) => {
+    await tx.execute(
+      sql`select app.set_product_price(${product}::payment_product, ${currency}::currency, ${input.amountMinor}::integer,
+                                       ${input.durationHours ?? null}::integer)`,
+    );
+    await audit(c, tx, { action: 'product_price.set', entityType: 'product_price', entityId: `${product}:${currency}`, metadata: input });
+  });
+  return c.body(null, 204);
+});
+
+owner.get('/promotions', async (c) => {
+  const list = await withActor(c, async (tx): Promise<OwnerPromotionView[]> => {
+    const found = await tx
+      .select({ promotion: profilePromotion, displayName: profile.displayName, reference: paymentSubmission.reference })
+      .from(profilePromotion)
+      .leftJoin(profile, eq(profile.id, profilePromotion.profileId))
+      .leftJoin(paymentSubmission, eq(paymentSubmission.id, profilePromotion.paymentSubmissionId))
+      .where(and(isNull(profilePromotion.endedAt), gt(profilePromotion.endsAt, new Date())))
+      .orderBy(profilePromotion.kind, profilePromotion.endsAt);
+    return found.map(({ promotion: p, displayName, reference }) => ({
+      id: p.id,
+      kind: p.kind,
+      startsAt: p.startsAt.toISOString(),
+      endsAt: p.endsAt.toISOString(),
+      profileId: p.profileId,
+      displayName,
+      paymentReference: reference,
+    }));
+  });
+  return c.json({ promotions: list });
+});
+
+owner.post('/profiles/:id/feature', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const input = parse(featureProfileSchema, await readJson(c));
+  const created = await withActor(c, async (tx) => {
+    const [row] = rows<{ id: string }>(
+      await tx.execute(sql`select app.feature_profile(${id}, ${input.days ?? FEATURED_DAYS}::integer) as id`),
+    );
+    await audit(c, tx, { action: 'profile.featured', entityType: 'profile_promotion', entityId: row!.id, metadata: { profileId: id, days: input.days ?? FEATURED_DAYS } });
+    return row!.id;
+  });
+  return c.json({ id: created }, 201);
+});
+
+owner.post('/promotions/:id/end', async (c) => {
+  const id = idParam(c.req.param('id'));
+  await withActor(c, async (tx) => {
+    await tx.execute(sql`select app.end_promotion(${id})`);
+    await audit(c, tx, { action: 'promotion.ended', entityType: 'profile_promotion', entityId: id });
+  });
+  return c.body(null, 204);
 });
 
 /** For example a disputed PayPal payment, or a suspension (section 9: the remaining time is lost). */

@@ -1,0 +1,158 @@
+/**
+ * The Boost card on Membership (owner, 2 Dec 2026): a Boost lifts the profile above standard profiles in Discover,
+ * with a "Boosted" badge, for the hours the owner set. It is paid like a plan: a bank transfer with the reference, the
+ * receipt uploaded here, and the owner's check against the statement. The menu's "Boost profile" opens it (#boost).
+ */
+import { useEffect, useState, type FormEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { Rocket } from 'lucide-react';
+import { useLocation } from 'react-router';
+import { toast } from 'sonner';
+import type { BillingOverview, PaymentView, ProfileView } from '@fh/shared';
+import { CheckboxField, SelectField } from '@/components/form/fields';
+import { Notice } from '@/components/layout';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { errorMessage, post } from '@/lib/api';
+import { formatMoney, formatWhen } from '@/lib/format';
+import { say, useI18n } from '@/lib/i18n';
+import { refreshBilling } from '@/lib/queries';
+import { useCountries } from '@/features/profile/options';
+import { ChannelChoice, OpenPayment, RefundTermsBox } from './PlanPanel';
+import type { PaymentChannel } from './labels';
+
+export function BoostCard({ profile, overview }: { profile: ProfileView; overview: BillingOverview }) {
+  const { t } = useI18n();
+  const { hash } = useLocation();
+  const [open, setOpen] = useState(false);
+  const { boost } = overview;
+  const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
+  const price = boost.prices.find((p) => p.currency === currency) ?? null;
+  const running = boost.promotions[0] ?? null;
+  const waiting = boost.promotions[1] ?? (running && new Date(running.startsAt) > new Date() ? running : null);
+
+  // Opened from the menu's "Boost profile": bring the card into view once it is drawn.
+  useEffect(() => {
+    if (hash === '#boost') document.getElementById('boost')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [hash]);
+
+  const hours = price?.durationHours ?? boost.prices[0]?.durationHours ?? 24;
+  return (
+    <section className="m-surface m-boost-card" id="boost" aria-labelledby="boost-title">
+      <span className="m-kicker uppercase">{t('boost.kicker')}</span>
+      <div className="m-boost-head">
+        <Rocket size={26} aria-hidden="true" />
+        <div>
+          <h2 id="boost-title">{t('boost.title')}</h2>
+          <p>{t('boost.body', { duration: t('boost.hours', { count: hours }) })}</p>
+        </div>
+        {price && (
+          <div className="m-price">
+            <small>{price.currency}</small>
+            {formatMoney(price.amountMinor, price.currency).replace(price.currency, '').trim()}
+          </div>
+        )}
+      </div>
+      {running && new Date(running.startsAt) <= new Date() && (
+        <Notice title={t('boost.running.title')}>{t('boost.running.body', { date: formatWhen(running.endsAt) })}</Notice>
+      )}
+      {waiting && waiting !== running && <p className="text-sm">{t('boost.next', { date: formatWhen(waiting.startsAt) })}</p>}
+      {boost.blocked && boost.blocked !== 'already_boosted' && <p className="m-small-print">{t(`boost.blocked.${boost.blocked}`)}</p>}
+      {!price && <p className="m-small-print">{t('boost.noPrice', { currency })}</p>}
+      {boost.openPayment ? (
+        <OpenPayment payment={boost.openPayment} anchor="open-boost-payment" />
+      ) : (
+        <Button className="mt-2 h-11 self-start" disabled={Boolean(boost.blocked) || !price} onClick={() => setOpen(true)}>
+          <Rocket aria-hidden="true" />
+          {t('boost.buy')}
+        </Button>
+      )}
+      <BoostCheckout open={open} onClose={() => setOpen(false)} overview={overview} profile={profile} />
+    </section>
+  );
+}
+
+function BoostCheckout({ open, onClose, overview, profile }: { open: boolean; onClose: () => void; overview: BillingOverview; profile: ProfileView }) {
+  const { t, rich } = useI18n();
+  const countries = useCountries();
+  const [country, setCountry] = useState(overview.residenceCountry ?? profile.fields.countryCode ?? 'LK');
+  const [channel, setChannel] = useState<PaymentChannel | ''>('');
+  const [termsRead, setTermsRead] = useState(false);
+  const start = useMutation({
+    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/boosts`, { residenceCountry: country, channel, confirmRefundTerms: true }),
+    onSuccess: async () => {
+      await refreshBilling();
+      toast.success(say('checkout.ready'));
+      close();
+      document.getElementById('boost')?.scrollIntoView({ behavior: 'smooth' });
+    },
+  });
+  function close() {
+    onClose();
+    setChannel('');
+    setTermsRead(false);
+    start.reset();
+  }
+  const currency = country === 'LK' ? 'LKR' : 'USD';
+  const price = overview.boost.prices.find((p) => p.currency === currency) ?? null;
+  const methods = overview.channels.filter((c) => c.currency === currency);
+  const ready = Boolean(price && channel && termsRead);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (ready) start.mutate();
+  }
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <DialogHeader>
+            <span className="m-kicker uppercase">{t('checkout.kicker')}</span>
+            <DialogTitle>{t('boost.checkout.title')}</DialogTitle>
+            <DialogDescription>{t('boost.checkout.body')}</DialogDescription>
+          </DialogHeader>
+          <div className="m-payment-steps">
+            {(['1', '2', '3'] as const).map((n) => (
+              <span key={n}>
+                <b>{n}</b>
+                {t(`checkout.step.${n}`)}
+              </span>
+            ))}
+          </div>
+          {start.isError && <Notice tone="error">{errorMessage(start.error)}</Notice>}
+          <SelectField
+            label={t('checkout.country')}
+            hint={t('checkout.country.hint')}
+            value={country}
+            onChange={(value) => {
+              setCountry(value || 'LK');
+              setChannel('');
+            }}
+            options={countries.map((c) => ({ value: c.code, label: c.name }))}
+          />
+          {price ? (
+            <p className="text-sm">
+              {rich(
+                'boost.checkout.price',
+                { strong: (words) => <strong>{words}</strong> },
+                { price: formatMoney(price.amountMinor, price.currency), duration: t('boost.hours', { count: price.durationHours }) },
+              )}
+            </p>
+          ) : (
+            <Notice>{t('boost.noPrice', { currency })}</Notice>
+          )}
+          <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
+          <RefundTermsBox />
+          <CheckboxField checked={termsRead} onChange={setTermsRead} label={t('checkout.termsRead')} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={!ready || start.isPending}>
+              {start.isPending ? t('checkout.preparing') : t('checkout.submit')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

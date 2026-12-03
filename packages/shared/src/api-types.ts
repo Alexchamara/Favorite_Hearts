@@ -2,7 +2,7 @@
  * Response shapes of the API (/api/v1). The API annotates its responses with these types and the
  * member app reads them, so both sides compile against one contract. Dates arrive as ISO strings.
  */
-import type { PLAN_BLOCK_REASONS, PLAN_CHANGE_KINDS } from './billing.ts';
+import type { BOOST_BLOCKS, PLAN_BLOCK_REASONS, PLAN_CHANGE_KINDS } from './billing.ts';
 import type {
   CONTACT_KINDS,
   CONTACT_PERSONS,
@@ -17,8 +17,10 @@ import type {
   MANAGER_RELATIONSHIPS,
   OPERATIONS_FLAGS,
   PAYMENT_CHANNELS,
+  PAYMENT_PRODUCTS,
   PAYMENT_STATUSES,
   PLAN_TIERS,
+  PROMOTION_KINDS,
   PROFILE_MANAGEMENT,
   PROFILE_STATUSES,
   REFUND_REASONS,
@@ -401,9 +403,13 @@ export type CurrentPlan = {
 export type PaymentView = {
   id: string;
   profileId: string | null;
+  /** What it buys (owner, 2 Dec 2026): a plan, a Boost or the ownership fee. */
+  product: (typeof PAYMENT_PRODUCTS)[number];
+  /** A Boost's length, in hours. */
+  durationHours: number | null;
   reference: string;
   status: PaymentStatus;
-  planId: string;
+  planId: string | null;
   planName: string | null;
   termMonths: number | null;
   currency: Currency;
@@ -434,6 +440,34 @@ export type BillingOverview = {
   history: PaymentView[];
   residenceCountry: string | null;
   refundTermsVersion: string;
+  boost: BoostOverview;
+};
+
+/** A promotion's dates (owner, 2 Dec 2026). */
+export type PromotionView = { id: string; kind: (typeof PROMOTION_KINDS)[number]; startsAt: ApiDate; endsAt: ApiDate };
+
+/** The owner's product prices and the promotions running now (admin site). */
+export type ProductPriceView = {
+  product: Exclude<(typeof PAYMENT_PRODUCTS)[number], 'plan'>;
+  currency: Currency;
+  amountMinor: number;
+  durationHours: number | null;
+  updatedAt: ApiDate;
+};
+export type OwnerPromotionView = PromotionView & {
+  profileId: string;
+  displayName: string | null;
+  paymentReference: string | null;
+};
+
+/** The Boost card on Membership: its price, whether it can be bought, what is running and what is being paid. */
+export type BoostOverview = {
+  prices: { currency: Currency; amountMinor: number; durationHours: number }[];
+  /** Why it cannot be bought now; null when it can. */
+  blocked: (typeof BOOST_BLOCKS)[number] | null;
+  /** Running or about to run (a Boost bought during another starts when that one ends). */
+  promotions: PromotionView[];
+  openPayment: PaymentView | null;
 };
 
 // --- Owner ---------------------------------------------------------------------------------------------------
@@ -468,6 +502,10 @@ export type ResidenceFlag = 'profile_country_differs' | 'phone_country_differs' 
 
 export type OwnerPaymentItem = {
   id: string;
+  /** What it buys (owner, 2 Dec 2026); a Boost has its hours and, once approved, its dates. */
+  product: (typeof PAYMENT_PRODUCTS)[number];
+  durationHours: number | null;
+  promotion: { startsAt: ApiDate; endsAt: ApiDate; endedAt: ApiDate | null } | null;
   reference: string;
   status: PaymentStatus;
   createdAt: ApiDate;
@@ -476,7 +514,7 @@ export type OwnerPaymentItem = {
   /** `deleted`: the profile or the payer's account was deleted; the payment stays on record for the retention period. */
   profile: { id: string | null; displayName: string | null; countryCode: string | null; deleted: boolean };
   payer: { userId: string | null; name: string | null; email: string | null; phone: string | null; deleted: boolean };
-  plan: { id: string; name: string | null; level: number | null; termMonths: number | null };
+  plan: { id: string | null; name: string | null; level: number | null; termMonths: number | null };
   currency: Currency;
   amountMinor: number;
   channel: PaymentChannel;
@@ -514,11 +552,13 @@ export type OwnerPaymentDetail = OwnerPaymentItem & {
 
 export type ApprovalResult = {
   status: 'approved' | 'already_approved';
-  entitlementId: string;
-  kind: 'grant' | 'replace';
+  /** A plan's grant; a Boost has `promotionId` instead (owner, 2 Dec 2026). */
+  entitlementId?: string;
+  promotionId?: string;
+  kind?: 'grant' | 'replace';
   startsAt: ApiDate;
   endsAt: ApiDate;
-  lostDays: number;
+  lostDays?: number;
 };
 
 export type OwnerProfilePlan = {

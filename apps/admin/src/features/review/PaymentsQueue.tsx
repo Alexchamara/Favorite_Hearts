@@ -137,7 +137,7 @@ export function PaymentsQueue() {
                     <strong>{item.profile.displayName ?? 'Deleted profile'}</strong>
                     <p className="font-mono">{item.reference}</p>
                   </TableCell>
-                  <TableCell>{item.plan.name ?? item.plan.id}</TableCell>
+                  <TableCell>{productLabel(item)}</TableCell>
                   <TableCell>{formatMoney(item.amountMinor, item.currency)}</TableCell>
                   <TableCell>
                     <span className="m-tag">{statusLabels[item.status]}</span>
@@ -165,7 +165,7 @@ export function PaymentsQueue() {
                 <DialogTitle>Review the proof.</DialogTitle>
                 <DialogDescription>
                   <span className="font-mono">{selected.reference}</span> · {formatMoney(selected.amountMinor, selected.currency)} ·{' '}
-                  {selected.plan.name ?? selected.plan.id}
+                  {productLabel(selected)}
                 </DialogDescription>
               </DialogHeader>
               <PaymentDetail key={selected.id} id={selected.id} />
@@ -198,10 +198,18 @@ function PaymentDetail({ id }: { id: string }) {
       <Card>
         <span className="m-tag">{statusLabels[item.status]}</span>
         <dl className="mt-4 grid gap-2 text-sm">
-          <Row label="Plan">
-            {item.plan.name ?? item.plan.id} ({termText(item.plan.termMonths ?? 0)}, level {item.plan.level ?? '?'})
-            {item.changeKind && item.changeKind !== 'new' && `: ${item.changeKind}${item.lostDays ? `, the member accepted losing ${item.lostDays} days` : ''}`}
-          </Row>
+          {item.product === 'plan' ? (
+            <Row label="Plan">
+              {item.plan.name ?? item.plan.id} ({termText(item.plan.termMonths ?? 0)}, level {item.plan.level ?? '?'})
+              {item.changeKind && item.changeKind !== 'new' && `: ${item.changeKind}${item.lostDays ? `, the member accepted losing ${item.lostDays} days` : ''}`}
+            </Row>
+          ) : (
+            <Row label="Buys">
+              {productLabel(item)}
+              {item.promotion &&
+                ` · runs ${formatWhen(item.promotion.startsAt)} to ${formatWhen(item.promotion.endsAt)}${item.promotion.endedAt ? ` (ended ${formatWhen(item.promotion.endedAt)})` : ''}`}
+            </Row>
+          )}
           <Row label="Paid by">{channelLabels[item.channel]}</Row>
           <Row label="Payer">
             {item.payer.deleted ? 'Deleted account (payment kept for the retention period)' : item.payer.name || 'Unnamed account'}
@@ -606,6 +614,13 @@ function OwnerNote({ item }: { item: OwnerPaymentDetail }) {
   );
 }
 
+/** What a payment buys, in the owner's words (owner, 2 Dec 2026: plans, Boosts and the ownership fee). */
+function productLabel(item: Pick<OwnerPaymentItem, 'product' | 'plan' | 'durationHours'>): string {
+  if (item.product === 'boost') return `Boost (${item.durationHours ?? '?'} hours)`;
+  if (item.product === 'ownership') return 'Ownership fee';
+  return item.plan.name ?? item.plan.id ?? 'Plan';
+}
+
 const eventLabels: Record<string, string> = {
   grant: 'Plan started',
   replace: 'Plan replaced',
@@ -706,6 +721,27 @@ function ProfilePlan({ profileId }: { profileId: string }) {
           </Confirm>
         )}
       </div>
+      <FeatureProfile profileId={profileId} />
+    </div>
+  );
+}
+
+/** Featured (owner, 2 Dec 2026): the owner shows a profile in Discover's Featured carousel for 7 days, free. */
+export function FeatureProfile({ profileId }: { profileId: string }) {
+  const feature = useMutation({
+    mutationFn: () => post(`/owner/profiles/${profileId}/feature`, {}),
+    onSuccess: async () => {
+      toast.success('Featured for 7 days.');
+      await queryClient.invalidateQueries({ queryKey: ['owner', 'promotions'] });
+    },
+  });
+  return (
+    <div className="flex flex-col gap-2 border-t pt-4">
+      <p>Featured: shown at the top of Discover for 7 days, free. End it early under Plans and prices.</p>
+      {feature.isError && <Notice tone="error">{errorMessage(feature.error)}</Notice>}
+      <Button variant="outline" className="h-11 self-start" disabled={feature.isPending} onClick={() => feature.mutate()}>
+        Feature for 7 days
+      </Button>
     </div>
   );
 }

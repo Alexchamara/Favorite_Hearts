@@ -57,6 +57,27 @@ export const startPaymentSchema = z
   })
   .strict();
 
+/** Paying for a Boost (owner, 2 Dec 2026): the same transfer, receipt and owner check as a plan. */
+export const startBoostSchema = z
+  .object({
+    residenceCountry: country,
+    channel: z.enum(PAYMENT_CHANNELS, { error: 'validation.paymentChannel' }),
+    confirmRefundTerms: z.literal(true, { error: 'validation.confirmRefundTerms' }),
+  })
+  .strict();
+
+/** The owner's price for a Boost or the ownership fee in one currency; null removes it. A Boost also has its hours. */
+export const productPriceSchema = z
+  .object({
+    amountMinor: z.number().int().positive().max(100_000_000).nullable(),
+    durationHours: z.number().int().min(1, 'validation.staff.boostHours').max(720, 'validation.staff.boostHours').optional(),
+  })
+  .strict();
+export const featureProfileSchema = z.object({ days: z.number().int().min(1).max(30).optional() }).strict();
+
+/** Why a Boost cannot be bought now (app.boost_blocked). */
+export const BOOST_BLOCKS = ['not_published', 'not_verified', 'already_boosted'] as const;
+
 // --- Owner: plans and prices -------------------------------------------------------------------------------
 
 const planFields = {

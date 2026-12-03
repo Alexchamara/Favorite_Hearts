@@ -694,3 +694,48 @@
 #favorite-hearts-product .m-app .m-invite-add > button {
   align-self: flex-start;
 }
+
+/* Membership (owner, 2 Dec 2026): the expiry date first, and the Boost card under the plans. */
+#favorite-hearts-product .m-app .m-expiry-banner {
+  margin-bottom: 18px;
+}
+#favorite-hearts-product .m-app .m-expiry-banner.is-ended {
+  border-color: var(--ui-danger);
+}
+#favorite-hearts-product .m-app .m-boost-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+}
+#favorite-hearts-product .m-app .m-boost-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+}
+#favorite-hearts-product .m-app .m-boost-head > svg {
+  color: var(--ui-copper);
+  margin-top: 4px;
+}
+#favorite-hearts-product .m-app .m-boost-head h2 {
+  margin: 0 0 4px;
+}
+@media (max-width: 600px) {
+  #favorite-hearts-product .m-app .m-boost-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  #favorite-hearts-product .m-app .m-boost-head .m-price {
+    grid-column: 2;
+  }
+}
+#favorite-hearts-product .m-app .m-boost-card > .m-kicker {
+  align-self: flex-start;
+  text-align: left;
+}
+
+/* Checkout steps in dark mode (plan and Boost): the demo's bronze is 4.18:1 on the dark dialog; the muted text colour
+   meets WCAG AA (1.4.3). */
+[data-theme='dark'] .m-payment-steps > span {
+  color: var(--ui-muted) !important;
+}

@@ -768,3 +768,72 @@ describe('Turnstile bot check on the server (D7)', () => {
     ok(await bare.get('/api/v1/plans'));
   });
 });
+
+describe('Boost and Featured (owner, 2 Dec 2026)', () => {
+  const boost = (m: Member, extra: Record<string, unknown> = {}) =>
+    m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true, ...extra });
+
+  test('a Boost is paid like a plan, approved once by the owner, and runs for the hours quoted', async () => {
+    const m = await publishedMember('boost@example.test', 'Boosty');
+    const before = (await billing(m)).boost;
+    assert.deepEqual(before.prices, [{ currency: 'LKR', amountMinor: 70000, durationHours: 24 }]);
+    assert.deepEqual([before.blocked, before.promotions, before.openPayment], [null, [], null]);
+
+    const payment = ok(await boost(m), 201);
+    assert.deepEqual([payment.product, payment.amountMinor, payment.durationHours, payment.planId], ['boost', 70000, 24, null]);
+    assert.equal(ok(await boost(m), 201).id, payment.id, 'the same choice again returns the open payment');
+    // A plan payment can be open at the same time: one open payment per product.
+    const plan = ok(await start(m, 'starter_1m'), 201);
+    assert.notEqual(plan.id, payment.id);
+    const overview = await billing(m);
+    assert.deepEqual([overview.openPayment.id, overview.boost.openPayment.id], [plan.id, payment.id]);
+
+    ok(await uploadReceipt(m, payment.id), 201);
+    const approved = ok(await approve(payment.id, 'BOC BOOST-1'));
+    assert.equal(approved.status, 'approved');
+    assert.equal(new Date(approved.endsAt).getTime() - new Date(approved.startsAt).getTime(), 24 * 3_600_000);
+    assert.equal(ok(await approve(payment.id, 'BOC BOOST-1')).status, 'already_approved', 'a second click changes nothing');
+    assert.equal(await scalar<string>(sql`select app.profile_tier(${m.profileId}) as v`), 'boosted');
+    const after = (await billing(m)).boost;
+    assert.deepEqual([after.blocked, after.promotions.length], ['already_boosted', 1]);
+    rejected(await boost(m), 409, 'ALREADY_BOOSTED');
+    assert.equal((await usage(m)).active, false, 'a Boost is not a plan');
+  });
+
+  test('a refunded Boost stops at once; only a published, verified profile can buy one', async () => {
+    const m = await publishedMember('boost-refund@example.test', 'Refundy');
+    const payment = ok(await boost(m), 201);
+    ok(await uploadReceipt(m, payment.id), 201);
+    ok(await approve(payment.id, 'BOC BOOST-2'));
+    ok(await owner.post(`/api/admin/owner/payments/${payment.id}/refund`, { reason: 'mistaken_payment', consequence: 'end_plan' }));
+    assert.equal(await scalar<string>(sql`select app.profile_tier(${m.profileId}) as v`), 'standard');
+    assert.equal((await billing(m)).boost.blocked, null);
+
+    ok(await m.client.post(`/api/v1/profiles/${m.profileId}/pause`));
+    rejected(await boost(m), 409, 'BOOST_NOT_PUBLISHED');
+    rejected(await boost(m, { residenceCountry: 'GB', channel: 'wise' }), 409, 'BOOST_NOT_PUBLISHED');
+  });
+
+  test('the owner sets prices, features a profile for 7 days and can end it; the backup reviewer cannot', async () => {
+    const m = await publishedMember('featured@example.test', 'Featy');
+    rejected(await reviewer.post(`/api/admin/owner/profiles/${m.profileId}/feature`, {}), 403, 'FORBIDDEN');
+    const { id } = ok(await owner.post(`/api/admin/owner/profiles/${m.profileId}/feature`, {}), 201);
+    rejected(await owner.post(`/api/admin/owner/profiles/${m.profileId}/feature`, {}), 409, 'ALREADY_FEATURED');
+    const { promotions } = ok(await owner.get('/api/admin/owner/promotions'));
+    const featured = promotions.find((p: { id: string }) => p.id === id);
+    assert.equal(featured.kind, 'featured');
+    assert.equal(Math.round((new Date(featured.endsAt).getTime() - new Date(featured.startsAt).getTime()) / DAY), 7);
+    assert.equal(await scalar<string>(sql`select app.profile_tier(${m.profileId}) as v`), 'featured');
+    ok(await owner.post(`/api/admin/owner/promotions/${id}/end`), 204);
+    assert.equal(await scalar<string>(sql`select app.profile_tier(${m.profileId}) as v`), 'standard');
+
+    ok(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 500, durationHours: 48 }), 204);
+    rejected(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 500 }), 400, 'VALIDATION');
+    rejected(await reviewer.get('/api/admin/owner/product-prices'), 403, 'FORBIDDEN');
+    const { prices } = ok(await owner.get('/api/admin/owner/product-prices'));
+    assert.deepEqual(
+      prices.map((p: { product: string; currency: string; amountMinor: number; durationHours: number | null }) => [p.product, p.currency, p.amountMinor, p.durationHours]),
+      [['boost', 'LKR', 70000, 24], ['boost', 'USD', 500, 48], ['ownership', 'LKR', 150000, null]],
+    );
+  });
+});

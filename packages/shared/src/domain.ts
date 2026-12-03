@@ -135,6 +135,14 @@ export const PAYMENT_CHANNELS = ['lkr_bank_transfer', 'usd_swift', 'wise', 'payp
 /** `held`: the owner asked the payer for more (a clearer receipt); `cancelled`: the payer stopped before sending a receipt. */
 export const PAYMENT_STATUSES = ['awaiting_proof', 'pending_review', 'approved', 'rejected', 'held', 'refunded', 'cancelled'] as const;
 /** §9: the only refund exceptions. */
+/**
+ * What a payment buys (owner, 2 Dec 2026): a plan, a Boost (owner-set price and length), or the ownership fee a
+ * candidate pays to take a profile over (spec-5).
+ */
+export const PAYMENT_PRODUCTS = ['plan', 'boost', 'ownership'] as const;
+/** Paid Boost, or Featured chosen by the owner for 7 days (owner, 2 Dec 2026). */
+export const PROMOTION_KINDS = ['boost', 'featured'] as const;
+export const FEATURED_DAYS = 7;
 export const REFUND_REASONS = ['duplicate_payment', 'mistaken_payment', 'our_failure'] as const;
 export const ENTITLEMENT_KINDS = ['grant', 'replace', 'forfeit', 'refund', 'revoke'] as const;
 

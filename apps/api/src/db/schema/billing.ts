@@ -22,7 +22,9 @@ import {
   CURRENCIES,
   ENTITLEMENT_KINDS,
   PAYMENT_CHANNELS,
+  PAYMENT_PRODUCTS,
   PAYMENT_STATUSES,
+  PROMOTION_KINDS,
   PLAN_TIERS,
   REFUND_REASONS,
   RESIDENCE_BANDS,
@@ -38,6 +40,8 @@ export const paymentChannel = pgEnum('payment_channel', PAYMENT_CHANNELS);
 export const paymentStatus = pgEnum('payment_status', PAYMENT_STATUSES);
 export const refundReason = pgEnum('refund_reason', REFUND_REASONS);
 export const entitlementKind = pgEnum('entitlement_kind', ENTITLEMENT_KINDS);
+export const paymentProduct = pgEnum('payment_product', PAYMENT_PRODUCTS);
+export const promotionKind = pgEnum('promotion_kind', PROMOTION_KINDS);
 
 export const plan = pgTable(
   'plan',
@@ -105,12 +109,12 @@ export const paymentSubmission = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     profileId: uuid('profile_id').references(() => profile.id, { onDelete: 'set null' }),
     payerUserId: text('payer_user_id').references(() => user.id, { onDelete: 'set null' }),
-    priceVersionId: uuid('price_version_id')
-      .notNull()
-      .references(() => priceVersion.id, { onDelete: 'restrict' }),
-    planId: text('plan_id')
-      .notNull()
-      .references(() => plan.id, { onDelete: 'restrict' }),
+    /** What it buys (owner, 2 Dec 2026): a plan has a plan and its price version; a Boost or ownership fee has neither. */
+    product: paymentProduct('product').notNull().default('plan'),
+    priceVersionId: uuid('price_version_id').references(() => priceVersion.id, { onDelete: 'restrict' }),
+    planId: text('plan_id').references(() => plan.id, { onDelete: 'restrict' }),
+    /** A Boost's length as quoted, in hours. */
+    durationHours: smallint('duration_hours'),
     currency: currency('currency').notNull(),
     amountMinor: integer('amount_minor').notNull(),
     /** §9: unique reference the member includes in the transfer. */
@@ -149,10 +153,15 @@ export const paymentSubmission = pgTable(
   (t) => [
     index('payment_submission_profile_idx').on(t.profileId),
     index('payment_submission_status_idx').on(t.status),
-    /** One open payment per profile, so a transfer can only be meant for one of them. */
+    /** One open payment per profile and product, so a transfer can only be meant for one of them. */
     uniqueIndex('payment_submission_one_open_idx')
-      .on(t.profileId)
+      .on(t.profileId, t.product)
       .where(sql`${t.status} in ('awaiting_proof', 'pending_review', 'held')`),
+    check(
+      'payment_submission_product_fields',
+      sql`(${t.product} = 'plan') = (${t.planId} is not null and ${t.priceVersionId} is not null)
+          and (${t.product} = 'boost') = (${t.durationHours} is not null)`,
+    ),
     check('payment_submission_amount_positive', sql`${t.amountMinor} > 0`),
     check('payment_submission_proof_before_review', sql`${t.status} <> 'pending_review' or ${t.proofKey} is not null`),
     check(
@@ -229,5 +238,56 @@ export const entitlementEvent = pgTable(
       'entitlement_event_grant_period',
       sql`${t.kind} not in ('grant', 'replace') or (${t.planId} is not null and ${t.startsAt} is not null and ${t.endsAt} > ${t.startsAt})`,
     ),
+  ],
+);
+
+/**
+ * The owner's prices for a Boost and for the ownership fee (owner, 2 Dec 2026), per currency. A Boost also has its
+ * length. A payment copies the price when it starts, so changing it never changes what someone already owes.
+ */
+export const productPrice = pgTable(
+  'product_price',
+  {
+    product: paymentProduct('product').notNull(),
+    currency: currency('currency').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    durationHours: smallint('duration_hours'),
+    updatedByUserId: text('updated_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('product_price_pk').on(t.product, t.currency),
+    check('product_price_not_plan', sql`${t.product} <> 'plan'`),
+    check('product_price_amount', sql`${t.amountMinor} > 0`),
+    check('product_price_duration', sql`(${t.product} = 'boost') = (${t.durationHours} is not null and ${t.durationHours} between 1 and 720)`),
+  ],
+);
+
+/**
+ * When a profile is lifted in Discover (owner, 2 Dec 2026): a paid Boost (from its approved payment) or Featured, chosen
+ * by the owner for 7 days. The owner may end one early.
+ */
+export const profilePromotion = pgTable(
+  'profile_promotion',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profile.id, { onDelete: 'cascade' }),
+    kind: promotionKind('kind').notNull(),
+    startsAt: at('starts_at').notNull(),
+    endsAt: at('ends_at').notNull(),
+    paymentSubmissionId: uuid('payment_submission_id')
+      .unique()
+      .references(() => paymentSubmission.id, { onDelete: 'set null' }),
+    createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    endedAt: at('ended_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('profile_promotion_live_idx').on(t.kind, t.endsAt),
+    index('profile_promotion_profile_idx').on(t.profileId),
+    check('profile_promotion_period', sql`${t.endsAt} > ${t.startsAt}`),
+    check('profile_promotion_paid', sql`(${t.kind} = 'boost') = (${t.paymentSubmissionId} is not null)`),
   ],
 );

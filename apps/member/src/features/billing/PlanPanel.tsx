@@ -27,6 +27,7 @@ import { formatDay, formatMoney, formatWhen } from '@/lib/format';
 import { say, useI18n, type Translate } from '@/lib/i18n';
 import { refreshBilling, useBilling, usePlan, useRules } from '@/lib/queries';
 import { useCountries } from '@/features/profile/options';
+import { BoostCard } from './BoostCard';
 import { useBillingLabels, type PaymentChannel } from './labels';
 
 const OPEN = ['awaiting_proof', 'pending_review', 'held'];
@@ -94,11 +95,25 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
   if (billing.isError) return <Notice tone="error">{errorMessage(billing.error)}</Notice>;
   const overview = billing.data;
   const open = overview.openPayment;
-  const past = overview.history.filter((payment) => payment.id !== open?.id);
+  const past = overview.history.filter((payment) => payment.id !== open?.id && payment.id !== overview.boost.openPayment?.id);
   const active = Boolean(usage.data?.active);
   const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
   return (
     <>
+      {/* The expiry date first (owner, 2 Dec 2026): when the plan ends, or ended. */}
+      {usage.data?.endsAt && (
+        <div className={`m-banner m-expiry-banner ${active ? '' : 'is-ended'}`} role="status">
+          <Crown size={21} aria-hidden="true" />
+          <span>
+            <strong>
+              {t(active ? 'membership.expires' : 'membership.expired', {
+                plan: usage.data.planName ?? t('plan.active'),
+                date: formatWhen(usage.data.endsAt),
+              })}
+            </strong>
+          </span>
+        </div>
+      )}
       <div className="m-page-heading">
         <div>
           <span className="m-kicker uppercase">{t('membership.kicker')}</span>
@@ -149,6 +164,7 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
         )}
         <p className="m-small-print">{t('plan.plans.intro')}</p>
       </section>
+      <BoostCard profile={profile} overview={overview} />
       <PaymentHistory payments={past} />
       <CheckoutDialog option={choosing} overview={overview} profile={profile} onClose={() => setChoosing(null)} />
     </>
@@ -235,7 +251,7 @@ function CheckoutDialog({
   const [termsRead, setTermsRead] = useState(false);
   const [daysLost, setDaysLost] = useState(false);
   const { t, rich } = useI18n();
-  const { channelLabels, refundTerms, termText } = useBillingLabels();
+  const { termText } = useBillingLabels();
   const countries = useCountries();
   const start = useMutation({
     mutationFn: () =>
@@ -312,40 +328,8 @@ function CheckoutDialog({
           ) : (
             <Notice>{t('checkout.noPrice', { currency })}</Notice>
           )}
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-[13px] font-semibold">{t('checkout.how')}</legend>
-            {methods.map((method) => (
-              <label
-                key={method.channel}
-                className="flex min-h-11 items-center gap-3 rounded-[10px] border px-3 text-sm has-[:checked]:border-[var(--ui-purple)] has-[:disabled]:opacity-60"
-              >
-                <input
-                  type="radio"
-                  name="channel"
-                  value={method.channel}
-                  checked={channel === method.channel}
-                  disabled={!method.available}
-                  onChange={() => setChannel(method.channel)}
-                  className="size-4 accent-[var(--ui-purple)]"
-                />
-                <span>
-                  {channelLabels[method.channel]}
-                  {!method.available && <span className="text-muted-foreground"> {t('checkout.notSetUp')}</span>}
-                </span>
-              </label>
-            ))}
-            {methods.every((method) => !method.available) && (
-              <p className="text-xs text-muted-foreground">{t('checkout.noneSetUp', { currency })}</p>
-            )}
-          </fieldset>
-          <div className="rounded-[12px] border bg-[var(--ui-soft)] p-4 text-sm">
-            <p className="font-semibold">{t('checkout.refundTerms')}</p>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              {refundTerms.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
+          <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
+          <RefundTermsBox />
           <CheckboxField checked={termsRead} onChange={setTermsRead} label={t('checkout.termsRead')} />
           {lostDays > 0 && (
             <CheckboxField
@@ -368,7 +352,69 @@ function CheckoutDialog({
   );
 }
 
-function OpenPayment({ payment }: { payment: PaymentView }) {
+
+/** How the member will pay: the owner's channels in the chosen currency, those not set up yet shown disabled. */
+export function ChannelChoice({
+  methods,
+  currency,
+  channel,
+  onChange,
+}: {
+  methods: BillingOverview['channels'];
+  currency: string;
+  channel: PaymentChannel | '';
+  onChange: (channel: PaymentChannel) => void;
+}) {
+  const { t } = useI18n();
+  const { channelLabels } = useBillingLabels();
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-[13px] font-semibold">{t('checkout.how')}</legend>
+      {methods.map((method) => (
+        <label
+          key={method.channel}
+          className="flex min-h-11 items-center gap-3 rounded-[10px] border px-3 text-sm has-[:checked]:border-[var(--ui-purple)] has-[:disabled]:opacity-60"
+        >
+          <input
+            type="radio"
+            name="channel"
+            value={method.channel}
+            checked={channel === method.channel}
+            disabled={!method.available}
+            onChange={() => onChange(method.channel)}
+            className="size-4 accent-[var(--ui-purple)]"
+          />
+          <span>
+            {channelLabels[method.channel]}
+            {!method.available && <span className="text-muted-foreground"> {t('checkout.notSetUp')}</span>}
+          </span>
+        </label>
+      ))}
+      {methods.every((method) => !method.available) && (
+        <p className="text-xs text-muted-foreground">{t('checkout.noneSetUp', { currency })}</p>
+      )}
+    </fieldset>
+  );
+}
+
+/** Section 9's refund terms, as the member confirms them before paying. */
+export function RefundTermsBox() {
+  const { t } = useI18n();
+  const { refundTerms } = useBillingLabels();
+  return (
+    <div className="rounded-[12px] border bg-[var(--ui-soft)] p-4 text-sm">
+      <p className="font-semibold">{t('checkout.refundTerms')}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5">
+        {refundTerms.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** An open payment's steps; `anchor` lets the menu and banners scroll to it. */
+export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: PaymentView; anchor?: string }) {
   const { t, rich } = useI18n();
   const { channelPhrases, paymentStatusLabels } = useBillingLabels();
   const cancel = useMutation({
@@ -389,9 +435,9 @@ function OpenPayment({ payment }: { payment: PaymentView }) {
     }
   };
   return (
-    <section className="m-surface" id="open-payment" aria-labelledby="open-payment-title">
+    <section className="m-surface" id={anchor} aria-labelledby={`${anchor}-title`}>
       <span className="m-kicker uppercase">{t('open.kicker')}</span>
-      <h2 id="open-payment-title">{t('open.title', { plan: payment.planName ?? t('open.plan'), amount })}</h2>
+      <h2 id={`${anchor}-title`}>{t('open.title', { plan: payment.product === 'boost' ? t('boost.name') : (payment.planName ?? t('open.plan')), amount })}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{paymentStatusLabels[payment.status]}</p>
 
       {payment.status === 'held' && payment.message && (
@@ -536,7 +582,7 @@ function PaymentHistory({ payments }: { payments: PaymentView[] }) {
               {payments.map((payment) => (
                 <TableRow key={payment.id}>
                   <TableCell>{formatDay(payment.createdAt)}</TableCell>
-                  <TableCell>{payment.planName ?? t('open.plan')}</TableCell>
+                  <TableCell>{payment.product === 'boost' ? t('boost.name') : (payment.planName ?? t('open.plan'))}</TableCell>
                   <TableCell>{formatMoney(payment.amountMinor, payment.currency)}</TableCell>
                   <TableCell>
                     <span className="m-tag">{paymentStatusLabels[payment.status]}</span>

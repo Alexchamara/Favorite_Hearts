@@ -2792,3 +2792,42 @@ to Neon dev.
 
 - The admin verification queue does not yet label a case as the candidate's. Sinhala for the new texts. Neon dev
   migrations.
+
+## spec-4 evidence (3 Dec 2026): Boost, Featured and the product payments
+
+Migrations 0031 (`payment_submission.product`, `product_price`, `profile_promotion`) and 0032 (rules). Not applied to
+Neon dev.
+
+### What was built
+
+- Payments buy a product: a plan (as before), a Boost, or the ownership fee (its request and approval come with
+  spec-5). One open payment per profile and product, so a plan and a Boost can be paid for at the same time. Receipts,
+  cancelling, holding, rejecting and refunds are shared; only a plan's renewal receipt keeps a plan in its grace.
+- Boost (D1): priced by the owner per currency with its length (seeded LKR 700 for 24 hours; ownership fee LKR 1,500;
+  no USD prices until the owner sets them). Bought only while published, with the publisher's checks done and no Boost
+  running or waiting. The owner approves it against the statement line, once (`app.approve_payment` now passes
+  non-plan payments to `app.approve_product_payment`); it runs from approval, or from the end of the Boost running
+  then. A refunded Boost stops at once.
+- Featured: the owner features a published profile for 7 days, free, from the member page or a payment on the admin
+  site, and can end any promotion early (Plans and prices → "Boosted and Featured now"). `app.profile_tier` gives
+  featured / boosted / standard for Discover (spec-6).
+- Membership: the expiry date heads the page ("Starter membership expires on …", or "expired on …"), and a Boost card
+  (price, length, running or next Boost, why it cannot be bought) opens a checkout like a plan's and then the same
+  payment steps. The menu's "Boost profile" scrolls to it; Discover has a "Boost my profile" button.
+- Admin: payments say what they buy ("Boost (24 hours)", "Ownership fee") and a Boost's dates; Plans and prices has the
+  Boost and ownership fee prices and the running promotions.
+- Fixed on the way: the checkout's step labels were 4.18:1 in dark mode; now AA.
+
+### Checks
+
+- `npm test`: api 253, website 5, scripts 9, all passing (new: Boost paid and approved once, open alongside a plan, not
+  a plan, refunded stops, only when published; Featured for 7 days, owner only, ended early; prices).
+  `npm run typecheck`: exit 0.
+- Sandbox walkthrough (restarted with 0031–0032): Membership shows the expiry date first and the Boost card (LKR 700,
+  24 hours); `#boost` scrolls to it; the checkout opens with the owner's channels; Discover's "Boost my profile" links
+  there. axe-core: no violations with the checkout open (dark).
+
+### Not done here
+
+- The admin screens were checked by typecheck and API tests, not in the browser. USD prices for Boost and the
+  ownership fee are the owner's to set. Neon dev migrations.

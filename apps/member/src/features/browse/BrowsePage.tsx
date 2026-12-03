@@ -8,8 +8,8 @@
  * reloaded. Photos arrive blurred unless the member chose to show their cover.
  */
 import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Crown, Heart, MapPin, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Crown, Heart, MapPin, Rocket, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { DISCOVER_SORTS, type DiscoverSort, type ProfileView } from '@fh/shared';
 import { SelectField, TextField } from '@/components/form/fields';
 import { AppShell, Loading, Notice } from '@/components/layout';
@@ -98,6 +98,13 @@ export default function BrowsePage() {
           <p>{t('browse.intro')}</p>
         </div>
         <div className="m-discover-heading-actions">
+          {/* Boost (owner, 2 Dec 2026): pay to be shown above standard profiles; it opens Membership's Boost card. */}
+          {acting && (
+            <Link className="m-btn m-secondary" to={`/profiles/${acting.id}/plan#boost`}>
+              <Rocket size={17} aria-hidden="true" />
+              {t('browse.boost')}
+            </Link>
+          )}
           <button type="button" className="m-btn m-secondary" onClick={() => setOpen(true)}>
             <SlidersHorizontal size={17} aria-hidden="true" />
             {t('browse.filters.open')}

@@ -100,6 +100,8 @@ export async function paymentViews(tx: Tx, payments: PaymentRow[]): Promise<Paym
   return payments.map((p) => ({
     id: p.id,
     profileId: p.profileId,
+    product: p.product,
+    durationHours: p.durationHours,
     reference: p.reference,
     status: p.status,
     planId: p.planId,

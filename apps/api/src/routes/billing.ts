@@ -4,7 +4,7 @@
  * receipt images, and cancelling before a receipt. Only the owner approves (routes/owner.ts), and the database
  * checks every rule again (drizzle/0009_payment_rules.sql).
  */
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -12,12 +12,14 @@ import {
   MAX_PAYMENT_PROOFS,
   PAYMENT_CHANNELS,
   REFUND_TERMS_VERSION,
+  startBoostSchema,
   startPaymentSchema,
   type BillingOverview,
+  type BoostOverview,
   type PaymentView,
 } from '@fh/shared';
 import { memberAccount } from '../db/schema/members.ts';
-import { paymentChannelSetting, paymentSubmission } from '../db/schema/billing.ts';
+import { paymentChannelSetting, paymentSubmission, productPrice, profilePromotion } from '../db/schema/billing.ts';
 import { fail, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { currentPlan, paymentViews, planChange, planRows, planView } from '../lib/billing-view.ts';
 import { operatedProfile, rows } from '../lib/profile-view.ts';
@@ -65,10 +67,11 @@ profileBilling.get('/:id/billing', async (c) => {
       .select({ residenceCountry: memberAccount.residenceCountry })
       .from(memberAccount)
       .where(eq(memberAccount.userId, userId));
+    const open = (product: string) => history.find((p) => p.product === product && OPEN_STATUSES.includes(p.status)) ?? null;
     return {
       profileId: id,
       current: await currentPlan(tx, id),
-      openPayment: history.find((p) => ['awaiting_proof', 'pending_review', 'held'].includes(p.status)) ?? null,
+      openPayment: open('plan'),
       options,
       channels: PAYMENT_CHANNELS.map((channel) => ({
         channel,
@@ -78,9 +81,45 @@ profileBilling.get('/:id/billing', async (c) => {
       history,
       residenceCountry: account?.residenceCountry ?? null,
       refundTermsVersion: REFUND_TERMS_VERSION,
+      boost: await boostOverview(tx, id, open('boost')),
     };
   });
   return c.json(overview);
+});
+
+const OPEN_STATUSES: string[] = ['awaiting_proof', 'pending_review', 'held'];
+
+/** The Boost card (owner, 2 Dec 2026): price, whether it can be bought, what runs, and what is being paid. */
+async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['openPayment']): Promise<BoostOverview> {
+  const prices = await tx.select().from(productPrice).where(eq(productPrice.product, 'boost')).orderBy(asc(productPrice.currency));
+  const [blocked] = rows<{ blocked: BoostOverview['blocked'] }>(await tx.execute(sql`select app.boost_blocked(${id}) as blocked`));
+  const promotions = await tx
+    .select()
+    .from(profilePromotion)
+    .where(and(eq(profilePromotion.profileId, id), eq(profilePromotion.kind, 'boost'), isNull(profilePromotion.endedAt), gt(profilePromotion.endsAt, new Date())))
+    .orderBy(asc(profilePromotion.startsAt));
+  return {
+    prices: prices.map((p) => ({ currency: p.currency, amountMinor: p.amountMinor, durationHours: p.durationHours ?? 0 })),
+    blocked: blocked?.blocked ?? null,
+    promotions: promotions.map((p) => ({ id: p.id, kind: p.kind, startsAt: p.startsAt.toISOString(), endsAt: p.endsAt.toISOString() })),
+    openPayment,
+  };
+}
+
+/** Starts paying for a Boost; repeating the same choice returns the open payment. */
+profileBilling.post('/:id/boosts', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const input = parse(startBoostSchema, await readJson(c));
+  const payment = await withActor(c, async (tx) => {
+    await operatedProfile(tx, id);
+    const [row] = rows<{ id: string }>(
+      await tx.execute(sql`
+        select app.start_product_payment(${id}, 'boost'::payment_product, ${input.residenceCountry},
+          ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
+    );
+    return ownPayment(tx, row!.id);
+  });
+  return c.json(payment, 201);
 });
 
 /** Starts a payment, or returns the open one when the same choice is repeated (double clicks are harmless). */
