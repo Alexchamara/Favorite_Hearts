@@ -5,7 +5,7 @@
  */
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Context } from 'hono';
-import type { MemberCard, MemberProfileView, PhotoView, SharedContact } from '@fh/shared';
+import { sharedValuesScore, type MemberCard, type MemberProfileView, type PhotoView, type SharedContact } from '@fh/shared';
 import { photo, photoOriginal, privateContact, profile } from '../db/schema/members.ts';
 import type { AppEnv, Tx } from '../http.ts';
 import { contactView, rows, type ProfileRow } from './profile-view.ts';
@@ -90,18 +90,6 @@ type CardExtras = {
   tier: MemberCard['tier'] | null;
   activity: MemberCard['activity'];
 };
-
-/**
- * The shared values score (owner, 2 Dec 2026): values both chose, out of all values either chose, as a whole percent;
- * null when either side chose none.
- */
-export function sharedValuesScore(mine: readonly string[] | null | undefined, theirs: readonly string[] | null | undefined): number | null {
-  if (!mine?.length || !theirs?.length) return null;
-  const a = new Set(mine);
-  const b = new Set(theirs);
-  const shared = [...a].filter((value) => b.has(value)).length;
-  return Math.round((shared / new Set([...a, ...b]).size) * 100);
-}
 
 /** Cards for profiles already read under row-level security, in the same order. */
 /** `actingValues`: the acting profile's values, for the shared values score (Discover). */

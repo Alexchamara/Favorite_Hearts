@@ -2,6 +2,7 @@
 // Explicit `.ts` paths keep it usable by every bundler without a build step.
 export * from './api-types.ts';
 export * from './billing.ts';
+export * from './compare.ts';
 export * from './contact.ts';
 export * from './dial-codes.ts';
 export * from './domain.ts';

@@ -22,6 +22,7 @@ import { listOptions, options, SRI_LANKA_DISTRICTS, suggestionLabel, useCountrie
 import { useI18n } from '@/lib/i18n';
 import { ActingPicker, useActingProfile, withAs } from './acting';
 import { DiscoverCard } from './MemberCard';
+import { CompareTray } from '@/features/compare/Compare';
 import { SaveIcon } from './shortlist';
 import { ActiveFilters, FeaturedCarousel } from './DiscoverExtras';
 
@@ -276,6 +277,7 @@ export default function BrowsePage() {
           setOpen(false);
         }}
       />
+      <CompareTray acting={acting} />
     </AppShell>
   );
 }

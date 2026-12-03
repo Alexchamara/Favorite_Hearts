@@ -913,3 +913,133 @@
 #favorite-hearts-product .m-app .m-card:has(> .m-tier-badge) .m-card-identity {
   margin-top: 26px;
 }
+
+/* Compare profiles (owner, 2 Dec 2026): the tray above the dock, and the window with its quick summary and columns. */
+#favorite-hearts-product .m-app .m-compare-tray {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  z-index: 40;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 10px 8px 16px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow);
+  font-size: 0.9rem;
+}
+#favorite-hearts-product .m-app .m-compare-tray > svg {
+  color: var(--ui-purple);
+}
+.m-compare-summary {
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-soft);
+}
+.m-compare-summary h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.m-compare-summary ol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.9rem;
+}
+.m-compare-summary li strong {
+  margin-right: 8px;
+}
+.m-compare-columns {
+  display: grid;
+  /* Side by side where they fit, one under another on a phone. */
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 14px;
+}
+.m-compare-dialog {
+  max-width: calc(100vw - 32px);
+  min-width: 0;
+}
+.m-compare-dialog > * {
+  min-width: 0;
+}
+.m-compare-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+}
+.m-compare-column-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.m-compare-column-head h3 {
+  margin: 0;
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 1.3rem;
+  font-weight: 400;
+}
+.m-compare-score {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.m-compare-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+}
+.m-compare-aspects {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-compare-aspects li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  font-size: 0.85rem;
+}
+.m-compare-aspects li > svg {
+  margin-top: 2px;
+}
+.m-compare-aspects strong,
+.m-compare-aspects small {
+  display: block;
+}
+.m-compare-aspects small {
+  color: var(--ui-muted);
+  font-size: 0.8rem;
+}
+.m-compare-aspects .is-match > svg {
+  color: #2f9e5b;
+}
+.m-compare-aspects .is-partial > svg {
+  color: var(--ui-copper);
+}
+.m-compare-aspects .is-differs > svg {
+  color: var(--ui-danger);
+}
+.m-compare-aspects .is-unknown > svg {
+  color: var(--ui-muted);
+}

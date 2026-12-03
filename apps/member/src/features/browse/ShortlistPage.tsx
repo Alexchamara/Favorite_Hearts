@@ -16,6 +16,7 @@ import { keys, useShortlist } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { ActingPicker, useActingProfile, withAs } from './acting';
 import { DiscoverCard } from './MemberCard';
+import { CompareTray } from '@/features/compare/Compare';
 import { SaveIcon } from './shortlist';
 
 export default function ShortlistPage() {
@@ -111,6 +112,7 @@ export default function ShortlistPage() {
           )}
         </div>
       )}
+      <CompareTray acting={acting} />
     </AppShell>
   );
 }

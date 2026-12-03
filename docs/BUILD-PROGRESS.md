@@ -2904,3 +2904,30 @@ Migrations 0035 (`member_account.last_active_at`) and 0036 (rules). Not applied 
 ### Not done here
 
 - Phone-width check of the carousel; Sinhala for the new texts; Neon dev migrations.
+
+## spec-7 evidence (3 Dec 2026): Compare profiles
+
+No migrations.
+
+### What was built
+
+- Picking: "Compare profiles" on cards (Discover, Shortlist), up to 3, kept for the tab only (session storage); a fourth
+  is refused with a message. A tray above the dock shows how many are picked, opens the comparison (from two), and
+  clears the picks.
+- The compare window: a quick summary at the very top (each profile's alignment, best first), then one column per
+  profile with a remove button, "View full profile", its summary, and a breakdown of shared values, age, height, faith,
+  marital status, marriage timeline, location and relocation, languages, plans for children, family involvement and
+  everyday life. Each is a match, a partial match, a difference, or not shared / no preference set.
+- What it compares against: the member's Discover preferences (age, height, faith, marital status, from the address)
+  and their own profile's answers. Partial matches count as half; unknown aspects are left out
+  (`packages/shared/src/compare.ts`, also the shared values score the API uses).
+
+### Checks
+
+- `npm test`: api 258 (new: `test/compare.test.ts`), website 5, scripts 9, all passing. `npm run typecheck`: exit 0.
+- Sandbox walkthrough: two profiles picked, the tray, the window with its quick summary and columns; at 375 px the
+  columns stack inside the screen (they overflowed before the fix). axe-core: no violations with the window open (dark).
+
+### Not done here
+
+- Sinhala for the new texts.
