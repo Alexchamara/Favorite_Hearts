@@ -11,7 +11,7 @@ import { actingProfileSchema, DISCOVER_PAGE_SIZE, DISCOVER_SORTS, discoverQueryS
 import { connection, interest } from '../db/schema/connections.ts';
 import { profile } from '../db/schema/members.ts';
 import { fail, isoDate, parse, withActor, type AppEnv, type Tx } from '../http.ts';
-import { cardColumns, memberCards, memberProfileView, scalar } from '../lib/member-view.ts';
+import { cardColumns, connectionShares, memberCards, memberProfileView, scalar } from '../lib/member-view.ts';
 import { operatedProfile } from '../lib/profile-view.ts';
 import { requireMember } from '../middleware/session.ts';
 
@@ -195,10 +195,12 @@ discover.get('/:id', async (c) => {
     const base = await memberProfileView(c, tx, row);
     const connected = base.family.namesShown;
     const hasPlan = as ? await scalar<boolean>(tx, sql`app.has_active_entitlement(${as})`) : true;
+    const rel = as ? await relation(tx, as, id) : null;
     return {
       ...base,
       contactsHidden: base.contacts ? null : !connected ? 'not_connected' : hasPlan ? 'not_allowed' : 'plan_needed',
-      relation: as ? await relation(tx, as, id) : null,
+      relation: rel,
+      shares: as && rel?.connectionId ? await connectionShares(tx, rel.connectionId, as, id) : null,
     };
   });
   return c.json(view);

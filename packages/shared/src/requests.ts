@@ -14,6 +14,7 @@ import {
   RELIGIONS,
   RELOCATION_PREFERENCES,
   REPORT_CATEGORIES,
+  SHARE_CATEGORIES,
   TIMELINES,
 } from './domain.ts';
 import { SPOKEN_LANGUAGES } from './lists.ts';
@@ -22,7 +23,7 @@ import { MAX_AGE, MAX_HEIGHT_CM, MIN_AGE, MIN_HEIGHT_CM } from './profile.ts';
 /** §4: after a decline or a withdrawal, a new request between the same two profiles waits this long. */
 export const REQUEST_COOLDOWN_DAYS = 7;
 /** Version of the "what will be shared" confirmation a sender accepts (spec 12.2). */
-export const SHARING_POLICY_VERSION = 'sharing-v1';
+export const SHARING_POLICY_VERSION = 'sharing-v2';
 export const DISCOVER_PAGE_SIZE = 20;
 /**
  * N03 (owner, 6 Nov 2026): a profile without an active plan saves up to this many profiles to its shortlist; with a
@@ -95,6 +96,14 @@ export const discoverQuerySchema = z
     error: 'validation.heightOrder',
   });
 export type DiscoverQuery = z.infer<typeof discoverQuerySchema>;
+
+/** Asking for, granting, declining or withdrawing one category of details in a connection (owner, 2 Dec 2026). */
+export const shareActionSchema = z
+  .object({
+    category: z.enum(SHARE_CATEGORIES, { error: 'validation.chooseOption' }),
+    action: z.enum(['request', 'grant', 'decline', 'withdraw'], { error: 'validation.chooseOption' }),
+  })
+  .strict();
 
 /** The profile a member acts as (a manager may run several), e.g. `?as=` on a profile view. */
 export const actingProfileSchema = uuid('validation.actingProfile');

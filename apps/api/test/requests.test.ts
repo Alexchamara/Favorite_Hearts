@@ -291,17 +291,37 @@ describe('the sender blur and connections (sections 1, 3, 4)', () => {
     const connectionId = one!.body.connectionId as string;
     const logged = await t.db.select().from(disclosureEvent).where(eq(disclosureEvent.connectionId, connectionId));
     const fromBina = logged.find((e) => e.subjectProfileId === bina.profileId)!;
-    assert.deepEqual(fromBina.fieldCategories, ['candidate_phone', 'family_names']);
+    // Owner, 2 Dec 2026: the match shares the photos and parents' names only; contacts wait for their own permission.
+    assert.deepEqual(fromBina.fieldCategories, ['family_names']);
     assert.equal(fromBina.action, 'shared');
     assert.equal(logged.length, 2);
 
     const view = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
     assert.deepEqual([view.family.motherName, view.family.fatherName, view.family.namesShown], ['Kamala', 'Sunil', true]);
-    assert.equal(view.contacts.length, 1);
+    assert.deepEqual(view.contacts, [], 'nothing until it is granted');
+    assert.deepEqual([view.shares.theirs, view.shares.mine, view.shares.canAsk], [{ contact: 'none', social: 'none' }, { contact: 'none', social: 'none' }, true]);
     assert.equal(view.relation.reason, 'connected');
+
+    // Amal asks for Bina's contact details; only Bina decides; Bina grants. Social handles stay a separate permission.
+    const asked = ok(await amal.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'contact', action: 'request' }));
+    assert.equal(asked.theirs.contact, 'requested');
+    rejected(await amal.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'contact', action: 'decline' }), 409, 'SHARE_NOT_REQUESTED');
+    const granted = ok(await bina.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'contact', action: 'grant' }));
+    assert.deepEqual([granted.mine.contact, granted.mine.social], ['granted', 'none']);
+    const after = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
+    assert.equal(after.contacts.length, 1);
+    assert.ok(after.contacts.every((contact: { kind: string }) => contact.kind !== 'social'));
+    const sharedLog = await t.db
+      .select()
+      .from(disclosureEvent)
+      .where(and(eq(disclosureEvent.connectionId, connectionId), eq(disclosureEvent.subjectProfileId, bina.profileId)));
+    assert.ok(sharedLog.some((e) => e.action === 'shared' && e.fieldCategories.join() === 'candidate_phone' && e.policyVersion === 'sharing-v2'));
     const list = ok(await bina.client.get(`/api/v1/profiles/${bina.profileId}/connections`)).connections;
     assert.equal(list[0].profileId, amal.profileId);
-    assert.equal(list[0].contacts.length, 1);
+    assert.deepEqual(list[0].contacts, [], 'Bina has not been given Amal’s yet');
+    ok(await bina.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'contact', action: 'request' }));
+    ok(await amal.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'contact', action: 'grant' }));
+    assert.equal(ok(await bina.client.get(`/api/v1/profiles/${bina.profileId}/connections`)).connections[0].contacts.length, 1);
 
     // A contact added while connected is logged too.
     ok(await bina.client.post(`/api/v1/profiles/${bina.profileId}/contacts`, { person: 'candidate', kind: 'email', value: 'bina@private.test' }), 201);

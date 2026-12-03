@@ -260,6 +260,20 @@
       "when": 1796314899426,
       "tag": "0036_spec_discover_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796318423860,
+      "tag": "0037_spec_share_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796318424444,
+      "tag": "0038_spec_share_rules",
+      "breakpoints": true
     }
   ]
 }

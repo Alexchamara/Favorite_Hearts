@@ -21,7 +21,8 @@ import { refreshRelations, useConnections, useHistory, useReceived, useSent } fr
 import { say, useI18n, type AppTextKey } from '@/lib/i18n';
 import { ActingPicker, useActingProfile, withAs } from '@/features/browse/acting';
 import { useLabels } from '@/features/profile/options';
-import { ContactList, PersonRow } from '@/features/browse/MemberCard';
+import { PersonRow } from '@/features/browse/MemberCard';
+import { MySharing, ShareCards } from '@/features/browse/shares';
 
 const TABS = ['received', 'sent', 'mutual', 'shared', 'history'] as const;
 type Tab = (typeof TABS)[number];
@@ -328,12 +329,18 @@ function ConnectionsTab({ profile, shared }: { profile: ProfileView; shared: boo
                 }
               >
                 <small>{t('connections.since', { date: formatDay(item.acceptedAt) })}</small>
-                {shared &&
-                  (item.contacts ? (
-                    <ContactList contacts={item.contacts} />
-                  ) : (
-                    <p className="m-small-print">{t(item.contactsHidden === 'plan_needed' ? 'connections.hidden.plan' : 'connections.hidden.candidate')}</p>
-                  ))}
+                {/* Shared details (owner, 2 Dec 2026): their two cards, and what this profile shares with them. */}
+                {shared && (
+                  <>
+                    <ShareCards
+                      shares={item.shares}
+                      contacts={item.contacts}
+                      contactsHidden={item.contactsHidden}
+                      name={item.profile?.displayName ?? t('connections.thisMember')}
+                    />
+                    <MySharing shares={item.shares} name={item.profile?.displayName ?? t('connections.thisMember')} />
+                  </>
+                )}
               </PersonRow>
             );
           })

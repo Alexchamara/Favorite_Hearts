@@ -104,6 +104,11 @@ const RAISED: Record<string, Answer> = {
   // Ownership requests (drizzle/0034_spec_ownership_rules.sql).
   ownership_request_needed: [409, 'OWNERSHIP_REQUEST_NEEDED', 'api.rule.ownershipRequestNeeded'],
   ownership_not_needed: [409, 'OWNERSHIP_NOT_NEEDED', 'api.rule.ownershipNotNeeded'],
+  // Contact and social permissions (drizzle/0038_spec_share_rules.sql).
+  share_not_allowed: [403, 'SHARE_NOT_ALLOWED', 'api.rule.shareNotAllowed'],
+  share_asked_recently: [409, 'SHARE_ASKED_RECENTLY', 'api.rule.shareAskedRecently'],
+  share_not_requested: [409, 'SHARE_NOT_REQUESTED', 'api.rule.shareNotRequested'],
+  share_not_granted: [409, 'SHARE_NOT_GRANTED', 'api.rule.shareNotGranted'],
   feature_days_invalid: [400, 'VALIDATION', 'api.staff.featureDays'],
   feature_profile_not_published: [409, 'NOT_PUBLISHED', 'api.staff.featureNotPublished'],
   feature_already_featured: [409, 'ALREADY_FEATURED', 'api.staff.alreadyFeatured'],

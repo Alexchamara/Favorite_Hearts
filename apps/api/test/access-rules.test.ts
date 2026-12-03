@@ -336,8 +336,14 @@ describe('members browsing', () => {
 });
 
 describe('private details: contacts and gallery (OWNER-DECISIONS sections 3, 4, 7)', () => {
-  test('a paid, connected member sees what the other side shares, and nothing more', () =>
+  test('a paid, connected member sees what the other side grants, and nothing more (owner, 2 Dec 2026)', () =>
     scenario(async (as) => {
+      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0, 'connected, but nothing granted yet');
+      // Alice granting is Alice sharing her own details; it never opens Bob's.
+      await as(alice, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'granted')`));
+      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0);
+      await denied(as(alice, (tx) => tx.insert(s.shareGrant).values({ connectionId: cAB, ownerProfileId: P.B, category: 'contact', status: 'granted' })), RLS);
+      await as(bob, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'granted')`));
       const contacts = await as(alice, (tx) => contactsOf(tx, P.B));
       assert.deepEqual(contacts.map((c) => c.kind), ['phone']);
       const originals = await as(alice, (tx) => tx.select().from(s.photoOriginal));
@@ -352,6 +358,8 @@ describe('private details: contacts and gallery (OWNER-DECISIONS sections 3, 4, 
 
   test('ending the connection hides them at once', () =>
     scenario(async (as) => {
+      await as(bob, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'granted')`));
+      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 1);
       await as(bob, (tx) =>
         tx.update(s.connection).set({ endedAt: new Date(), endedByUserId: u.bob, endReason: 'withdrawn' }).where(eq(s.connection.id, cAB)),
       );
@@ -360,12 +368,16 @@ describe('private details: contacts and gallery (OWNER-DECISIONS sections 3, 4, 
 
   test("the member's own plan ending hides them (section 3)", () =>
     scenario(async (as) => {
+      await as(bob, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'granted')`));
+      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 1);
       await as(olga, (tx) => tx.execute(sql`select app.revoke_plan(${P.A}, 'Plan ended for this test')`));
       assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0);
     }));
 
   test('a block hides them, and hides each profile from the other', () =>
     scenario(async (as) => {
+      await as(bob, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'granted')`));
+      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 1);
       await denied(as(alice, (tx) => tx.insert(s.block).values({ blockerProfileId: P.A, blockedProfileId: P.B })), RLS);
       await as(alice, (tx) => tx.execute(sql`select app.block_profile(${P.A}, ${P.B})`));
       assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0);

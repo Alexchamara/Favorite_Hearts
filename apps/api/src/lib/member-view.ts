@@ -5,7 +5,8 @@
  */
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Context } from 'hono';
-import { sharedValuesScore, type MemberCard, type MemberProfileView, type PhotoView, type SharedContact } from '@fh/shared';
+import { sharedValuesScore, type ConnectionShares, type MemberCard, type MemberProfileView, type PhotoView, type ShareCategory, type ShareState, type SharedContact } from '@fh/shared';
+import { shareGrant } from '../db/schema/connections.ts';
 import { photo, photoOriginal, privateContact, profile } from '../db/schema/members.ts';
 import type { AppEnv, Tx } from '../http.ts';
 import { contactView, rows, type ProfileRow } from './profile-view.ts';
@@ -154,8 +155,28 @@ export async function sharedContacts(tx: Tx, target: Pick<ProfileRow, 'id' | 'ma
   });
 }
 
+/**
+ * The two permissions of one connection, both ways, as the acting side `mine` sees them (owner, 2 Dec 2026). Grants
+ * are read under row-level security (either side of the connection).
+ */
+export async function connectionShares(tx: Tx, connectionId: string, mine: string, theirs: string): Promise<ConnectionShares> {
+  const grants = await tx.select().from(shareGrant).where(eq(shareGrant.connectionId, connectionId));
+  const state = (owner: string, category: ShareCategory): ShareState =>
+    grants.find((g) => g.ownerProfileId === owner && g.category === category)?.status ?? 'none';
+  const [rights] = rows<{ can_ask: boolean; can_grant: boolean }>(
+    await tx.execute(sql`select app.can_manage_interests(${mine}) as can_ask, app.can_grant_share(${mine}) as can_grant`),
+  );
+  return {
+    connectionId,
+    theirs: { contact: state(theirs, 'contact'), social: state(theirs, 'social') },
+    mine: { contact: state(mine, 'contact'), social: state(mine, 'social') },
+    canAsk: Boolean(rights?.can_ask),
+    canGrant: Boolean(rights?.can_grant),
+  };
+}
+
 /** One profile as another member sees it. `row` was read under row-level security. */
-export async function memberProfileView(c: Context<AppEnv>, tx: Tx, row: ProfileRow): Promise<Omit<MemberProfileView, 'relation' | 'contactsHidden'>> {
+export async function memberProfileView(c: Context<AppEnv>, tx: Tx, row: ProfileRow): Promise<Omit<MemberProfileView, 'relation' | 'contactsHidden' | 'shares'>> {
   const [card] = await memberCards(c, tx, [row]);
   const photos = (await visiblePhotos(c, tx, [row.id])).get(row.id) ?? [];
   const connected = await scalar<boolean>(tx, sql`app.connected_to(${row.id})`);

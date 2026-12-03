@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, CheckCircle2, Flag, Heart, LockKeyhole, MapPin, Phone, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, Flag, Heart, LockKeyhole, MapPin, Phone, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import type { MemberProfileView, ProfileView, RelationView } from '@fh/shared';
@@ -23,9 +23,10 @@ import { formatDay } from '@/lib/format';
 import { say, useI18n, type AppTextKey } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
 import { ActingPicker, useActingProfile, withAs } from './acting';
-import { ContactList, usePlaceOf } from './MemberCard';
+import { usePlaceOf } from './MemberCard';
 import { ReportDialog } from './ReportDialog';
 import { SaveButton } from './shortlist';
+import { MySharing, ShareCards } from './shares';
 
 /**
  * Another member's profile (SCREEN-055/056), in the demo's detail markup: header (.m-sheet-header), the photo carousel
@@ -324,25 +325,9 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               </section>
             </TabsContent>
             <TabsContent value="contacts">
-              <div className="m-private-box m-contact-card">
-                {view.contacts ? <CheckCircle2 size={21} aria-hidden="true" /> : <LockKeyhole size={21} aria-hidden="true" />}
-                <div>
-                  <h3>{t('memberPage.contacts')}</h3>
-                  {view.contacts ? (
-                    <ContactList contacts={view.contacts} />
-                  ) : (
-                    <p>
-                      {t(
-                        view.contactsHidden === 'plan_needed'
-                          ? 'memberPage.contacts.plan'
-                          : view.contactsHidden === 'not_allowed'
-                            ? 'connections.hidden.candidate'
-                            : 'memberPage.contacts.afterAccept',
-                      )}
-                    </p>
-                  )}
-                </div>
-              </div>
+              {/* Two cards, two permissions (owner, 2 Dec 2026): each is asked for and granted on its own. */}
+              <ShareCards shares={view.shares} contacts={view.contacts} contactsHidden={view.contactsHidden} name={name} />
+              {view.shares && <MySharing shares={view.shares} name={name} />}
             </TabsContent>
           </Tabs>
         </div>
@@ -501,11 +486,9 @@ function SafetyCard({ view, acting }: { view: MemberProfileView; acting: Profile
 /** Section 4: before sending, the member sees exactly what is shared if both accept. */
 function SendRequestDialog({ acting, receiverId, name, startOpen = false }: { acting: ProfileView; receiverId: string; name: string; startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen);
-  const shared = acting.contacts.filter((contact) => contact.shareWithConnections);
   const photos = usePhotos(acting.id).data ?? [];
   const names = [acting.fields.motherName, acting.fields.fatherName].some(Boolean);
   const { t } = useI18n();
-  const { contactKindLabels, contactPersonLabels, platformLabels } = useLabels();
   const send = useMutation({
     mutationFn: () =>
       post(`/profiles/${acting.id}/interests`, { receiverProfileId: receiverId, confirmSharing: true, idempotencyKey: crypto.randomUUID() }),
@@ -529,18 +512,11 @@ function SendRequestDialog({ acting, receiverId, name, startOpen = false }: { ac
           <DialogDescription>{t('send.body', { name })}</DialogDescription>
         </DialogHeader>
         <ul className="list-disc pl-5 text-sm">
-          {shared.map((contact) => (
-            <li key={contact.id}>
-              {t(acting.management === 'self' ? 'send.item.own' : 'send.item.person', {
-                person: contactPersonLabels[contact.person].toLowerCase(),
-                kind: contact.kind === 'social' && contact.platform ? platformLabels[contact.platform] : contactKindLabels[contact.kind].toLowerCase(),
-                value: contact.value,
-              })}
-            </li>
-          ))}
           {photos.length > 0 && <li>{t('send.photos')}</li>}
           {names && <li>{t('send.names')}</li>}
         </ul>
+        {/* Owner, 2 Dec 2026: contact details and social handles are never part of the match. */}
+        <p className="text-sm">{t('send.contactsLater')}</p>
         <p className="text-sm text-muted-foreground">{t('send.change')}</p>
         {send.isError && <Notice tone="error">{errorMessage(send.error)}</Notice>}
         <DialogFooter>

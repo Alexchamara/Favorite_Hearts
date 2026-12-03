@@ -28,6 +28,8 @@ import type {
   REFUND_REASONS,
   REPORT_CATEGORIES,
   REPORT_STATUSES,
+  SHARE_CATEGORIES,
+  SHARE_STATUSES,
   SOCIAL_PLATFORMS,
   VERIFICATION_STATUSES,
 } from './domain.ts';
@@ -275,6 +277,8 @@ export type MemberProfileView = MemberCard &
     contacts: SharedContact[] | null;
     contactsHidden: ContactsHidden | null;
     relation: RelationView | null;
+    /** While connected: the two permissions both ways (owner, 2 Dec 2026). */
+    shares: ConnectionShares | null;
   };
 
 /** Sections 1 and 4: without an active plan the receiver gets previews only; the sender stays on the server. */
@@ -299,6 +303,23 @@ export type ConnectionView = {
   profile: MemberCard | null;
   contacts: SharedContact[] | null;
   contactsHidden: ContactsHidden | null;
+  shares: ConnectionShares;
+};
+
+/** Where one category of details stands in a connection (owner, 2 Dec 2026); "none" until someone asks or shares. */
+export type ShareState = (typeof SHARE_STATUSES)[number] | 'none';
+export type ShareCategory = (typeof SHARE_CATEGORIES)[number];
+/**
+ * Contact details and social handles, each its own permission: `theirs` is what the other side shares with the acting
+ * profile, `mine` what the acting profile shares with them. `canAsk` / `canGrant`: whether this member may ask for
+ * theirs or decide on mine (the candidate once joined, otherwise the manager).
+ */
+export type ConnectionShares = {
+  connectionId: string;
+  theirs: Record<ShareCategory, ShareState>;
+  mine: Record<ShareCategory, ShareState>;
+  canAsk: boolean;
+  canGrant: boolean;
 };
 
 /**
@@ -363,7 +384,7 @@ export type StaffReportItem = {
 
 /** What staff see when deciding a report: the profile as members see it, with every photo (hidden ones too). */
 export type StaffReportContent = {
-  profile: Omit<MemberProfileView, 'relation' | 'contactsHidden'>;
+  profile: Omit<MemberProfileView, 'relation' | 'contactsHidden' | 'shares'>;
   reportedPhotoId: string | null;
 };
 

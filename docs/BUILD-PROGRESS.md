@@ -2931,3 +2931,39 @@ No migrations.
 ### Not done here
 
 - Sinhala for the new texts.
+
+## spec-8 evidence (3 Dec 2026): contact details and social handles as two permissions
+
+Migrations 0037 (`share_grant`) and 0038 (rules). Not applied to Neon dev.
+
+### What was built
+
+- Nothing contact-related is shared when two members match (D4): the photos unblur and parents' names show, as before.
+  Contact details (phones and emails) and social handles are then two separate permissions, per connection and side.
+- The other side asks for each (`app.request_share`); the profile's candidate, or before the candidate joins its
+  manager, shares, declines or later withdraws each (`app.decide_share`; `app.can_grant_share`). A profile can also
+  share without being asked. Asking again after a decline or withdrawal waits the request cooldown. The decider is
+  emailed when asked ("share_requested").
+- Row-level security: `private_contact` rows show through `app.can_view_contact` (connection, plan, no block, and that
+  category granted). The disclosure log records exactly what each grant or withdrawal shares
+  (`app.shared_categories_for`; the match itself logs only the photos and parents' names); policy version sharing-v2.
+- Connections made before this keep sharing both categories both ways (granted by the migration).
+- Screens: the member page's "Contact & social handles" tab shows two cards, Contact info and Social handles, each with
+  ask / waiting / shared / declined, and "What you share with them" with Share, Decline and Stop sharing; Connected →
+  Shared details shows the same per connection. The send confirmation now lists only photos and parents' names.
+- Texts that said contact details are shared on acceptance were reworded in the app and on the website (help, pricing
+  FAQ, trust page, terms 7.2 and privacy sharing). **The terms and privacy wording changed: for the lawyer's review.**
+
+### Checks
+
+- `npm test`: api 259, website 5, scripts 9, all passing (rewritten: accepting shares no contacts until granted;
+  access rules need the grant; new: ask, decline and wait, proactive share, candidate decides once joined, withdrawal
+  hides at once and is logged). `npm run typecheck`: exit 0. `npm run build:site`: "No problems found."
+- Sandbox walkthrough: Amal and Bina connected; Amal asks for Bina's contact details (card shows "waiting"); Bina sees
+  "Amal asked for these" under Shared details and shares. axe-core: no violations on the member page tab and Shared
+  details (dark).
+
+### Not done here
+
+- Sinhala for the new and changed texts; the lawyer's review of the changed terms and privacy wording; Neon dev
+  migrations (0027–0038 are all pending there).

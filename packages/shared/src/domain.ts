@@ -110,6 +110,12 @@ export const INTEREST_STATUSES = ['pending', 'accepted', 'declined', 'withdrawn'
 export const CONNECTION_END_REASONS = ['withdrawn', 'blocked', 'candidate_takedown', 'account_deleted', 'moderation'] as const;
 /** §4: the log records exactly what was shared and when. */
 export const DISCLOSURE_ACTIONS = ['shared', 'revoked'] as const;
+/**
+ * After both accept (owner, 2 Dec 2026), contact details and social handles are two separate permissions: each side
+ * asks for each one, and the other side grants or declines it, and can withdraw it later.
+ */
+export const SHARE_CATEGORIES = ['contact', 'social'] as const;
+export const SHARE_STATUSES = ['requested', 'granted', 'declined', 'withdrawn'] as const;
 export const REPORT_CATEGORIES = [
   'explicit_content',
   'minor_safety',

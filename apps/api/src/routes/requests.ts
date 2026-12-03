@@ -11,6 +11,7 @@ import {
   engagedSchema,
   sendInterestSchema,
   SHARING_POLICY_VERSION,
+  shareActionSchema,
   shortlistSchema,
   type BlockView,
   type MyReportView,
@@ -24,7 +25,7 @@ import {
 import { block, connection, interest, shortlist } from '../db/schema/connections.ts';
 import { profile } from '../db/schema/members.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
-import { cardsById, scalar, sharedContacts } from '../lib/member-view.ts';
+import { cardsById, connectionShares, scalar, sharedContacts } from '../lib/member-view.ts';
 import { operatedProfile, ownProfileView, rows } from '../lib/profile-view.ts';
 import { requireMember } from '../middleware/session.ts';
 
@@ -137,6 +138,7 @@ profileRequests.get('/:id/connections', async (c) => {
           profile: cards.get(otherId) ?? null,
           contacts,
           contactsHidden: contacts ? null : hasPlan ? 'not_allowed' : 'plan_needed',
+          shares: await connectionShares(tx, conn.id, id, otherId),
         };
       }),
     );
@@ -418,6 +420,28 @@ interests.post('/:id/withdraw', async (c) => {
 export const connections = new Hono<AppEnv>().use(requireMember);
 
 /** Section 4: either side may end a connection at any time; both lose access to each other's details. */
+/**
+ * Contact details and social handles (owner, 2 Dec 2026): ask for the other side's, or grant, decline or withdraw
+ * your own, one category at a time. The database decides who may (app.request_share, app.decide_share).
+ */
+connections.post('/:id/shares', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const input = parse(shareActionSchema, await readJson(c));
+  const shares = await withActor(c, async (tx) => {
+    if (input.action === 'request') {
+      await tx.execute(sql`select app.request_share(${id}, ${input.category}::share_category)`);
+    } else {
+      const decision = input.action === 'grant' ? 'granted' : input.action === 'decline' ? 'declined' : 'withdrawn';
+      await tx.execute(sql`select app.decide_share(${id}, ${input.category}::share_category, ${decision}::share_status)`);
+    }
+    const [conn] = await tx.select().from(connection).where(eq(connection.id, id));
+    const [row] = rows<{ side: string | null }>(await tx.execute(sql`select app.my_side(${id}) as side`));
+    if (!conn || !row?.side) fail(404, 'NOT_FOUND', 'api.notFound');
+    return connectionShares(tx, id, row.side, other(conn, row.side));
+  });
+  return c.json(shares);
+});
+
 connections.post('/:id/end', async (c) => {
   const id = idParam(c.req.param('id'));
   await withActor(c, (tx) => tx.execute(sql`select app.end_connection(${id})`));

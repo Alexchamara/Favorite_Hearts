@@ -1043,3 +1043,53 @@
 .m-compare-aspects .is-unknown > svg {
   color: var(--ui-muted);
 }
+
+/* Contact details and social handles (owner, 2 Dec 2026): two cards, and what this profile shares with them. */
+#favorite-hearts-product .m-app .m-share-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+#favorite-hearts-product .m-app .m-share-cards h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#favorite-hearts-product .m-app .m-my-sharing {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+}
+#favorite-hearts-product .m-app .m-my-sharing h4 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+#favorite-hearts-product .m-app .m-my-sharing ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#favorite-hearts-product .m-app .m-my-sharing li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#favorite-hearts-product .m-app .m-my-sharing li strong,
+#favorite-hearts-product .m-app .m-my-sharing li small {
+  display: block;
+}
+#favorite-hearts-product .m-app .m-my-sharing li small {
+  color: var(--ui-muted);
+}
+#favorite-hearts-product .m-app .m-my-sharing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

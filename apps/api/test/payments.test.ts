@@ -951,3 +951,46 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
     rejected(await viewer.client.get('/api/v1/discover?languages=Klingon'), 400, 'VALIDATION');
   });
 });
+
+describe('contact details and social handles after a match (owner, 2 Dec 2026)', () => {
+  test('asked and granted one at a time; a decline waits; the manager decides until the candidate joins; withdrawals hide at once', async () => {
+    const seeker = await publishedMember('seeker8@example.test', 'Seeker', { gender: 'man', heightCm: 177 });
+    ok(await approve((await paid(seeker, 'starter_1m')).id, 'BOC SHARE-1'));
+    const mother = await verifiedClient('mother8@example.test', 'Mother');
+    const created = ok(await mother.post('/api/v1/profiles', { management: 'manager', relationship: 'mother', authorityDeclared: true }), 201);
+    ok(await mother.patch(`/api/v1/profiles/${created.id}`, { version: created.version, ...base, displayName: 'Mira', gender: 'woman', birthDate: '1996-02-02', heightCm: 158 }));
+    ok(await mother.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'phone', value: nextPhone() }), 201);
+    ok(await mother.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'social', platform: 'instagram', value: 'mira.example' }), 201);
+    ok(await mother.post(`/api/v1/profiles/${created.id}/publish`));
+    const mira: Member = { client: mother, profileId: created.id };
+    ok(await approve((await paid(mira, 'starter_1m')).id, 'BOC SHARE-2'));
+    const asked = ok(await sendRequest(seeker, mira), 201);
+    const { connectionId } = ok(await mother.post(`/api/v1/interests/${asked.id}/accept`));
+    const share = (client: Client, category: string, action: string) => client.post(`/api/v1/connections/${connectionId}/shares`, { category, action });
+    const seen = async () => ok(await seeker.client.get(`/api/v1/discover/${created.id}?as=${seeker.profileId}`)).contacts as { kind: string }[];
+
+    assert.deepEqual(await seen(), []);
+    ok(await share(seeker.client, 'social', 'request'));
+    assert.equal(ok(await share(mother, 'social', 'decline')).mine.social, 'declined');
+    rejected(await share(seeker.client, 'social', 'request'), 409, 'SHARE_ASKED_RECENTLY');
+    // The profile's side can also share without being asked.
+    ok(await share(mother, 'contact', 'grant'));
+    assert.deepEqual((await seen()).map((c) => c.kind), ['phone'], 'contact details only; the social handle stays private');
+
+    // Once the candidate joins, only the candidate decides.
+    ok(await mother.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'email', value: 'mira8@example.test' }), 201);
+    ok(await mother.post(`/api/v1/profiles/${created.id}/invitations`, { channel: 'email', contact: 'mira8@example.test' }), 201);
+    const token = latestInvitationToken(t.outbox, 'mira8@example.test');
+    ok(await t.client().post('/api/v1/invitations/code', { token }));
+    const code = latestCode(t.outbox, 'mira8@example.test');
+    const candidate = await t.client().signIn('mira8@example.test', 'Mira');
+    ok(await candidate.post('/api/v1/invitations/accept', { token, code }));
+    rejected(await share(mother, 'contact', 'withdraw'), 403, 'SHARE_NOT_ALLOWED');
+    ok(await share(candidate, 'contact', 'withdraw'));
+    assert.deepEqual(await seen(), [], 'withdrawn at once');
+    const revoked = await scalar<number>(
+      sql`select count(*)::int as v from disclosure_event where connection_id = ${connectionId} and subject_profile_id = ${created.id} and action = 'revoked'`,
+    );
+    assert.ok(revoked >= 1, 'the withdrawal is logged');
+  });
+});

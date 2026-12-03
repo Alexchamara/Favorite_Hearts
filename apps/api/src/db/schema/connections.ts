@@ -10,6 +10,8 @@ import {
   INTEREST_STATUSES,
   REPORT_CATEGORIES,
   REPORT_STATUSES,
+  SHARE_CATEGORIES,
+  SHARE_STATUSES,
 } from '@fh/shared';
 import { user } from './auth.ts';
 import { at, createdAt } from './columns.ts';
@@ -20,6 +22,8 @@ export const connectionEndReason = pgEnum('connection_end_reason', CONNECTION_EN
 export const disclosureAction = pgEnum('disclosure_action', DISCLOSURE_ACTIONS);
 export const reportCategory = pgEnum('report_category', REPORT_CATEGORIES);
 export const reportStatus = pgEnum('report_status', REPORT_STATUSES);
+export const shareCategory = pgEnum('share_category', SHARE_CATEGORIES);
+export const shareStatus = pgEnum('share_status', SHARE_STATUSES);
 
 export const interest = pgTable(
   'interest',
@@ -173,4 +177,30 @@ export const report = pgTable(
     check('report_detail_length', sql`char_length(${t.detail}) <= 1000`),
     check('report_staff_note_length', sql`char_length(${t.staffNote}) <= 1000`),
   ],
+);
+
+/**
+ * Contact details and social handles after a match (owner, 2 Dec 2026): one row per connection, profile whose details
+ * they are, and category. The other side asks; the profile's candidate (or, before the candidate joins, its manager)
+ * grants or declines, and can withdraw later. Connections made before 2 Dec 2026 start granted.
+ */
+export const shareGrant = pgTable(
+  'share_grant',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => connection.id, { onDelete: 'cascade' }),
+    ownerProfileId: uuid('owner_profile_id')
+      .notNull()
+      .references(() => profile.id, { onDelete: 'cascade' }),
+    category: shareCategory('category').notNull(),
+    status: shareStatus('status').notNull(),
+    requestedAt: at('requested_at'),
+    requestedByUserId: text('requested_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    decidedAt: at('decided_at'),
+    decidedByUserId: text('decided_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('share_grant_one_idx').on(t.connectionId, t.ownerProfileId, t.category)],
 );
