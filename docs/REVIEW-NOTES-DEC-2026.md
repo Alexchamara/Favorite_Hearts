@@ -1,0 +1,120 @@
+# Owner's review notes, December 2026
+
+The owner's "UI/UX Review & Feedback Notes" (`fullnotes.pdf`, transcribed from notebook pages IMG_6014–6018 and
+IMG_6049–6057) reviewed the member app after the spec-0…spec-8 work. Work runs on branch
+`feat/review-notes-dec-2026` (from `feat/spec-dec-2026` at `a57175c`) in phases fb-0…fb-7. Each phase ends with a
+commit, an annotated `fb-N` tag and a stop for review. Nothing is pushed or migrated on Neon unless asked.
+
+## Decisions (7 Dec 2026)
+
+Recorded in [OWNER-DECISIONS.md](OWNER-DECISIONS.md).
+
+| # | Decision |
+| --- | --- |
+| D-R1 | Contact details are shared with both sides as soon as they accept each other. Social handles keep the ask-and-allow permission. |
+| D-R2 | Caste comes from one drafted list, used in profile setup and the Discover filter, with "Other" and "Prefer not to say"; owner, Sinhala reviewer and lawyer check it. |
+| D-R3 | Contact us always shows Facebook, YouTube and TikTok cards; each reads "Coming soon" until its URL is set. |
+
+Defaults taken with the plan (change any on request):
+
+- A self-managed profile reads "Your verification" where a managed one reads "Manager verification".
+- "Candidate verified" is renamed "Candidate selfie verified" (same meaning).
+- A locked item in the floating menu explains why and links to Trust & access or the Plan page.
+- Income stays in About; relocation moves to the Culture & family section.
+
+## Left open by the owner
+
+- Candidate verification stays unchecked: it needs hosting to try end to end.
+- The Reporting feature still needs the owner's check.
+
+## Checklist
+
+Status: `todo`, `done` (with the phase tag), or a note.
+
+### 01. Profile creation, Step 5
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 1.1 | Align the letter card: name, then small location, profession and tags | fb-2 | todo |
+| 1.2 | Profile card background matches the scrollable area | fb-2 | todo |
+| 1.3 | Edit buttons as icons only, at the right of each heading | fb-2 | todo |
+| 1.4 | Contact info says whose it is | fb-1, fb-2 | todo |
+| 1.5 | Social handles with their logos | fb-1, fb-2 | todo |
+
+### 02. Trust & access
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 2.1 | Page name "Trust & access" top left | fb-2 | todo |
+| 2.2 | "Manager verification" heading; "Phone check", "Manager's identity document" | fb-2 | todo |
+| 2.3 | "Invite the candidate"; second heading "{name}'s contact information" | fb-2 | todo |
+| 2.4 | Candidate contact info editable with Edit and Save | fb-2 | todo |
+| 2.5 | Badge order: manager, consent, identity, selfie; selfie needs the document | fb-2 | todo |
+| 2.6 | A distinct, bigger icon per badge so the grey, half and full states read clearly | fb-2 | todo |
+| 2.7 | "Boost your profile" card aligned like the plan cards | fb-2 | todo |
+
+### Privacy & safety
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 3.1 | Blocked accounts first, then reported accounts | fb-3 | todo |
+| 3.2 | Blocked card adds age and location in small text | fb-3 | todo |
+
+### 08. Discover
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 8.1 | Boost as an icon button on the right; "Your preferences" on the left | fb-4 | todo |
+| 8.2 | Featured profiles carousel missing | fb-4 | todo |
+| 8.3 | Boosted profiles section missing | fb-4 | todo |
+| 8.4 | Age from/to as scrollable lists | fb-4 | todo |
+| 8.5 | Height from/to as lists in feet and cm | fb-4 | todo |
+| 8.6 | Languages as a multiple choice | fb-4 | todo |
+| 8.7 | Caste as a dropdown list | fb-1, fb-4 | todo |
+
+### 09. Profile card (feed)
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 9.1 | Activity tags under the photo, left aligned; blinking yellow online dot | fb-4 | todo |
+| 9.2 | Shared values score at the card's normal size | fb-4 | todo |
+| 9.3 | Value tags not displayed | fb-4 | todo |
+| 9.4 | "Send interest" button wide enough | fb-4 | todo |
+| 9.5 | Featured and Boosted badges top left, own colours; standard cards white, no icon | fb-4 | todo |
+
+### 10. Compare profiles
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 10.1 | Name and age bigger; location and profession small under them | fb-5 | todo |
+| 10.2 | Quick summary as a left-aligned paragraph, names bold, details in italics | fb-5 | todo |
+
+### 11. Full profile
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 11.1 | About: smaller Shortlist button, no text, at the bottom before the safety card | fb-6 | todo |
+| 11.2 | About: Send interest next to Shortlist | fb-6 | todo |
+| 11.3 | About: income stays; relocation moves to Culture & family | fb-6 | todo |
+| 11.4 | Safety card smaller, no heading icon, red Block button | fb-6 | todo |
+| 11.5 | Family & values: parents' professions always, names locked and blurred until accepted | fb-6 | todo |
+| 11.6 | Family & values: Shortlist, Send interest and safety card at the end | fb-6 | todo |
+| 11.7 | Contact & social handles: no phone icon or @ before the headings | fb-6 | todo |
+| 11.8 | Contact details after acceptance; social handles by separate permission (D-R1) | fb-6 | todo |
+| 11.9 | Contact & social handles: Shortlist, Send interest and safety card at the end | fb-6 | todo |
+
+### 12. Contact us and the floating menu
+
+| # | Note | Phase | Status |
+| --- | --- | --- | --- |
+| 12.1 | Facebook, YouTube and TikTok cards with logos; number and address in the call and email cards | fb-1, fb-7 | todo |
+| 12.2 | Remove "Help and policies" | fb-7 | todo |
+| 12.3 | Counts on Shortlist, Connected and Interests (sent) in the floating menu | fb-7 | todo |
+| 12.4 | Interests and Connected locked before verification; Connected locked until a plan | fb-7 | todo |
+
+## Phase log
+
+### fb-0 Records
+
+Decisions D-R1…D-R3 and the badge, contact-page and floating-menu rules added to OWNER-DECISIONS; the caste list and
+automatic contact sharing added to LEGAL-REVIEW; this checklist written.
