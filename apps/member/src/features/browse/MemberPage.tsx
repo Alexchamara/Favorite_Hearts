@@ -291,7 +291,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                     [t('details.drinking'), label(labels.habitLabels, view.drinking)],
                     [t('details.children'), label(labels.childrenLabels, view.childrenPlan)],
                     [t('details.community'), label(labels.communityLabels, view.communityOpenness)],
-                    [t('memberPage.casteShared'), view.caste],
+                    [t('memberPage.casteShared'), view.caste ? suggestionLabel(t, 'caste', view.caste) : null],
                   ]}
                 />
               </section>

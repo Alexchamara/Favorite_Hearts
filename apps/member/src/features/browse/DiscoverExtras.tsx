@@ -63,7 +63,7 @@ export function ActiveFilters({ applied, search, onRemove }: { applied: Applied;
       text: t('browse.chip.height', { range: range(applied.heightMin ?? '', applied.heightMax ?? '', (v) => formatHeight(t, Number(v))) }),
     });
   }
-  const single: [string, AppTextKey, Record<string, string> | 'language' | 'text'][] = [
+  const single: [string, AppTextKey, Record<string, string> | 'language' | 'caste'][] = [
     ['maritalStatus', 'details.marital', labels.maritalLabels],
     ['motherTongue', 'details.motherTongue', 'language'],
     ['religion', 'details.religion', labels.religionLabels],
@@ -73,7 +73,7 @@ export function ActiveFilters({ applied, search, onRemove }: { applied: Applied;
     ['relocation', 'details.relocation', labels.relocationLabels],
     ['communityOpenness', 'details.community', labels.communityLabels],
     ['familyInvolvement', 'details.involvement', labels.involvementLabels],
-    ['caste', 'details.caste', 'text'],
+    ['caste', 'details.caste', 'caste'],
     ['diet', 'details.diet', labels.dietLabels],
     ['smoking', 'details.smoking', labels.habitLabels],
     ['drinking', 'details.drinking', labels.habitLabels],
@@ -82,8 +82,8 @@ export function ActiveFilters({ applied, search, onRemove }: { applied: Applied;
     const value = applied[key];
     if (!value) continue;
     const shown =
-      values === 'text'
-        ? value
+      values === 'caste'
+        ? suggestionLabel(t, 'caste', value)
         : values === 'language'
           ? value.split(',').map((language) => suggestionLabel(t, 'spokenLanguage', language)).join(', ')
           : pick(values, value);

@@ -67,6 +67,7 @@ export const PROFILE_VALUES = [
 export const CONTACT_PERSONS = ['candidate', 'manager'] as const;
 export const CONTACT_KINDS = ['phone', 'email', 'social'] as const;
 export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'linkedin', 'tiktok', 'youtube', 'x', 'website'] as const;
+export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
 export const MAX_SOCIAL_LINKS = 7;
 /** §6: up to 5 photos per profile, one of them the cover. */
 export const MAX_PHOTOS = 5;

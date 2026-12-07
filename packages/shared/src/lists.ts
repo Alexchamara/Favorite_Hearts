@@ -63,6 +63,17 @@ export const SPOKEN_LANGUAGES = [
   'Thai', 'Turkish', 'Ukrainian', 'Vietnamese',
 ] as const;
 
+/**
+ * Caste or community (owner, 7 Dec 2026, D-R2): one list for profile setup and the Discover filter. A developer's draft
+ * for the owner, the Sinhala reviewer and the lawyer to check (LEGAL-REVIEW item 4). The stored value is the English
+ * word; a value outside the list (typed before the list existed, or under "Other") is kept and shown as written, and
+ * the filter still matches it exactly (case aside).
+ */
+export const CASTES = [
+  'Govigama', 'Karava', 'Salagama', 'Durava', 'Navandanna', 'Wahumpura', 'Bathgama', 'Berava', 'Hunu', 'Hena',
+  'Kumbal', 'Vellalar', 'Karaiyar', 'Koviyar', 'Mukkuvar', 'Thimilar',
+] as const;
+
 /** The catalogue key part for a list value: "Civil engineer" → civil_engineer. */
 export const listKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 

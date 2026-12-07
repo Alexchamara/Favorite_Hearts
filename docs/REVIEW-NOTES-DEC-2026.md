@@ -118,3 +118,15 @@ Status: `todo`, `done` (with the phase tag), or a note.
 
 Decisions D-R1…D-R3 and the badge, contact-page and floating-menu rules added to OWNER-DECISIONS; the caste list and
 automatic contact sharing added to LEGAL-REVIEW; this checklist written.
+
+### fb-1 Shared pieces
+
+- `apps/member/src/components/brand-icons.tsx`: `BrandIcon` for Facebook, Instagram, LinkedIn, TikTok, YouTube, X,
+  WhatsApp (website: lucide Globe), in brand colours or the text colour. Used from fb-2 on.
+- `contactOwners()` / `contactOwnerLabel()` in `features/profile/options.ts`: "Nimali’s phone", "Mother’s email",
+  "Mother’s Instagram" (text `contact.owner`). Used from fb-2 on.
+- `CASTES` in `packages/shared/src/lists.ts` (16 draft names, labels `option.caste.*`, Sinhala blank in the waiting
+  list). Profile setup's caste field is now a list with "Other" (typed); a stored value outside the list opens as
+  "Other" with its text. Caste is shown through the list's labels on the profile, Step 5 and the filter chip.
+- Checks: typecheck clean; `npm test` 259 API tests and the text tests pass. Sandbox: Chathu's stored "Govigama"
+  opens selected; "Other" shows the typed field.

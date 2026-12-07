@@ -49,7 +49,7 @@ export function profileFacts(t: Translate, labels: LabelSet, countryName: (code:
       [t('details.children'), pick(labels.childrenLabels, f.childrenPlan)],
       [t('details.involvement'), pick(labels.involvementLabels, f.familyInvolvement)],
       [t('details.community'), pick(labels.communityLabels, f.communityOpenness)],
-      [t('details.caste'), f.caste?.value ?? null],
+      [t('details.caste'), f.caste?.value ? suggestionLabel(t, 'caste', f.caste.value) : null],
     ] as Fact[],
     family: [
       [t('details.motherName'), f.motherName],

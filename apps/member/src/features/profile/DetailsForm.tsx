@@ -7,7 +7,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ageOn, EDUCATION_LEVELS, HOBBIES, OCCUPATIONS, PARENT_OCCUPATIONS, PROFILE_VALUES, profileEditSchema, SPOKEN_LANGUAGES, type ProfileFields, type ProfileView } from '@fh/shared';
+import { ageOn, canonical, CASTES, EDUCATION_LEVELS, HOBBIES, OCCUPATIONS, PARENT_OCCUPATIONS, PROFILE_VALUES, profileEditSchema, SPOKEN_LANGUAGES, listKey, type ProfileFields, type ProfileView } from '@fh/shared';
 import { ComboboxField } from '@/components/form/combobox';
 import { CountryCombobox } from '@/components/form/country-combobox';
 import { CheckboxField, ChipPicker, Field, ListField, SelectField, TextAreaField, TextField } from '@/components/form/fields';
@@ -390,13 +390,19 @@ function Family({ profile, flow }: { profile: ProfileView; flow: Flow }) {
   );
 }
 
+/** The caste picker's "Other" choice; never stored. */
+const OTHER = '__other';
+const isListed = (list: readonly string[], value: string) => list.some((entry) => listKey(entry) === listKey(value));
+
 function Lifestyle({ profile, flow }: { profile: ProfileView; flow: Flow }) {
   // Owner, 20 Nov 2026: required, in this order: diet, drinking, smoking, children, family involvement, community, caste.
   const f = useStep(profile, ['diet', 'drinking', 'smoking', 'childrenPlan', 'familyInvolvement', 'communityOpenness']);
   const savedCaste = profile.fields.caste?.value ?? '';
   // Section 6: "prefer not to say" is an explicit choice, and the default.
   const [share, setShare] = useState<'prefer_not' | 'share'>(savedCaste ? 'share' : 'prefer_not');
+  // Owner, 7 Dec 2026 (D-R2): picked from the caste list; "Other", or a value typed before the list, is typed.
   const [caste, setCaste] = useState(savedCaste);
+  const [otherCaste, setOtherCaste] = useState(Boolean(savedCaste) && !isListed(CASTES, savedCaste));
   const [consent, setConsent] = useState(Boolean(savedCaste));
   const wanted = share === 'share' ? caste.trim() : '';
   const casteChanged = wanted !== savedCaste;
@@ -442,14 +448,27 @@ function Lifestyle({ profile, flow }: { profile: ProfileView; flow: Flow }) {
         ))}
         {share === 'share' && (
           <>
-            <TextField
+            <SelectField
               label={t('details.caste.label')}
               hint={t('details.caste.hint')}
-              maxLength={80}
-              value={caste}
-              onChange={setCaste}
-              error={f.errors.caste ?? f.errors['caste.value']}
+              value={otherCaste ? OTHER : canonical(CASTES, caste)}
+              onChange={(value) => {
+                const other = value === OTHER;
+                setOtherCaste(other);
+                setCaste(other ? (isListed(CASTES, caste) ? '' : caste) : value);
+              }}
+              options={[...listOptions(t, 'caste', CASTES), { value: OTHER, label: t('details.caste.other') }]}
+              error={otherCaste ? undefined : (f.errors.caste ?? f.errors['caste.value'])}
             />
+            {otherCaste && (
+              <TextField
+                label={t('details.caste.otherLabel')}
+                maxLength={80}
+                value={caste}
+                onChange={setCaste}
+                error={f.errors.caste ?? f.errors['caste.value']}
+              />
+            )}
             <CheckboxField
               checked={consent}
               onChange={setConsent}

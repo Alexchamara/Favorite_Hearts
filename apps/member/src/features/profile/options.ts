@@ -108,6 +108,39 @@ export function managerTag(
     : t('memberPage.selfManaged');
 }
 
+/** Whose a contact is, in plain words: the candidate's name, and the manager by relationship ("Mother"). */
+export type ContactOwners = { candidate: string; manager: string };
+
+/** The owners of a profile's own contacts, for the profile's people (Step 5, Trust & access). */
+export function contactOwners(
+  labels: Pick<LabelSet, 'contactPersonLabels' | 'relationshipLabels'>,
+  profile: { fields: { displayName?: string | null }; manager: { relationship: keyof LabelSet['relationshipLabels'] } | null },
+): ContactOwners {
+  return {
+    candidate: profile.fields.displayName?.trim() || labels.contactPersonLabels.candidate,
+    manager: profile.manager ? labels.relationshipLabels[profile.manager.relationship] : labels.contactPersonLabels.manager,
+  };
+}
+
+/**
+ * A contact labelled with whose it is (owner's review notes, 7 Dec 2026): "Nimali’s phone", "Mother’s email",
+ * "Mother’s Instagram", instead of "Phone" alone.
+ */
+export function contactOwnerLabel(
+  t: Translate,
+  labels: Pick<LabelSet, 'contactKindLabels' | 'platformLabels'>,
+  owners: ContactOwners,
+  contact: { person: keyof ContactOwners; kind: keyof LabelSet['contactKindLabels']; platform: keyof LabelSet['platformLabels'] | null },
+): string {
+  const what =
+    contact.kind === 'social' && contact.platform && contact.platform !== 'website'
+      ? labels.platformLabels[contact.platform]
+      : contact.kind === 'social' && contact.platform
+        ? labels.platformLabels[contact.platform].toLowerCase()
+        : labels.contactKindLabels[contact.kind].toLowerCase();
+  return t('contact.owner', { owner: owners[contact.person], what });
+}
+
 /**
  * Spoken languages, occupations, hobbies and education come from the shared lists (@fh/shared lists.ts); Sri Lankan
  * districts are suggestions for the region. The stored value is the English word (or the education key); only the
@@ -121,7 +154,7 @@ export const SRI_LANKA_DISTRICTS = [
   'Mullaitivu', 'Nuwara Eliya', 'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya',
 ];
 
-type SuggestionList = 'spokenLanguage' | 'district' | 'occupation' | 'hobby' | 'education';
+type SuggestionList = 'spokenLanguage' | 'district' | 'occupation' | 'hobby' | 'education' | 'caste';
 
 /** A stored list value in the reader's words when it is one of the list's, otherwise as written. */
 export function suggestionLabel(t: Translate, list: SuggestionList, value: string): string {
