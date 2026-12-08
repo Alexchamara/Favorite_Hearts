@@ -26,13 +26,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { toast } from 'sonner';
 import { LANGUAGE_NAMES } from '@fh/shared';
 import { useToastRoot } from '@/components/toast-host';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { put } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { useAccountLanguage, useI18n, type AppTextKey } from '@/lib/i18n';
-import { keys, resetSession, useMe, useMyCases, useProfiles } from '@/lib/queries';
+import { keys, resetSession, useConnections, useMe, useMyCases, usePlan, useProfiles, useSent, useShortlist } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -40,8 +41,9 @@ import site from '../../../website/site.config.json';
 
 // The official support channels are the website's (apps/website/site.config.json; owner, 30 Oct 2026), so the app and
 // the website always show the same ones (audit X06). The one number takes WhatsApp messages and calls.
-const phoneDigits = site.telephone.replace(/\D/g, '');
-const phoneLabel = site.telephone.startsWith('+94')
+export const phoneDigits = site.telephone.replace(/\D/g, '');
+/** The support number as people in Sri Lanka write it (076 676 9894). */
+export const phoneLabel = site.telephone.startsWith('+94')
   ? `0${phoneDigits.slice(2)}`.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3')
   : site.telephone;
 
@@ -251,38 +253,93 @@ function MenuItem({ to, href, external, Icon, label, count }: { to?: string; hre
   );
 }
 
+type DockKey = 'discover' | 'requests' | 'connections' | 'shortlist' | 'profiles';
+
 /** Where the dock item belongs: other members' pages are part of Discover, each profile of Profiles. */
-const DOCK: { to: string; label: AppTextKey; Icon: LucideIcon; match: (path: string) => boolean }[] = [
-  { to: '/browse', label: 'layout.dock.discover', Icon: Compass, match: (path) => path.startsWith('/browse') || path.startsWith('/members/') },
-  { to: '/requests', label: 'layout.dock.requests', Icon: Heart, match: (path) => path.startsWith('/requests') },
-  { to: '/connections', label: 'layout.dock.connections', Icon: Users, match: (path) => path.startsWith('/connections') },
-  { to: '/shortlist', label: 'layout.dock.shortlist', Icon: Bookmark, match: (path) => path.startsWith('/shortlist') },
-  { to: '/', label: 'layout.dock.profiles', Icon: UserRound, match: (path) => path === '/' || path.startsWith('/profiles/') },
+const DOCK: { key: DockKey; to: string; label: AppTextKey; Icon: LucideIcon; match: (path: string) => boolean }[] = [
+  { key: 'discover', to: '/browse', label: 'layout.dock.discover', Icon: Compass, match: (path) => path.startsWith('/browse') || path.startsWith('/members/') },
+  { key: 'requests', to: '/requests', label: 'layout.dock.requests', Icon: Heart, match: (path) => path.startsWith('/requests') },
+  { key: 'connections', to: '/connections', label: 'layout.dock.connections', Icon: Users, match: (path) => path.startsWith('/connections') },
+  { key: 'shortlist', to: '/shortlist', label: 'layout.dock.shortlist', Icon: Bookmark, match: (path) => path.startsWith('/shortlist') },
+  { key: 'profiles', to: '/', label: 'layout.dock.profiles', Icon: UserRound, match: (path) => path === '/' || path.startsWith('/profiles/') },
 ];
 
-/** The demo's floating dock: buttons, the current one marked selected and aria-current. */
+type Lock = { note: AppTextKey; action: AppTextKey; to: string };
+
+/**
+ * What the dock counts and locks for the profile being acted for (owner's review notes, 7 Dec 2026): sent interests
+ * still waiting, open connections and the shortlist; Interests and Connected locked until the account's verification
+ * is approved, then Connected locked while the profile has no active plan (contact details need one, decision O03).
+ */
+function useDockState(as: string | null) {
+  const profiles = useProfiles();
+  const usable = (profiles.data ?? []).filter((profile) => profile.status !== 'deleted');
+  const acting = usable.find((profile) => profile.id === as) ?? usable.find((profile) => profile.status === 'published' && profile.me.canManageInterests) ?? usable[0] ?? null;
+  const id = acting?.status === 'published' ? acting.id : '';
+  const sent = useSent(id);
+  const connections = useConnections(id);
+  const shortlist = useShortlist(id || null);
+  const plan = usePlan(id);
+  const unverified = useVerificationNeeded();
+  const counts: Partial<Record<DockKey, number>> = {
+    requests: sent.data?.filter((interest) => interest.status === 'pending').length,
+    connections: connections.data?.length,
+    shortlist: shortlist.data?.items.length,
+  };
+  const verifyLock: Lock = { note: 'layout.dock.lockedVerify', action: 'layout.dock.lockedVerifyAction', to: '/verify' };
+  const locks: Partial<Record<DockKey, Lock>> = unverified
+    ? { requests: verifyLock, connections: verifyLock }
+    : plan.data && !plan.data.active && acting
+      ? { connections: { note: 'layout.dock.lockedPlan', action: 'layout.dock.lockedPlanAction', to: `/profiles/${acting.id}/plan` } }
+      : {};
+  return { counts, locks };
+}
+
+/**
+ * The demo's floating dock: buttons, the current one marked selected and aria-current. A count sits on the icon; a
+ * locked item stays focusable (aria-disabled) and, pressed, says why with a link to what opens it.
+ */
 function Dock() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   // Keep the profile being acted for when moving between Discover, Requests and Connected.
   const as = new URLSearchParams(search).get('as');
+  const { counts, locks } = useDockState(as);
   return (
     <nav className="m-primary-nav m-floating-nav" aria-label={t('layout.mainNav')}>
-      {DOCK.map(({ to, label, Icon, match }) => {
+      {DOCK.map(({ key, to, label, Icon, match }) => {
         const current = match(pathname);
+        const lock = locks[key];
+        const count = lock ? 0 : (counts[key] ?? 0);
         return (
           <button
             key={to}
             type="button"
             aria-current={current ? 'page' : undefined}
-            className={current ? 'selected' : undefined}
-            onClick={() => navigate(as && to !== '/' ? `${to}?as=${as}` : to)}
+            aria-disabled={lock ? true : undefined}
+            className={cn(current && 'selected', lock && 'is-locked')}
+            onClick={() => {
+              if (!lock) return navigate(as && to !== '/' ? `${to}?as=${as}` : to);
+              toast(t(lock.note), { id: 'dock-lock', action: { label: t(lock.action), onClick: () => navigate(lock.to) } });
+            }}
           >
             <span className="m-dock-icon">
               <Icon size={22} aria-hidden="true" />
+              {lock && (
+                <span className="m-dock-lock" aria-hidden="true">
+                  <LockKeyhole size={11} />
+                </span>
+              )}
+              {count > 0 && (
+                <b className="m-dock-count" aria-hidden="true">
+                  {count > 99 ? '99+' : count}
+                </b>
+              )}
             </span>
             <span>{t(label)}</span>
+            {lock && <span className="sr-only">, {t('layout.dock.locked')}</span>}
+            {count > 0 && <span className="sr-only"> ({count})</span>}
           </button>
         );
       })}

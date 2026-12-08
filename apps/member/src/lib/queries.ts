@@ -201,6 +201,7 @@ export function useSent(profileId: string) {
   return useQuery({
     queryKey: keys.sent(profileId),
     queryFn: async () => (await api<{ interests: SentInterestView[] }>(`/profiles/${profileId}/interests?box=sent`)).interests,
+    enabled: Boolean(profileId),
   });
 }
 
@@ -245,7 +246,8 @@ export function useShortlist(profileId: string | null) {
 }
 
 export function usePlan(profileId: string) {
-  return useQuery({ queryKey: keys.plan(profileId), queryFn: () => api<PlanUsage>(`/profiles/${profileId}/plan`) });
+  // The floating dock asks before it knows a published profile.
+  return useQuery({ queryKey: keys.plan(profileId), queryFn: () => api<PlanUsage>(`/profiles/${profileId}/plan`), enabled: Boolean(profileId) });
 }
 
 export function usePhotos(profileId: string) {

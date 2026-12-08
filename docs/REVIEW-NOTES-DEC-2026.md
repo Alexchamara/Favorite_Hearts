@@ -107,10 +107,10 @@ Status: `todo`, `done` (with the phase tag), or a note.
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 12.1 | Facebook, YouTube and TikTok cards with logos; number and address in the call and email cards | fb-1, fb-7 | todo |
-| 12.2 | Remove "Help and policies" | fb-7 | todo |
-| 12.3 | Counts on Shortlist, Connected and Interests (sent) in the floating menu | fb-7 | todo |
-| 12.4 | Interests and Connected locked before verification; Connected locked until a plan | fb-7 | todo |
+| 12.1 | Facebook, YouTube and TikTok cards with logos; number and address in the call and email cards | fb-1, fb-7 | done |
+| 12.2 | Remove "Help and policies" | fb-7 | done |
+| 12.3 | Counts on Shortlist, Connected and Interests (sent) in the floating menu | fb-7 | done |
+| 12.4 | Interests and Connected locked before verification; Connected locked until a plan | fb-7 | done |
 
 ## Phase log
 
@@ -227,3 +227,22 @@ automatic contact sharing added to LEGAL-REVIEW; this checklist written.
 - Checks: typecheck clean; `npm test` all pass. Sandbox: Bina sent interest to Amal, Amal accepted, Bina's phone showed
   at once on Amal's Contact tab with social still "Ask"; locked names before, real names after. Phone width and dark
   theme checked. axe: no new violations (the page view's h1 → h3 heading jump is older than fb-6).
+
+### fb-7 Contact us and the floating menu
+
+- `ContactPage.tsx`: WhatsApp and Call us show the number (076 676 9894), Email the address. Facebook, YouTube and
+  TikTok always follow Email with their brand logos (`BrandIcon`); without an address in
+  `apps/website/site.config.json` the button is a disabled "Coming soon" (D-R3). Instagram shows only once its address
+  is set. "Help and policies" is gone from the page, with its CSS and its text (`contact.policies`). Logged-in members
+  no longer have a link to the Help, Terms and Privacy pages in the app; the sign-in page footer still has them.
+- Floating menu (`layout.tsx` `Dock`): a count on the icon for Interests (sent requests still waiting), Connected (open
+  connections) and Shortlist, for the profile being acted for; read as "(n)" by screen readers.
+- Locks: until the account's verification is approved, Interests and Connected are locked; once verified, Connected is
+  locked while the profile has no active plan. A locked item is dimmed with a small lock, stays focusable
+  (`aria-disabled`, read as "locked"), and pressed shows a note with a button: "Interests and Connected open once your
+  verification is approved." → Trust & access, or "Connected opens with an active plan." → See plans (the profile's
+  plan page). Only the menu is locked; the pages themselves are unchanged.
+- Checks: typecheck clean; `npm test` all pass. Sandbox: Contact us in light and dark, phone width, axe clean. Amal
+  (starter plan): Connected 1 and Shortlist 1, nothing locked. Chathu (no plan): Connected locked; pressing it shows
+  the note and "See plans" opens Chathu's plan page. The before-verification lock was not seen in the sandbox (all four
+  test members are verified); it uses the same check as the menu's verification badge.

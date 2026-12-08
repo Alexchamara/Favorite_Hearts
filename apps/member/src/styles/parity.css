@@ -637,25 +637,24 @@
   color: var(--ui-muted);
 }
 
-/* Contact us (2 Dec 2026): help and the policies, moved here from the menu. */
-#favorite-hearts-product .m-app .m-contact-policies {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 22px;
-  margin-top: 18px;
+/* Contact us (owner's review notes, 7 Dec 2026): the number or address in its card, brand logos in their own colours
+   (TikTok's in the text colour), and "Coming soon" on a channel without an address yet (D-R3). */
+#favorite-hearts-product .m-app .m-support-grid .m-support-value {
+  min-height: 0;
+  margin: -4px 0 14px;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
 }
-#favorite-hearts-product .m-app .m-contact-policies h2 {
-  flex-basis: 100%;
-  margin: 0;
-  font: 650 1rem/1.4 var(--font-sans, inherit);
+#favorite-hearts-product:not(#fh-parity) .m-app .m-support-grid > section > svg.m-brand-icon[data-brand='tiktok'] {
+  color: var(--ui-text);
 }
-#favorite-hearts-product .m-app .m-contact-policies a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+#favorite-hearts-product:not(#fh-parity) .m-app .m-support-grid .m-support-soon:disabled {
+  opacity: 1;
+  cursor: default;
+  color: var(--ui-muted) !important;
+  border-style: dashed !important;
 }
 
 /* The profile page's contact and social channels (owner, 2 Dec 2026): edited in place, the two panels without their
@@ -1342,4 +1341,49 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* The floating dock's counts and locks (owner's review notes, 7 Dec 2026): a small count on the icon's corner, and a
+   lock badge on Interests and Connected while they are closed, the item dimmed but still focusable. */
+#favorite-hearts-product .m-app .m-floating-nav .m-dock-icon {
+  position: relative;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-floating-nav .m-dock-count {
+  position: absolute;
+  top: -5px;
+  right: -9px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--ui-purple);
+  color: var(--ui-on-purple) !important;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--ui-surface);
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-floating-nav .m-dock-lock {
+  position: absolute;
+  right: -6px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--ui-surface);
+  color: var(--ui-muted) !important;
+  box-shadow: 0 0 0 1px var(--ui-line);
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-floating-nav button.is-locked {
+  cursor: default;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-floating-nav button.is-locked .m-dock-icon > svg {
+  opacity: 0.55;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-floating-nav .m-dock-lock svg {
+  width: 11px;
+  height: 11px;
 }
