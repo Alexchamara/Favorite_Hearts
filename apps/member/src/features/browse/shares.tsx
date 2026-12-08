@@ -1,10 +1,12 @@
 /**
- * Contact details and social handles after a match (owner, 2 Dec 2026): two separate permissions. `ShareCards` shows
+ * Contact details and social handles after a match (owner, 2 Dec 2026). Since D-R1 (7 Dec 2026) contact details are
+ * granted both ways on acceptance and can be withdrawn and asked for again; social handles keep their own ask and
+ * grant. `ShareCards` shows
  * the other side's two cards on their profile (ask, waiting, shared, declined); `MySharing` lets the profile's
  * candidate (or, before the candidate joins, its manager) share, decline or withdraw its own, one at a time.
  */
 import { useMutation } from '@tanstack/react-query';
-import { AtSign, CheckCircle2, Clock, LockKeyhole, Phone } from 'lucide-react';
+import { CheckCircle2, Clock, LockKeyhole } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ConnectionShares, ContactsHidden, ShareCategory, ShareState, SharedContact } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
@@ -14,10 +16,7 @@ import { say, useI18n } from '@/lib/i18n';
 import { refreshRelations } from '@/lib/queries';
 import { ContactList } from './MemberCard';
 
-const CATEGORIES: { category: ShareCategory; Icon: typeof Phone }[] = [
-  { category: 'contact', Icon: Phone },
-  { category: 'social', Icon: AtSign },
-];
+const CATEGORIES: ShareCategory[] = ['contact', 'social'];
 
 const inCategory = (contacts: SharedContact[], category: ShareCategory) =>
   contacts.filter((contact) => (category === 'social') === (contact.kind === 'social'));
@@ -50,18 +49,25 @@ export function ShareCards({
   const act = useShareAction(shares?.connectionId ?? null);
   return (
     <div className="m-share-cards">
-      {CATEGORIES.map(({ category, Icon }) => {
+      {CATEGORIES.map((category) => {
         const state: ShareState = shares?.theirs[category] ?? 'none';
         const shown = contacts && state === 'granted' ? inCategory(contacts, category) : null;
         return (
           <section key={category} className="m-private-box m-contact-card" aria-labelledby={`share-${category}`}>
             {shown ? <CheckCircle2 size={21} aria-hidden="true" /> : state === 'requested' ? <Clock size={21} aria-hidden="true" /> : <LockKeyhole size={21} aria-hidden="true" />}
             <div>
-              <h3 id={`share-${category}`}>
-                <Icon size={15} aria-hidden="true" /> {t(`shares.title.${category}`)}
-              </h3>
+              {/* No icon before the heading (owner's review notes, 7 Dec 2026). */}
+              <h3 id={`share-${category}`}>{t(`shares.title.${category}`)}</h3>
               {!shares ? (
-                <p>{t(contactsHidden === 'plan_needed' ? 'memberPage.contacts.plan' : 'memberPage.contacts.afterAccept')}</p>
+                <p>
+                  {t(
+                    contactsHidden === 'plan_needed'
+                      ? 'memberPage.contacts.plan'
+                      : category === 'contact'
+                        ? 'memberPage.contacts.afterAccept'
+                        : 'memberPage.contacts.afterAccept.social',
+                  )}
+                </p>
               ) : !contacts ? (
                 <p>{t(contactsHidden === 'plan_needed' ? 'memberPage.contacts.plan' : 'connections.hidden.candidate')}</p>
               ) : shown ? (
@@ -95,7 +101,7 @@ export function MySharing({ shares, name }: { shares: ConnectionShares; name: st
       <h4>{t('shares.mine.title')}</h4>
       {!shares.canGrant && <p className="text-sm text-muted-foreground">{t('shares.mine.candidateDecides')}</p>}
       <ul>
-        {CATEGORIES.map(({ category }) => {
+        {CATEGORIES.map((category) => {
           const state = shares.mine[category];
           return (
             <li key={category}>

@@ -953,7 +953,7 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
 });
 
 describe('contact details and social handles after a match (owner, 2 Dec 2026)', () => {
-  test('asked and granted one at a time; a decline waits; the manager decides until the candidate joins; withdrawals hide at once', async () => {
+  test('contact details on acceptance, social handles asked and granted; a decline waits; the manager decides until the candidate joins; withdrawals hide at once', async () => {
     const seeker = await publishedMember('seeker8@example.test', 'Seeker', { gender: 'man', heightCm: 177 });
     ok(await approve((await paid(seeker, 'starter_1m')).id, 'BOC SHARE-1'));
     const mother = await verifiedClient('mother8@example.test', 'Mother');
@@ -969,13 +969,14 @@ describe('contact details and social handles after a match (owner, 2 Dec 2026)',
     const share = (client: Client, category: string, action: string) => client.post(`/api/v1/connections/${connectionId}/shares`, { category, action });
     const seen = async () => ok(await seeker.client.get(`/api/v1/discover/${created.id}?as=${seeker.profileId}`)).contacts as { kind: string }[];
 
-    assert.deepEqual(await seen(), []);
+    const kinds = async () => (await seen()).map((c) => c.kind).sort();
+    assert.deepEqual(await kinds(), ['phone'], 'contact details on acceptance (D-R1); the social handle stays private');
     ok(await share(seeker.client, 'social', 'request'));
     assert.equal(ok(await share(mother, 'social', 'decline')).mine.social, 'declined');
     rejected(await share(seeker.client, 'social', 'request'), 409, 'SHARE_ASKED_RECENTLY');
-    // The profile's side can also share without being asked.
-    ok(await share(mother, 'contact', 'grant'));
-    assert.deepEqual((await seen()).map((c) => c.kind), ['phone'], 'contact details only; the social handle stays private');
+    // The profile's side can still share without being asked.
+    ok(await share(mother, 'social', 'grant'));
+    assert.deepEqual(await kinds(), ['phone', 'social']);
 
     // Once the candidate joins, only the candidate decides.
     ok(await mother.post(`/api/v1/profiles/${created.id}/contacts`, { person: 'candidate', kind: 'email', value: 'mira8@example.test' }), 201);
@@ -987,7 +988,7 @@ describe('contact details and social handles after a match (owner, 2 Dec 2026)',
     ok(await candidate.post('/api/v1/invitations/accept', { token, code }));
     rejected(await share(mother, 'contact', 'withdraw'), 403, 'SHARE_NOT_ALLOWED');
     ok(await share(candidate, 'contact', 'withdraw'));
-    assert.deepEqual(await seen(), [], 'withdrawn at once');
+    assert.deepEqual(await kinds(), ['social'], 'withdrawn at once');
     const revoked = await scalar<number>(
       sql`select count(*)::int as v from disclosure_event where connection_id = ${connectionId} and subject_profile_id = ${created.id} and action = 'revoked'`,
     );

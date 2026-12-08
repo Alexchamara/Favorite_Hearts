@@ -22,8 +22,11 @@ import { MAX_AGE, MAX_HEIGHT_CM, MIN_AGE, MIN_HEIGHT_CM } from './profile.ts';
 
 /** §4: after a decline or a withdrawal, a new request between the same two profiles waits this long. */
 export const REQUEST_COOLDOWN_DAYS = 7;
-/** Version of the "what will be shared" confirmation a sender accepts (spec 12.2). */
-export const SHARING_POLICY_VERSION = 'sharing-v2';
+/**
+ * Version of the "what will be shared" confirmation a sender accepts (spec 12.2). v3 (decision D-R1, 7 Dec 2026): contact
+ * details are shared on acceptance; social handles still need their own permission.
+ */
+export const SHARING_POLICY_VERSION = 'sharing-v3';
 export const DISCOVER_PAGE_SIZE = 20;
 /**
  * N03 (owner, 6 Nov 2026): a profile without an active plan saves up to this many profiles to its shortlist; with a

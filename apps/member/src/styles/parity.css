@@ -548,42 +548,84 @@
   font-size: 0.8rem;
 }
 
-/* The member page's About tab (owner, 2 Dec 2026): Shortlist and Send interest open it, and "Your safety &
-   boundaries" closes it, with Report and Block member as buttons with icons. */
+/* Every tab of a member's page ends the same way (owner's review notes, 7 Dec 2026): an icon-only Shortlist button
+   with Send interest beside it, then a small "Your safety & boundaries" card with Report and a red Block button. */
 #favorite-hearts-product .m-app .m-profile-tabs .m-detail-actions {
-  margin: 4px 0 18px;
-}
-#favorite-hearts-product .m-app .m-safety-card {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 22px;
-  padding: 18px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 0;
+}
+/* Where the request stands reads above the buttons, so Shortlist stays beside Withdraw, Accept or End. */
+#favorite-hearts-product .m-app .m-profile-tabs .m-detail-actions > p {
+  order: -1;
+  flex-basis: 100%;
+  margin: 0;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-detail-actions .m-save-icon {
+  flex: none;
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
+  padding: 0 !important;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-detail-actions .m-save-icon.is-saved {
+  color: var(--ui-copper) !important;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-safety-card {
+  margin-top: 16px;
+  padding: 14px 16px;
   border: 1px solid var(--ui-line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--ui-purple-soft);
 }
-#favorite-hearts-product .m-app .m-safety-card > svg {
-  margin-top: 2px;
-  color: var(--ui-purple);
-}
 #favorite-hearts-product .m-app .m-safety-card h3 {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
+  font-size: 0.95rem;
 }
-#favorite-hearts-product .m-app .m-safety-card p {
+/* Body text, not the demo's muted grey: muted on the purple tint falls just short of 4.5:1. */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-safety-card p {
   margin: 0;
-  color: var(--ui-text);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ui-text) !important;
 }
 #favorite-hearts-product .m-app .m-safety-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
+  gap: 8px;
+  margin-top: 12px;
 }
-/* The demo's secondary button rules use !important, so the danger colours must too. */
-#favorite-hearts-product .m-app .m-safety-actions .m-btn.m-danger-outline {
-  color: var(--ui-danger) !important;
+#favorite-hearts-product .m-app .m-safety-actions .m-btn {
+  font-size: 0.875rem;
+}
+/* The demo's button rules use !important and :not() chains, so the danger fill needs both too. */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-safety-actions .m-btn.m-danger-filled {
+  color: var(--ui-bg) !important;
+  background: var(--ui-danger) !important;
   border-color: var(--ui-danger) !important;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-safety-actions .m-btn.m-danger-filled:hover {
+  filter: brightness(0.92);
+}
+
+/* A parent's name before both accept: a lock and a blurred placeholder word; the real name is never sent. */
+#favorite-hearts-product .m-app .m-parent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#favorite-hearts-product .m-app .m-name-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-muted);
+}
+#favorite-hearts-product .m-app .m-name-blur {
+  filter: blur(4px);
+  user-select: none;
 }
 
 /* A blocked person's age and place under the name, in small text (owner's review notes, 7 Dec 2026). */

@@ -336,16 +336,16 @@ describe('members browsing', () => {
 });
 
 describe('private details: contacts and gallery (OWNER-DECISIONS sections 3, 4, 7)', () => {
-  test('a paid, connected member sees what the other side grants, and nothing more (owner, 2 Dec 2026)', () =>
+  test('a paid, connected member sees contact details from acceptance (D-R1, 7 Dec 2026) until the other side withdraws them', () =>
     scenario(async (as) => {
-      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0, 'connected, but nothing granted yet');
-      // Alice granting is Alice sharing her own details; it never opens Bob's.
-      await as(alice, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'granted')`));
-      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0);
-      await denied(as(alice, (tx) => tx.insert(s.shareGrant).values({ connectionId: cAB, ownerProfileId: P.B, category: 'contact', status: 'granted' })), RLS);
-      await as(bob, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'granted')`));
       const contacts = await as(alice, (tx) => contactsOf(tx, P.B));
-      assert.deepEqual(contacts.map((c) => c.kind), ['phone']);
+      assert.deepEqual(contacts.map((c) => c.kind), ['phone'], 'granted both ways when the connection opens');
+      // Alice withdrawing is Alice's own details; it never hides Bob's, and she cannot grant on Bob's behalf.
+      await as(alice, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'withdrawn')`));
+      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 1);
+      await denied(as(alice, (tx) => tx.insert(s.shareGrant).values({ connectionId: cAB, ownerProfileId: P.B, category: 'social', status: 'granted' })), RLS);
+      await as(bob, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'withdrawn')`));
+      assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0, 'withdrawn at once');
       const originals = await as(alice, (tx) => tx.select().from(s.photoOriginal));
       assert.equal(originals.length, 2);
     }));

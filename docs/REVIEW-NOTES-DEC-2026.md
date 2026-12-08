@@ -93,15 +93,15 @@ Status: `todo`, `done` (with the phase tag), or a note.
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 11.1 | About: smaller Shortlist button, no text, at the bottom before the safety card | fb-6 | todo |
-| 11.2 | About: Send interest next to Shortlist | fb-6 | todo |
-| 11.3 | About: income stays; relocation moves to Culture & family | fb-6 | todo |
-| 11.4 | Safety card smaller, no heading icon, red Block button | fb-6 | todo |
-| 11.5 | Family & values: parents' professions always, names locked and blurred until accepted | fb-6 | todo |
-| 11.6 | Family & values: Shortlist, Send interest and safety card at the end | fb-6 | todo |
-| 11.7 | Contact & social handles: no phone icon or @ before the headings | fb-6 | todo |
-| 11.8 | Contact details after acceptance; social handles by separate permission (D-R1) | fb-6 | todo |
-| 11.9 | Contact & social handles: Shortlist, Send interest and safety card at the end | fb-6 | todo |
+| 11.1 | About: smaller Shortlist button, no text, at the bottom before the safety card | fb-6 | done |
+| 11.2 | About: Send interest next to Shortlist | fb-6 | done |
+| 11.3 | About: income stays; relocation moves to Culture & family | fb-6 | done |
+| 11.4 | Safety card smaller, no heading icon, red Block button | fb-6 | done |
+| 11.5 | Family & values: parents' professions always, names locked and blurred until accepted | fb-6 | done |
+| 11.6 | Family & values: Shortlist, Send interest and safety card at the end | fb-6 | done |
+| 11.7 | Contact & social handles: no phone icon or @ before the headings | fb-6 | done |
+| 11.8 | Contact details after acceptance; social handles by separate permission (D-R1) | fb-6 | done |
+| 11.9 | Contact & social handles: Shortlist, Send interest and safety card at the end | fb-6 | done |
 
 ### 12. Contact us and the floating menu
 
@@ -201,3 +201,29 @@ automatic contact sharing added to LEGAL-REVIEW; this checklist written.
   on *height*." Names and the percentage in bold, details and aspects in italics (texts `compare.summary.*`).
 - Checks: typecheck clean; `npm test` all pass. Sandbox as Amal comparing Chathu and Bina; axe: no violations in the
   window.
+
+### fb-6 Full profile and the contact rule
+
+- D-R1, migration `0040_review_contact_on_match.sql`: an `AFTER INSERT` trigger on `connection` writes a `granted`
+  `contact` row in `share_grant` for both profiles, so contact details show from acceptance. Withdrawal, asking again
+  and the disclosure log work as before; social handles keep ask and grant; O03 still hides contacts without an active
+  plan. Connections opened before 0040 keep whatever was granted then. `SHARING_POLICY_VERSION` is `sharing-v3`.
+- Tests: `requests.test.ts` (accept → contacts both ways, social asked and granted, withdraw and ask again),
+  `access-rules.test.ts` and `payments.test.ts` updated for the new start state.
+- `MemberPage.tsx`: every tab ends with an icon-only Shortlist button (Bookmark, 44px, `aria-label` "Save {name} to the
+  shortlist") beside Send interest or where the request stands (status line above), then the safety card. Relocation
+  moved to Culture & everyday life; income stays in About. A card's "Send interest" opens the confirmation once, not
+  on every tab.
+- Safety card: no ShieldCheck column, tighter padding, 0.95rem heading, 0.85rem body in full text colour, red filled
+  Block button (`--ui-danger`, text `--ui-bg`, light and dark).
+- Family & values: parents' occupations always; before acceptance the name is a lock and a blurred placeholder
+  ("Xxxxx Xxxxxxx", hidden from screen readers, which hear "Shared once you both accept"). The server still sends no
+  name.
+- Contact & social handles: no Phone or @ icon in the card headings; the contact card shows the details directly; it
+  offers "Ask for contact details" only after a withdrawal.
+- Texts: the send dialog lists "Your contact details (phone and email)" and says social handles still need asking;
+  `relations.sharedNote`, `privacy.note.private`, `home.aside.note`, `shares.ask.body.contact` and
+  `memberPage.contacts.afterAccept` follow D-R1.
+- Checks: typecheck clean; `npm test` all pass. Sandbox: Bina sent interest to Amal, Amal accepted, Bina's phone showed
+  at once on Amal's Contact tab with social still "Ask"; locked names before, real names after. Phone width and dark
+  theme checked. axe: no new violations (the page view's h1 → h3 heading jump is older than fb-6).

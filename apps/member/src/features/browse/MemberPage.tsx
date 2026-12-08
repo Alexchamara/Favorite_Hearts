@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, Flag, Heart, LockKeyhole, MapPin, Phone, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Ban, BriefcaseBusiness, Flag, Heart, LockKeyhole, MapPin, Phone, Sparkles, UserRound, Users } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import type { MemberProfileView, ProfileView, RelationView } from '@fh/shared';
@@ -194,6 +194,11 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
   const labels = useLabels();
   const placeOf = usePlaceOf();
   const [tab, setTab] = useState('about');
+  // A card's "Send interest" opens the profile with the confirmation open (owner, 2 Dec 2026): once, not again on
+  // every tab, since each tab now ends with the same actions (owner's review notes, 7 Dec 2026).
+  const [search] = useSearchParams();
+  const [sendAsked, setSendAsked] = useState(() => search.get('send') === '1');
+  const tabEnd = <TabEnd view={view} acting={acting} sendAsked={sendAsked} onSendSeen={() => setSendAsked(false)} />;
   const name = view.displayName ?? t('memberPage.thisMember');
   const place = placeOf(view);
   return (
@@ -257,7 +262,6 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               </TabsTrigger>
             </TabsList>
             <TabsContent value="about">
-              <RelationPanel view={view} acting={acting} />
               <section>
                 <h3>{t('memberPage.inWords', { name })}</h3>
                 {view.bio && <p className="m-bio">{view.bio}</p>}
@@ -270,7 +274,6 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                     [t('details.marital'), label(labels.maritalLabels, view.maritalStatus)],
                     [t('details.height'), view.heightCm ? formatHeight(t, Number(view.heightCm)) : null],
                     [t('details.income'), view.incomeRange === 'prefer_not_to_say' ? null : label(labels.incomeLabels, view.incomeRange)],
-                    [t('details.relocation'), label(labels.relocationLabels, view.relocation)],
                     [t('details.horoscope'), label(labels.horoscopeLabels, view.horoscopeImportance)],
                   ]}
                 />
@@ -291,6 +294,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                     [t('details.drinking'), label(labels.habitLabels, view.drinking)],
                     [t('details.children'), label(labels.childrenLabels, view.childrenPlan)],
                     [t('details.community'), label(labels.communityLabels, view.communityOpenness)],
+                    [t('details.relocation'), label(labels.relocationLabels, view.relocation)],
                     [t('memberPage.casteShared'), view.caste ? suggestionLabel(t, 'caste', view.caste) : null],
                   ]}
                 />
@@ -299,7 +303,7 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                 {t('memberPage.viewContacts')}
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
-              {acting && <SafetyCard view={view} acting={acting} />}
+              {tabEnd}
             </TabsContent>
             <TabsContent value="family">
               <section>
@@ -314,8 +318,8 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                 <h3>{t('memberPage.parents')}</h3>
                 <Facts
                   items={[
-                    [t('memberPage.mother'), [view.family.motherName, view.family.motherOccupation && suggestionLabel(t, 'occupation', view.family.motherOccupation)].filter(Boolean).join(' · ') || null],
-                    [t('memberPage.father'), [view.family.fatherName, view.family.fatherOccupation && suggestionLabel(t, 'occupation', view.family.fatherOccupation)].filter(Boolean).join(' · ') || null],
+                    [t('memberPage.mother'), <Parent key="mother" name={view.family.motherName} shown={view.family.namesShown} occupation={view.family.motherOccupation} />],
+                    [t('memberPage.father'), <Parent key="father" name={view.family.fatherName} shown={view.family.namesShown} occupation={view.family.fatherOccupation} />],
                     [t('memberPage.sisters'), view.family.sisters?.join(', ')],
                     [t('memberPage.brothers'), view.family.brothers?.join(', ')],
                     [t('details.involvement'), label(labels.involvementLabels, view.family.familyInvolvement)],
@@ -323,11 +327,14 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                 />
                 {!view.family.namesShown && <p className="m-small-print">{t('memberPage.namesLater')}</p>}
               </section>
+              {tabEnd}
             </TabsContent>
             <TabsContent value="contacts">
-              {/* Two cards, two permissions (owner, 2 Dec 2026): each is asked for and granted on its own. */}
+              {/* Two cards (owner, 2 Dec 2026). Contact details are shared on acceptance; social handles are asked for
+                  and granted on their own (D-R1, 7 Dec 2026). */}
               <ShareCards shares={view.shares} contacts={view.contacts} contactsHidden={view.contactsHidden} name={name} />
               {view.shares && <MySharing shares={view.shares} name={name} />}
+              {tabEnd}
             </TabsContent>
           </Tabs>
         </div>
@@ -342,10 +349,40 @@ const reasons: Partial<Record<NonNullable<RelationView['reason']>, AppTextKey>> 
   not_allowed: 'relation.notAllowed',
 };
 
+/**
+ * A parent on the Family & values tab (owner's review notes, 7 Dec 2026): the occupation always, the name only once
+ * both accept. Until then a lock and a blurred placeholder word stand in for it; the server sends no name before that.
+ */
+function Parent({ name, shown, occupation }: { name: string | null; shown: boolean; occupation: string | null }) {
+  const { t } = useI18n();
+  const job = occupation ? suggestionLabel(t, 'occupation', occupation) : null;
+  if (shown) return [name, job].filter(Boolean).join(' · ') || t('memberPage.nothing');
+  return (
+    <span className="m-parent">
+      <span className="m-name-locked">
+        <LockKeyhole size={13} aria-hidden="true" />
+        <span className="m-name-blur" aria-hidden="true">
+          Xxxxx Xxxxxxx
+        </span>
+        <span className="sr-only">{t('memberPage.nameLocked')}</span>
+      </span>
+      {job && <span>· {job}</span>}
+    </span>
+  );
+}
+
+/** The end of every tab (owner's review notes, 7 Dec 2026): Shortlist and Send interest, then the safety card. */
+function TabEnd({ view, acting, sendAsked, onSendSeen }: { view: MemberProfileView; acting: ProfileView | null; sendAsked: boolean; onSendSeen: () => void }) {
+  return (
+    <>
+      <RelationPanel view={view} acting={acting} sendAsked={sendAsked} onSendSeen={onSendSeen} />
+      {acting && <SafetyCard view={view} acting={acting} />}
+    </>
+  );
+}
+
 /** Where the acting profile stands with this member, and what it can do next. */
-function RelationPanel({ view, acting }: { view: MemberProfileView; acting: ProfileView | null }) {
-  const [search] = useSearchParams();
-  const sendRequested = search.get('send') === '1';
+function RelationPanel({ view, acting, sendAsked, onSendSeen }: { view: MemberProfileView; acting: ProfileView | null; sendAsked: boolean; onSendSeen: () => void }) {
   const { t } = useI18n();
   const name = view.displayName ?? t('connections.thisMember');
   const relation = view.relation;
@@ -415,22 +452,22 @@ function RelationPanel({ view, acting }: { view: MemberProfileView; acting: Prof
     status = <p>{t('relation.cooldown', { name, date: formatDay(relation.cooldownUntil) })}</p>;
   } else if (relation?.canSend) {
     // A card's "Send interest" opens the profile with this confirmation already open (owner, 2 Dec 2026).
-    status = <SendRequestDialog acting={acting} receiverId={view.id} name={name} startOpen={sendRequested} />;
+    status = <SendRequestDialog acting={acting} receiverId={view.id} name={name} startOpen={sendAsked} onOpened={onSendSeen} />;
   } else {
     const reason = reasons[relation?.reason ?? 'no_plan'];
     status = <p className="text-muted-foreground">{reason ? t(reason) : null}</p>;
   }
 
   return (
-    // The owner's About tab (2 Dec 2026): Shortlist and Send interest (or where the request stands) first.
+    // Shortlist as an icon, then Send interest (or where the request stands), at the end of each tab (7 Dec 2026).
     <div className="m-detail-actions">
-      <SaveButton actingId={acting.id} profileId={view.id} />
+      <SaveButton actingId={acting.id} profileId={view.id} name={name} />
       {status}
     </div>
   );
 }
 
-/** The foot of the About tab (owner, 2 Dec 2026): what to do if something feels wrong, with Report and Block member. */
+/** The foot of every tab (owner, 2 Dec and 7 Dec 2026): what to do if something feels wrong, with Report and Block. */
 function SafetyCard({ view, acting }: { view: MemberProfileView; acting: ProfileView }) {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -446,7 +483,6 @@ function SafetyCard({ view, acting }: { view: MemberProfileView; acting: Profile
   });
   return (
     <section className="m-safety-card" aria-labelledby={`safety-${view.id}`}>
-      <ShieldCheck size={22} aria-hidden="true" />
       <div>
         <h3 id={`safety-${view.id}`}>{t('memberPage.safety.title')}</h3>
         <p>{t('memberPage.safety.body')}</p>
@@ -468,7 +504,7 @@ function SafetyCard({ view, acting }: { view: MemberProfileView; acting: Profile
             destructive
             onConfirm={() => block.mutate()}
             trigger={
-              <Button variant="outline" className="m-danger-outline h-11">
+              <Button variant="destructive" className="m-danger-filled h-11">
                 <Ban aria-hidden="true" />
                 {t('relation.blockMember')}
               </Button>
@@ -484,8 +520,13 @@ function SafetyCard({ view, acting }: { view: MemberProfileView; acting: Profile
 }
 
 /** Section 4: before sending, the member sees exactly what is shared if both accept. */
-function SendRequestDialog({ acting, receiverId, name, startOpen = false }: { acting: ProfileView; receiverId: string; name: string; startOpen?: boolean }) {
+function SendRequestDialog({ acting, receiverId, name, startOpen = false, onOpened }: { acting: ProfileView; receiverId: string; name: string; startOpen?: boolean; onOpened?: () => void }) {
   const [open, setOpen] = useState(startOpen);
+  useEffect(() => {
+    if (startOpen) onOpened?.();
+    // Only on mount: the request to open is used up once the dialog has opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const photos = usePhotos(acting.id).data ?? [];
   const names = [acting.fields.motherName, acting.fields.fatherName].some(Boolean);
   const { t } = useI18n();
@@ -514,8 +555,9 @@ function SendRequestDialog({ acting, receiverId, name, startOpen = false }: { ac
         <ul className="list-disc pl-5 text-sm">
           {photos.length > 0 && <li>{t('send.photos')}</li>}
           {names && <li>{t('send.names')}</li>}
+          <li>{t('send.contacts')}</li>
         </ul>
-        {/* Owner, 2 Dec 2026: contact details and social handles are never part of the match. */}
+        {/* D-R1 (7 Dec 2026): contact details are shared on acceptance; social handles still need asking. */}
         <p className="text-sm">{t('send.contactsLater')}</p>
         <p className="text-sm text-muted-foreground">{t('send.change')}</p>
         {send.isError && <Notice tone="error">{errorMessage(send.error)}</Notice>}

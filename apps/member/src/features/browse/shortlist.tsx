@@ -49,15 +49,25 @@ export function SaveIcon({ actingId, profileId, name, className }: { actingId: s
   );
 }
 
-/** "Save" / "Saved" with its words, for a member's page. */
-export function SaveButton({ actingId, profileId }: { actingId: string | null; profileId: string }) {
+/**
+ * The Shortlist button at the end of each tab of a member's page: an icon only, at the height of the buttons beside
+ * it (owner's review notes, 7 Dec 2026). Its name says whose profile it saves or removes.
+ */
+export function SaveButton({ actingId, profileId, name }: { actingId: string | null; profileId: string; name: string }) {
   const { t } = useI18n();
   const { saved, ready, toggle } = useSaved(actingId, profileId);
   if (!ready) return null;
   return (
-    <Button variant="outline" className="h-11" aria-pressed={saved} disabled={toggle.isPending} onClick={() => toggle.mutate()}>
+    <Button
+      variant="outline"
+      size="icon"
+      className={cn('m-save-icon size-11', saved && 'is-saved')}
+      aria-pressed={saved}
+      aria-label={t(saved ? 'shortlist.remove' : 'shortlist.save', { name })}
+      disabled={toggle.isPending}
+      onClick={() => toggle.mutate()}
+    >
       <Bookmark className={cn(saved && 'fill-current')} aria-hidden="true" />
-      {t(saved ? 'shortlist.saved' : 'shortlist.saveShort')}
     </Button>
   );
 }
