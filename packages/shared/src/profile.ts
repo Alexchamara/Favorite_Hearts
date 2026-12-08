@@ -217,19 +217,38 @@ export const contactSchema = z
     shareWithConnections: z.boolean().default(true),
   })
   .transform((contact, ctx) => {
-    let value: string | null;
-    if (contact.kind === 'phone') value = normalizePhone(contact.value);
-    else if (contact.kind === 'email') value = normalizeEmail(contact.value);
-    else value = contact.platform ? normalizeSocial(contact.platform, contact.value) : null;
+    const value = normalizeContactValue(contact.kind, contact.platform, contact.value);
     if (!value) {
-      ctx.addIssue({ code: 'custom', path: ['value'], message: contact.kind === 'social' ? 'validation.socialLink' : contact.kind === 'phone' ? 'validation.phone' : 'validation.email' });
+      ctx.addIssue({ code: 'custom', path: ['value'], message: contactValueMessage(contact.kind) });
       return z.NEVER;
     }
     return { ...contact, platform: contact.kind === 'social' ? contact.platform : undefined, value };
   });
 export type ContactInput = z.input<typeof contactSchema>;
 
-export const contactUpdateSchema = z.object({ shareWithConnections: z.boolean() }).strict();
+/** A contact's value in its stored form (phone in E.164, email lower-cased, social as its link), or null if invalid. */
+export function normalizeContactValue(
+  kind: (typeof CONTACT_KINDS)[number],
+  platform: (typeof SOCIAL_PLATFORMS)[number] | null | undefined,
+  raw: string,
+): string | null {
+  if (kind === 'phone') return normalizePhone(raw);
+  if (kind === 'email') return normalizeEmail(raw);
+  return platform ? normalizeSocial(platform, raw) : null;
+}
+
+export const contactValueMessage = (kind: (typeof CONTACT_KINDS)[number]) =>
+  kind === 'social' ? 'validation.socialLink' : kind === 'phone' ? 'validation.phone' : 'validation.email';
+
+/**
+ * Sharing (the candidate decides, section 4) and, since the owner's review notes of 7 Dec 2026, the value itself: the
+ * manager corrects a candidate's saved email or mobile on Trust & access. The value is checked against the contact's
+ * own kind by the route.
+ */
+export const contactUpdateSchema = z
+  .object({ shareWithConnections: z.boolean().optional(), value: z.string().trim().min(1).max(300).optional() })
+  .strict()
+  .refine((input) => input.shareWithConnections !== undefined || input.value !== undefined, { message: 'validation.required' });
 
 export const invitationCreateSchema = z
   .object({ channel: z.enum(INVITATION_CHANNELS), contact: z.string().trim().min(3).max(150) })

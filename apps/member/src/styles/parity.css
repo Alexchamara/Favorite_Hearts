@@ -447,6 +447,8 @@
 #favorite-hearts-product .m-app .m-review-scroll .m-profile-section {
   border-color: var(--ui-line);
 }
+/* Owner's review notes (7 Dec 2026): the letter card sits on the preview's own background, and its texts share one
+   left edge: kicker, name and age, then the place, the work and the manager tag in small text. */
 #favorite-hearts-product .m-app .m-letter-card {
   display: flex;
   align-items: center;
@@ -455,8 +457,7 @@
   padding: 18px;
   border: 1px solid var(--ui-line);
   border-radius: 14px;
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow);
+  background: transparent;
 }
 #favorite-hearts-product .m-app .m-letter-card .m-review-avatar {
   display: grid;
@@ -467,11 +468,84 @@
   border-radius: 12px;
   font: 32px Georgia, serif;
 }
-#favorite-hearts-product .m-app .m-letter-card .m-review-name {
-  margin: 2px 0;
+#favorite-hearts-product .m-app .m-letter-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  text-align: left;
 }
-#favorite-hearts-product .m-app .m-letter-card p {
-  margin: 0 0 8px;
+#favorite-hearts-product .m-app .m-letter-body > * {
+  margin: 0;
+}
+#favorite-hearts-product .m-app .m-letter-card .m-review-name {
+  margin: 0;
+  line-height: 1.15;
+}
+#favorite-hearts-product .m-app .m-letter-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  font-size: 0.85rem;
+  color: var(--ui-muted);
+}
+#favorite-hearts-product .m-app .m-letter-meta > span + span::before {
+  content: '·';
+  margin: 0 8px;
+}
+#favorite-hearts-product .m-app .m-letter-body .m-tag {
+  margin-top: 2px;
+  font-size: 0.8rem;
+}
+
+/* Each part's heading with its edit button, icon only, at the right (owner's review notes, 7 Dec 2026). */
+#favorite-hearts-product .m-app .m-review-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#favorite-hearts-product .m-app .m-review-edit {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: var(--ui-surface);
+  color: var(--ui-purple);
+  cursor: pointer;
+}
+#favorite-hearts-product .m-app .m-review-edit:hover {
+  background: var(--ui-purple-soft);
+}
+#favorite-hearts-product .m-app .m-review-edit:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+#favorite-hearts-product .m-app .m-review-socials {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#favorite-hearts-product .m-app .m-review-socials li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+#favorite-hearts-product .m-app .m-review-socials li > svg {
+  flex: none;
+}
+#favorite-hearts-product .m-app .m-review-socials small {
+  color: var(--ui-muted);
+  font-size: 0.8rem;
 }
 
 /* The member page's About tab (owner, 2 Dec 2026): Shortlist and Send interest open it, and "Your safety &
@@ -615,19 +689,29 @@
   background: var(--ui-soft);
   color: var(--ui-text);
 }
+/* Owner's review notes (7 Dec 2026): a bigger icon in its own tile, so grey, half and full read at a glance. */
+#favorite-hearts-product .m-app .m-badge-status li {
+  align-items: center;
+}
 #favorite-hearts-product .m-app .m-badge-icon {
   position: relative;
   display: inline-grid;
-  width: 22px;
-  height: 22px;
-  margin-top: 2px;
+  place-items: center;
+  grid-row: span 2;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--ui-soft);
 }
 #favorite-hearts-product .m-app .m-badge-icon > svg {
   grid-area: 1 / 1;
 }
+#favorite-hearts-product .m-app .is-earned .m-badge-icon {
+  background: var(--ui-purple-soft);
+}
 #favorite-hearts-product .m-app .m-badge-icon-base {
   color: var(--ui-muted);
-  opacity: 0.55;
+  opacity: 0.45;
 }
 #favorite-hearts-product .m-app .m-badge-icon-fill {
   color: var(--ui-purple);
@@ -683,6 +767,15 @@
   display: block;
   color: var(--ui-muted);
 }
+/* The saved value's Edit button, at the row's right (owner's review notes, 7 Dec 2026). */
+#favorite-hearts-product .m-app .m-invite-contact > div {
+  flex: 1;
+  min-width: 0;
+}
+#favorite-hearts-product .m-app .m-invite-contact .m-invite-edit {
+  flex: none;
+  height: 36px;
+}
 #favorite-hearts-product .m-app .m-invite-add {
   display: flex;
   flex-direction: column;
@@ -708,26 +801,38 @@
   gap: 12px;
   margin-top: 24px;
 }
-#favorite-hearts-product .m-app .m-boost-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 14px;
+/* The Boost card stacked as the plan cards (owner's review notes, 7 Dec 2026): the same heading, text, price and term
+   sizes as .m-plan (source/product.css), on one left edge. */
+#favorite-hearts-product .m-app .m-boost-card {
+  gap: 0;
+  align-items: flex-start !important;
+  text-align: left;
 }
-#favorite-hearts-product .m-app .m-boost-head > svg {
-  color: var(--ui-copper);
-  margin-top: 4px;
+#favorite-hearts-product .m-app .m-boost-card > h2 {
+  margin: 15px 0 9px;
+  font-family: Georgia, serif;
+  font-size: 1.8rem;
+  font-weight: 400;
 }
-#favorite-hearts-product .m-app .m-boost-head h2 {
-  margin: 0 0 4px;
+#favorite-hearts-product .m-app .m-boost-card > p {
+  margin: 0 0 14px;
+  font-size: 0.875rem;
+  color: var(--ui-muted);
 }
-@media (max-width: 600px) {
-  #favorite-hearts-product .m-app .m-boost-head {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  #favorite-hearts-product .m-app .m-boost-head .m-price {
-    grid-column: 2;
-  }
+#favorite-hearts-product .m-app .m-boost-card > .m-price {
+  align-self: flex-start;
+}
+#favorite-hearts-product .m-app .m-boost-card > .m-boost-term {
+  display: block;
+  margin: 8px 0 18px;
+  font-size: 0.75rem;
+  color: var(--ui-muted);
+}
+#favorite-hearts-product .m-app .m-boost-card > :is(.m-note, .m-small-print) {
+  margin: 0 0 12px;
+}
+#favorite-hearts-product .m-app .m-boost-card > :is(p, .m-note) {
+  align-self: stretch;
 }
 #favorite-hearts-product .m-app .m-boost-card > .m-kicker {
   align-self: flex-start;

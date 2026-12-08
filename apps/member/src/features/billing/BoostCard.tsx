@@ -39,20 +39,20 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
   const hours = price?.durationHours ?? boost.prices[0]?.durationHours ?? 24;
   return (
     <section className="m-surface m-boost-card" id="boost" aria-labelledby="boost-title">
+      {/* Stacked as the plan cards above it (owner's review notes, 7 Dec 2026): kicker, name, what it is, the price,
+          the term, then the action. */}
       <span className="m-kicker uppercase">{t('boost.kicker')}</span>
-      <div className="m-boost-head">
-        <Rocket size={26} aria-hidden="true" />
-        <div>
-          <h2 id="boost-title">{t('boost.title')}</h2>
-          <p>{t('boost.body', { duration: t('boost.hours', { count: hours }) })}</p>
-        </div>
-        {price && (
+      <h2 id="boost-title">{t('boost.title')}</h2>
+      <p>{t('boost.body', { duration: t('boost.hours', { count: hours }) })}</p>
+      {price && (
+        <>
           <div className="m-price">
             <small>{price.currency}</small>
             {formatMoney(price.amountMinor, price.currency).replace(price.currency, '').trim()}
           </div>
-        )}
-      </div>
+          <small className="m-boost-term">{t('membership.afterApproval', { term: t('boost.hours', { count: hours }) })}</small>
+        </>
+      )}
       {running && new Date(running.startsAt) <= new Date() && (
         <Notice title={t('boost.running.title')}>{t('boost.running.body', { date: formatWhen(running.endsAt) })}</Notice>
       )}

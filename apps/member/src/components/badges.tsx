@@ -1,18 +1,19 @@
-import { BadgeCheck, CheckCircle2, CircleSlash, Clock, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { CircleSlash, Clock, HeartHandshake, IdCard, ScanFace, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import type { BadgeKey, BadgeState, Badges, ProfileView } from '@fh/shared';
 import { useI18n } from '@/lib/i18n';
 
 /**
- * The badges (owner, 2 Dec 2026), each meaning one thing: Candidate identity verified and Candidate verified (the
- * candidate's phone, selfie and identity document), Candidate consent verified (the candidate accepted and checked
- * their phone), Manager verified. The wording never says "government verified". Drawn as the demo's .m-earned-badges
- * chips, in the demo's order; with none earned, the demo's grey "pending" chip.
+ * The badges (owner, 2 Dec 2026), each meaning one thing: Manager verified, Candidate consent verified (the candidate
+ * accepted and checked their phone), Candidate identity verified and Candidate selfie verified (the candidate's phone,
+ * identity document and a selfie holding it; the selfie is only ever sent with the document). The wording never says
+ * "government verified". Drawn as the demo's .m-earned-badges chips; with none earned, the demo's grey "pending" chip.
+ * Order and icons (owner's review notes, 7 Dec 2026): manager, consent, identity, selfie, each with its own icon.
  */
 const BADGES: { key: BadgeKey; Icon: LucideIcon }[] = [
-  { key: 'candidateIdentityVerified', Icon: ShieldCheck },
-  { key: 'candidateVerified', Icon: BadgeCheck },
-  { key: 'candidateConsentVerified', Icon: CheckCircle2 },
-  { key: 'managerVerified', Icon: ShieldCheck },
+  { key: 'managerVerified', Icon: UserRoundCheck },
+  { key: 'candidateConsentVerified', Icon: HeartHandshake },
+  { key: 'candidateIdentityVerified', Icon: IdCard },
+  { key: 'candidateVerified', Icon: ScanFace },
 ];
 
 /** `explain`: each badge's meaning under the chips (own profile and member pages). */
@@ -84,8 +85,8 @@ export function BadgeStatus({ states }: { states: Record<BadgeKey, BadgeState> }
         return (
           <li key={key} className={`is-${state.replace('_', '-')}`}>
             <span className="m-badge-icon" aria-hidden="true">
-              <Icon size={22} className="m-badge-icon-base" />
-              {state !== 'not_submitted' && <Icon size={22} className="m-badge-icon-fill" />}
+              <Icon size={30} strokeWidth={1.75} className="m-badge-icon-base" />
+              {state !== 'not_submitted' && <Icon size={30} strokeWidth={1.75} className="m-badge-icon-fill" />}
             </span>
             <div>
               <strong>{t(`badges.${key}`)}</strong>

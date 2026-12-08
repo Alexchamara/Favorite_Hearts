@@ -35,23 +35,23 @@ Status: `todo`, `done` (with the phase tag), or a note.
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 1.1 | Align the letter card: name, then small location, profession and tags | fb-2 | todo |
-| 1.2 | Profile card background matches the scrollable area | fb-2 | todo |
-| 1.3 | Edit buttons as icons only, at the right of each heading | fb-2 | todo |
-| 1.4 | Contact info says whose it is | fb-1, fb-2 | todo |
-| 1.5 | Social handles with their logos | fb-1, fb-2 | todo |
+| 1.1 | Align the letter card: name, then small location, profession and tags | fb-2 | done (fb-2) |
+| 1.2 | Profile card background matches the scrollable area | fb-2 | done (fb-2) |
+| 1.3 | Edit buttons as icons only, at the right of each heading | fb-2 | done (fb-2) |
+| 1.4 | Contact info says whose it is | fb-1, fb-2 | done (fb-2) |
+| 1.5 | Social handles with their logos | fb-1, fb-2 | done (fb-2) |
 
 ### 02. Trust & access
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 2.1 | Page name "Trust & access" top left | fb-2 | todo |
-| 2.2 | "Manager verification" heading; "Phone check", "Manager's identity document" | fb-2 | todo |
-| 2.3 | "Invite the candidate"; second heading "{name}'s contact information" | fb-2 | todo |
-| 2.4 | Candidate contact info editable with Edit and Save | fb-2 | todo |
-| 2.5 | Badge order: manager, consent, identity, selfie; selfie needs the document | fb-2 | todo |
-| 2.6 | A distinct, bigger icon per badge so the grey, half and full states read clearly | fb-2 | todo |
-| 2.7 | "Boost your profile" card aligned like the plan cards | fb-2 | todo |
+| 2.1 | Page name "Trust & access" top left | fb-2 | done (fb-2) |
+| 2.2 | "Manager verification" heading; "Phone check", "Manager's identity document" | fb-2 | done (fb-2) |
+| 2.3 | "Invite the candidate"; second heading "{name}'s contact information" | fb-2 | done (fb-2) |
+| 2.4 | Candidate contact info editable with Edit and Save | fb-2 | done (fb-2) |
+| 2.5 | Badge order: manager, consent, identity, selfie; selfie needs the document | fb-2 | done (fb-2) |
+| 2.6 | A distinct, bigger icon per badge so the grey, half and full states read clearly | fb-2 | done (fb-2) |
+| 2.7 | "Boost your profile" card aligned like the plan cards | fb-2 | done (fb-2) |
 
 ### Privacy & safety
 
@@ -130,3 +130,30 @@ automatic contact sharing added to LEGAL-REVIEW; this checklist written.
   "Other" with its text. Caste is shown through the list's labels on the profile, Step 5 and the filter chip.
 - Checks: typecheck clean; `npm test` 259 API tests and the text tests pass. Sandbox: Chathu's stored "Govigama"
   opens selected; "Other" shows the typed field.
+
+### fb-2 Step 5, Trust & access, Boost card
+
+- Step 5 (`ReviewStep.tsx`): the letter card sits on the preview's own tint; kicker, name and age, then place, work
+  and the manager tag in small text on one left edge. Each part's edit button is an icon at the heading's right
+  (labelled "Edit {part}"). Contacts read "Vihan’s phone", "Mother’s phone"; social handles show their logo, the
+  handle and whose it is.
+- Trust & access (`VerifyPage.tsx`): page name "Trust & access" top left (no kicker); the account's own checks are
+  headed "Manager verification" for a manager, "Your verification" otherwise, with "Phone check" and "Manager’s
+  identity document" / "Your identity document".
+- Invite the candidate (`CandidateInviting.tsx`): kicker "Invite the candidate", heading "{name}’s contact
+  information"; each saved email or mobile has Edit, then Save or Cancel. The API's
+  `PATCH /profiles/:id/contacts/:contactId` now also takes `value` (whoever can edit the profile; checked against the
+  contact's own kind and stored normalised; the database already clears its verification). Test in `api.test.ts`.
+- Badges (`components/badges.tsx`): order manager, consent, identity, selfie everywhere; "Candidate verified" is now
+  "Candidate selfie verified", and its explanation says the selfie is only ever sent with the document (it is part of
+  the same submission, so a selfie without a document cannot happen). Each badge has its own icon (UserRoundCheck,
+  HeartHandshake, IdCard, ScanFace) at 30px in a 52px tile, so grey, half and full read clearly.
+- Boost card (`BoostCard.tsx`): stacked as the plan cards: kicker, name, text, price, "24 hours, after approval",
+  button.
+- Checks: typecheck clean. `npm test`: text tests pass; API 258 of 259 pass. The one failure,
+  `profile-setup.test.ts` "step 2: an age is stored…", is a time-zone edge in that test: run between midnight and
+  05:30 Sri Lanka time it compares a UTC date with a local one. It passes with `TZ=UTC`; nothing in fb-2 touches it.
+  Sandbox: Trust & access as Chathu (self) and a new manager account; the badge states, Edit → Save of the candidate's
+  email, the Boost card, and Step 5 (mounted in the wizard page with the app's own modules, since a new account cannot
+  reach Step 5 here: the sandbox's phone code check answers "expired", a sandbox problem outside this phase). axe: no
+  violations on Trust & access; phone width checked.

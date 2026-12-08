@@ -327,6 +327,13 @@ describe('invitations and the candidate (I01–I09)', () => {
     const contact = managerView.contacts[0];
     rejected(await manager.patch(`/api/v1/profiles/${profileId}/contacts/${contact.id}`, { shareWithConnections: false }), 403, 'FORBIDDEN');
     assert.equal(ok(await candidate.patch(`/api/v1/profiles/${profileId}/contacts/${contact.id}`, { shareWithConnections: false })).shareWithConnections, false);
+    // The manager corrects a saved value (owner's review notes, 7 Dec 2026): checked against the contact's own kind,
+    // stored normalised, and no longer verified.
+    const email = ok(await manager.post(`/api/v1/profiles/${profileId}/contacts`, { person: 'candidate', kind: 'email', value: 'typo@example.test' }), 201);
+    const fixed = ok(await manager.patch(`/api/v1/profiles/${profileId}/contacts/${email.id}`, { value: ' Right.Address@Example.test ' }));
+    assert.deepEqual([fixed.value, fixed.verified, fixed.kind], ['right.address@example.test', false, 'email']);
+    rejected(await manager.patch(`/api/v1/profiles/${profileId}/contacts/${email.id}`, { value: 'not an email' }), 400, 'VALIDATION');
+    rejected(await manager.patch(`/api/v1/profiles/${profileId}/contacts/${email.id}`, {}), 400, 'VALIDATION');
   });
 
   test('withdrawing consent takes the profile down; the manager cannot override (I06, I09)', async () => {

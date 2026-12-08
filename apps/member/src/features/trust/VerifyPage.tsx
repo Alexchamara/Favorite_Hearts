@@ -29,23 +29,28 @@ export default function VerifyPage() {
   // Opened from a profile's setup guide (?profile=…): offer the way back to publish it.
   const [params] = useSearchParams();
   const fromProfile = params.get('profile');
-  // The demo's Trust & access (SCREEN-043): the page heading, then one trust section (.m-trust-section) with the note on
-  // what the checks unlock and the checks as numbered steps (.m-trust-steps).
+  // A manager's own checks are headed "Manager verification"; anyone else's "Your verification" (owner's review notes,
+  // 7 Dec 2026).
+  const profiles = useProfiles();
+  const own = (profiles.data ?? []).find((item) => item.status !== 'deleted');
+  const view = useProfile(own?.id ?? '').data;
+  const asManager = view?.management === 'manager' && view.me.role === 'manager';
+  // The demo's Trust & access (SCREEN-043): the page name at the top left, then one trust section (.m-trust-section)
+  // headed by whose checks they are, the note on what they unlock, and the checks as numbered steps (.m-trust-steps).
   return (
     <AppShell width="wide">
       <Link to="/" className="m-text">
         {t('verify.back')}
       </Link>
-      <div className="m-page-heading">
+      <div className="m-page-heading m-trust-heading">
         <div>
-          <span className="m-kicker uppercase">{t('verify.kicker')}</span>
           <h1>{t('verify.title')}</h1>
           <p>{t('verify.intro')}</p>
         </div>
       </div>
       {/* One wide column, as the demo's verification centre: the note on what the checks unlock, then the steps. */}
-      <section className="m-surface m-trust-section" aria-label={t('verify.title')}>
-        <span className="m-kicker uppercase">{t('profile.trust.title')}</span>
+      <section className="m-surface m-trust-section" aria-labelledby="own-checks-title">
+        <h2 id="own-checks-title">{t(asManager ? 'verify.manager.title' : 'verify.own.title')}</h2>
         <p>{t('profile.trust.body')}</p>
         <div className="m-note">
           <ShieldCheck size={20} aria-hidden="true" />
@@ -56,7 +61,7 @@ export default function VerifyPage() {
             <PhoneCheck />
           </li>
           <li>
-            <DocumentCheck />
+            <DocumentCheck title={t(asManager ? 'verify.document.managerTitle' : 'verify.document.ownTitle')} />
           </li>
         </ol>
         {fromProfile && <BackToProfile id={fromProfile} />}
@@ -211,7 +216,8 @@ function EmbeddedFrame({ children }: { children: ReactNode }) {
   return <section className="mt-6 border-t pt-5">{children}</section>;
 }
 
-export function DocumentCheck() {
+/** `title`: whose document it is, on Trust & access (owner's review notes, 7 Dec 2026); elsewhere "Identity document". */
+export function DocumentCheck({ title }: { title?: string } = {}) {
   const cases = useMyCases();
   const { t } = useI18n();
   const { caseStatusLabels, documentLabels } = useLabels();
@@ -222,7 +228,7 @@ export function DocumentCheck() {
 
   return (
     <Card>
-      <h2 className="font-serif text-2xl">{t('verify.document.title')}</h2>
+      <h2 className="font-serif text-2xl">{title ?? t('verify.document.title')}</h2>
       {list.length > 0 && (
         <ul className="mt-4 divide-y text-sm">
           {list.map((c) => (

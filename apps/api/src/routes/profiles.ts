@@ -10,10 +10,12 @@ import { z } from 'zod';
 import {
   contactSchema,
   contactUpdateSchema,
+  contactValueMessage,
   finishSetupSchema,
   invitationCreateSchema,
   managerPermissionsSchema,
   MAX_SOCIAL_LINKS,
+  normalizeContactValue,
   normalizeEmail,
   profileCreateSchema,
   profileUpdateSchema,
@@ -269,16 +271,32 @@ profiles.post('/:id/contacts', async (c) => {
   return c.json(contact, 201);
 });
 
-/** What is shared with connections: the candidate decides once they have joined (§4). */
+/**
+ * What is shared with connections: the candidate decides once they have joined (§4). The value: whoever can edit the
+ * profile corrects it (owner's review notes, 7 Dec 2026); a changed value is no longer verified (the database clears it).
+ */
 profiles.patch('/:id/contacts/:contactId', async (c) => {
   const id = idParam(c.req.param('id'));
   const contactId = idParam(c.req.param('contactId'));
   const input = parse(contactUpdateSchema, await readJson(c));
   const contact = await withActor(c, async (tx) => {
     const row = await operatedProfile(tx, id);
+    const change: { shareWithConnections?: boolean; value?: string } = {};
+    if (input.shareWithConnections !== undefined) change.shareWithConnections = input.shareWithConnections;
+    if (input.value !== undefined) {
+      if (!(await actorRights(tx, id)).canEdit) fail(403, 'CANNOT_EDIT', 'api.contacts.cannotChange');
+      const [current] = await tx
+        .select({ kind: privateContact.kind, platform: privateContact.platform })
+        .from(privateContact)
+        .where(and(eq(privateContact.id, contactId), eq(privateContact.profileId, id)));
+      if (!current) fail(404, 'NOT_FOUND', 'api.contacts.notFound');
+      const value = normalizeContactValue(current.kind, current.platform, input.value);
+      if (!value) fail(400, 'VALIDATION', 'api.validation', { value: contactValueMessage(current.kind) });
+      change.value = value;
+    }
     const [updated] = await tx
       .update(privateContact)
-      .set(input)
+      .set(change)
       .where(and(eq(privateContact.id, contactId), eq(privateContact.profileId, id)))
       .returning();
     if (!updated) fail(404, 'NOT_FOUND', 'api.contacts.notFound');

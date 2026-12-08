@@ -1,19 +1,20 @@
 /**
- * Candidate inviting (owner, 2 Dec 2026), on Trust & access under the manager's own checks: the manager saves the
+ * Invite the candidate (owner, 2 Dec 2026; renamed and headed "{name}’s contact information" in the owner's review
+ * notes of 7 Dec 2026, where the saved email and mobile also became editable), on Trust & access under the manager's own checks: the manager saves the
  * candidate's email and/or phone on the profile (if not there already), then prepares the invitation link and confirms
  * where it goes, by email (preferred) or SMS. The link opens the candidate's own workspace: their checks, then what the
  * manager may do. The server sends a link only to a contact saved here (api.invite.contactNeeded).
  */
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Mail, MessageSquare, Send } from 'lucide-react';
+import { Mail, MessageSquare, Pencil, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ContactView, InvitationSent, ProfileView } from '@fh/shared';
 import { PhoneField, TextField } from '@/components/form/fields';
 import { Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ApiError, errorMessage, post } from '@/lib/api';
+import { ApiError, errorMessage, patch, post } from '@/lib/api';
 import { formatWhen as when } from '@/lib/format';
 import { keys, useHealth } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
@@ -34,7 +35,7 @@ export function CandidateInviting({ profile }: { profile: ProfileView }) {
   return (
     <section className="m-surface m-trust-section" id="invite" aria-labelledby="invite-title">
       <span className="m-kicker uppercase">{t('candidateInvite.kicker')}</span>
-      <h2 id="invite-title">{t('candidateInvite.title')}</h2>
+      <h2 id="invite-title">{t('candidateInvite.contactTitle', { name })}</h2>
       {candidate.joined ? (
         <p>
           {candidate.confirmedAt
@@ -79,20 +80,28 @@ export function CandidateInviting({ profile }: { profile: ProfileView }) {
   );
 }
 
-/** One of the candidate's two ways in: shown once saved, or a field to save it now. */
+/**
+ * One of the candidate's two ways in: shown once saved, with Edit to correct it (then Save or Cancel), or a field to
+ * save it now. A corrected value is no longer verified; an invitation already sent keeps going to the old one.
+ */
 function SavedOrAdd({ profile, kind, contact }: { profile: ProfileView; kind: 'email' | 'phone'; contact: ContactView | null }) {
   const { t } = useI18n();
   const [value, setValue] = useState('');
-  const add = useMutation({
-    mutationFn: () => post<ContactView>(`/profiles/${profile.id}/contacts`, { person: 'candidate', kind, value }),
+  const [editing, setEditing] = useState(false);
+  const save = useMutation({
+    mutationFn: () =>
+      contact
+        ? patch<ContactView>(`/profiles/${profile.id}/contacts/${contact.id}`, { value })
+        : post<ContactView>(`/profiles/${profile.id}/contacts`, { person: 'candidate', kind, value }),
     onSuccess: async () => {
       setValue('');
-      toast.success(say('contacts.added'));
+      setEditing(false);
+      toast.success(say(contact ? 'contacts.updated' : 'contacts.added'));
       await refresh(profile);
     },
   });
   const label = t(kind === 'email' ? 'inviteForm.candidateEmail' : 'inviteForm.candidateMobile');
-  if (contact) {
+  if (contact && !editing) {
     return (
       <div className="m-invite-contact">
         {kind === 'email' ? <Mail size={18} aria-hidden="true" /> : <MessageSquare size={18} aria-hidden="true" />}
@@ -100,13 +109,33 @@ function SavedOrAdd({ profile, kind, contact }: { profile: ProfileView; kind: 'e
           <small>{label}</small>
           <strong className="break-all">{contact.value}</strong>
         </div>
+        {profile.me.canEdit && (
+          <Button
+            type="button"
+            variant="outline"
+            className="m-invite-edit"
+            aria-label={t('candidateInvite.edit', { what: label })}
+            onClick={() => {
+              setValue(contact.value);
+              setEditing(true);
+            }}
+          >
+            <Pencil aria-hidden="true" />
+            {t('common.edit')}
+          </Button>
+        )}
       </div>
     );
   }
-  const failure = add.error instanceof ApiError ? (add.error.fields.value ?? add.error.message) : add.error ? errorMessage(add.error) : undefined;
+  const failure = save.error instanceof ApiError ? (save.error.fields.value ?? save.error.message) : save.error ? errorMessage(save.error) : undefined;
   function submit(event: FormEvent) {
     event.preventDefault();
-    add.mutate();
+    save.mutate();
+  }
+  function cancel() {
+    setEditing(false);
+    setValue('');
+    save.reset();
   }
   return (
     <form className="m-invite-add" onSubmit={submit}>
@@ -115,9 +144,16 @@ function SavedOrAdd({ profile, kind, contact }: { profile: ProfileView; kind: 'e
       ) : (
         <PhoneField label={label} value={value} onChange={setValue} error={failure} />
       )}
-      <Button type="submit" variant="outline" className="h-11" disabled={add.isPending || !value.trim()}>
-        {t('candidateInvite.save')}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="outline" className="h-11" disabled={save.isPending || !value.trim() || value.trim() === contact?.value}>
+          {t('candidateInvite.save')}
+        </Button>
+        {editing && (
+          <Button type="button" variant="ghost" className="h-11" onClick={cancel}>
+            {t('common.cancel')}
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

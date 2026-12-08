@@ -10,7 +10,18 @@ import { CheckboxField } from '@/components/form/fields';
 import { Notice } from '@/components/layout';
 import { useI18n, type Translate } from '@/lib/i18n';
 import type { WizardStep } from './Onboarding';
-import { formatHeight, managerTag, suggestionLabel, useCountries, countryNameIn, useLabels, type LabelSet } from './options';
+import { BrandIcon } from '@/components/brand-icons';
+import {
+  contactOwnerLabel,
+  contactOwners,
+  countryNameIn,
+  formatHeight,
+  managerTag,
+  suggestionLabel,
+  useCountries,
+  useLabels,
+  type LabelSet,
+} from './options';
 
 type Fact = [label: string, value: string | null];
 
@@ -81,15 +92,16 @@ function Facts({ facts }: { facts: Fact[] }) {
   );
 }
 
+/** A part of the preview: its heading with an icon-only edit button at the right (owner's review notes, 7 Dec 2026). */
 function Part({ title, step, onEdit, children }: { title: string; step: WizardStep; onEdit: (step: WizardStep) => void; children: ReactNode }) {
   const { t } = useI18n();
+  const label = t('onboard.review.edit', { part: title });
   return (
     <section className="m-profile-section" aria-label={title}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="m-review-part-head">
         <h3>{title}</h3>
-        <button type="button" className="m-text" onClick={() => onEdit(step)}>
-          <Pencil size={14} aria-hidden="true" />
-          {t('onboard.review.edit', { part: title })}
+        <button type="button" className="m-review-edit" aria-label={label} title={label} onClick={() => onEdit(step)}>
+          <Pencil size={16} aria-hidden="true" />
         </button>
       </div>
       {children}
@@ -99,27 +111,32 @@ function Part({ title, step, onEdit, children }: { title: string; step: WizardSt
 
 /**
  * The letter card (owner, 2 Dec 2026): the profile as others first meet it, at the top of the preview: the first letter
- * of the name, name and age, work and place, and who manages it.
+ * of the name, name and age, then in small text the place, the work and who manages it, all on one left edge (owner's
+ * review notes, 7 Dec 2026), on the preview's own background.
  */
 function LetterCard({ profile, name, labels }: { profile: ProfileView; name: string; labels: LabelSet }) {
   const { t } = useI18n();
   const f = profile.fields;
   const initial = (f.displayName?.trim()[0] ?? '?').toLocaleUpperCase();
-  const line = [f.occupation ? suggestionLabel(t, 'occupation', f.occupation) : null, f.city ?? (f.region ? suggestionLabel(t, 'district', f.region) : null)]
-    .filter(Boolean)
-    .join(' · ');
+  const place = f.city ?? (f.region ? suggestionLabel(t, 'district', f.region) : null);
+  const work = f.occupation ? suggestionLabel(t, 'occupation', f.occupation) : null;
   return (
     <div className="m-letter-card">
       <span className="m-review-avatar" aria-hidden="true">
         {initial}
       </span>
-      <div>
+      <div className="m-letter-body">
         <span className="m-kicker uppercase">{t('onboard.review.letterKicker')}</span>
         <h2 className="m-review-name">
           {name}
           {f.birthDate ? `, ${ageOn(f.birthDate)}` : ''}
         </h2>
-        {line && <p>{line}</p>}
+        {(place || work) && (
+          <p className="m-letter-meta">
+            {place && <span>{place}</span>}
+            {work && <span>{work}</span>}
+          </p>
+        )}
         <span className="m-tag">
           <Users size={13} aria-hidden="true" />
           {managerTag(t, labels, profile.management, profile.manager?.relationship)}
@@ -150,6 +167,7 @@ export function ReviewStep({
   const name = f.displayName ?? t('card.untitled');
   const contacts = profile.contacts.filter((contact) => contact.kind !== 'social');
   const socials = profile.contacts.filter((contact) => contact.kind === 'social');
+  const owners = contactOwners(labels, profile);
   const pending = profile.publisher?.isMe && profile.publisher.documentStatus === 'pending';
   return (
     <>
@@ -186,7 +204,7 @@ export function ReviewStep({
           <ul className="flex flex-col gap-1">
             {contacts.map((contact) => (
               <li key={contact.id}>
-                <strong>{labels.contactKindLabels[contact.kind]}</strong>: {contact.value}
+                <strong>{contactOwnerLabel(t, labels, owners, contact)}</strong>: {contact.value}
                 {!contact.shareWithConnections && ` (${t('onboard.review.notShared')})`}
               </li>
             ))}
@@ -194,10 +212,15 @@ export function ReviewStep({
         </Part>
         <Part title={t('contacts.social.title')} step="privacy" onEdit={onEdit}>
           {socials.length ? (
-            <ul className="flex flex-col gap-1">
+            // Each handle with its logo instead of the platform's name (owner's review notes, 7 Dec 2026); the name and
+            // whose handle it is stay for screen readers, and whose it is shows in small text.
+            <ul className="m-review-socials">
               {socials.map((contact) => (
-                <li key={contact.id} className="break-all">
-                  <strong>{contact.platform ? labels.platformLabels[contact.platform] : ''}</strong>: {contact.value}
+                <li key={contact.id}>
+                  {contact.platform && <BrandIcon name={contact.platform} size={20} />}
+                  <span className="sr-only">{contactOwnerLabel(t, labels, owners, contact)}:</span>
+                  <span className="break-all">{contact.value}</span>
+                  <small aria-hidden="true">{owners[contact.person]}</small>
                 </li>
               ))}
             </ul>
