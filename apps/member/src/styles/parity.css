@@ -993,35 +993,113 @@
   border-radius: 999px;
   background: var(--ui-line);
 }
+/* Owner's review notes (7 Dec 2026): the activity tag sits under the photo on the card's left edge, and "Online"
+   has a yellow dot that blinks (still for those who ask for less motion). */
+#favorite-hearts-product .m-app .m-card-activity {
+  display: flex;
+  justify-content: flex-start;
+  margin: 10px 0 0;
+}
+#favorite-hearts-product .m-app .m-card-activity .m-activity {
+  margin: 0 !important;
+  padding: 3px 10px 3px 8px !important;
+  min-height: 0;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ui-text);
+}
 #favorite-hearts-product .m-app .m-activity.is-online::before {
-  background: #2f9e5b;
+  background: var(--ui-accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 60%, transparent);
+  animation: m-online-blink 1.6s ease-in-out infinite;
+}
+@keyframes m-online-blink {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 60%, transparent);
+  }
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-accent) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #favorite-hearts-product .m-app .m-activity.is-online::before {
+    animation: none;
+  }
 }
 #favorite-hearts-product .m-app .m-activity.is-new::before {
   background: var(--ui-copper);
 }
-#favorite-hearts-product .m-app .m-shared-values {
+/* The score at the card's own text size (owner's review notes, 7 Dec 2026): the demo's rules made it larger. */
+#favorite-hearts-product .m-app .m-card .m-shared-values {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 4px 0;
-  font-size: 0.85rem;
-  font-weight: 600;
+  margin: 6px 0 4px !important;
+  font-family: inherit !important;
+  font-size: 0.8rem !important;
+  line-height: 1.4 !important;
+  font-weight: 600 !important;
+  color: var(--ui-text);
 }
 #favorite-hearts-product .m-app .m-card-values span {
   font-size: 0.75rem;
 }
+/* "View profile" and "Send interest" share the row equally, so "Send interest" has room for its words (owner's review
+   notes, 7 Dec 2026). */
 #favorite-hearts-product .m-app .m-card-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+}
+#favorite-hearts-product .m-app .m-card-actions > .m-btn {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  justify-content: center;
+  white-space: nowrap;
+  padding-inline: 10px !important;
+}
+/* Tier cards in their badge's colour; standard cards keep the plain white card. */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-card.is-tier-featured {
+  background: color-mix(in srgb, #f1b744 14%, var(--ui-surface)) !important;
+  border-color: color-mix(in srgb, #f1b744 55%, var(--ui-line)) !important;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-card.is-tier-boosted {
+  background: color-mix(in srgb, var(--ui-purple) 9%, var(--ui-surface)) !important;
+  border-color: color-mix(in srgb, var(--ui-purple) 40%, var(--ui-line)) !important;
 }
 /* With Boost beside "Your preferences" the heading's buttons wrap under the title instead of running off the page. */
 #favorite-hearts-product .m-app .m-page-heading:has(.m-discover-heading-actions) {
   flex-wrap: wrap;
 }
+/* Owner's review notes (7 Dec 2026): "Your preferences" at the left of the pair, Boost a round icon at the right. The
+   demo's fixed 260px width is dropped so the pair takes the room it needs. */
 #favorite-hearts-product .m-app .m-discover-heading-actions {
-  flex-wrap: wrap;
+  width: auto !important;
+  flex-wrap: nowrap;
+  justify-content: flex-end !important;
   gap: 10px;
+}
+#favorite-hearts-product .m-app .m-discover-heading-actions > .m-btn {
+  max-width: none;
+}
+#favorite-hearts-product .m-app .m-discover-heading-actions > .m-boost-entry:hover {
+  background: var(--ui-purple-soft) !important;
+}
+#favorite-hearts-product .m-app .m-discover-heading-actions > .m-boost-entry:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  #favorite-hearts-product .m-app .m-discover-heading-actions {
+    width: 100% !important;
+    justify-content: flex-start !important;
+  }
 }
 /* A tiered card leaves room above the portrait for its badge. */
 #favorite-hearts-product .m-app .m-card:has(> .m-tier-badge) .m-card-identity {

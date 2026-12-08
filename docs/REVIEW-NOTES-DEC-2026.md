@@ -64,23 +64,23 @@ Status: `todo`, `done` (with the phase tag), or a note.
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 8.1 | Boost as an icon button on the right; "Your preferences" on the left | fb-4 | todo |
-| 8.2 | Featured profiles carousel missing | fb-4 | todo |
-| 8.3 | Boosted profiles section missing | fb-4 | todo |
-| 8.4 | Age from/to as scrollable lists | fb-4 | todo |
-| 8.5 | Height from/to as lists in feet and cm | fb-4 | todo |
-| 8.6 | Languages as a multiple choice | fb-4 | todo |
-| 8.7 | Caste as a dropdown list | fb-1, fb-4 | todo |
+| 8.1 | Boost as an icon button on the right; "Your preferences" on the left | fb-4 | done (fb-4) |
+| 8.2 | Featured profiles carousel missing | fb-4 | works (fb-4): shows in the sandbox; see the fb-4 log |
+| 8.3 | Boosted profiles section missing | fb-4 | works (fb-4): shows in the sandbox; see the fb-4 log |
+| 8.4 | Age from/to as scrollable lists | fb-4 | done (fb-4) |
+| 8.5 | Height from/to as lists in feet and cm | fb-4 | done (fb-4) |
+| 8.6 | Languages as a multiple choice | fb-4 | done (fb-4) |
+| 8.7 | Caste as a dropdown list | fb-1, fb-4 | done (fb-4) |
 
 ### 09. Profile card (feed)
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 9.1 | Activity tags under the photo, left aligned; blinking yellow online dot | fb-4 | todo |
-| 9.2 | Shared values score at the card's normal size | fb-4 | todo |
-| 9.3 | Value tags not displayed | fb-4 | todo |
-| 9.4 | "Send interest" button wide enough | fb-4 | todo |
-| 9.5 | Featured and Boosted badges top left, own colours; standard cards white, no icon | fb-4 | todo |
+| 9.1 | Activity tags under the photo, left aligned; blinking yellow online dot | fb-4 | done (fb-4) |
+| 9.2 | Shared values score at the card's normal size | fb-4 | done (fb-4) |
+| 9.3 | Value tags not displayed | fb-4 | works (fb-4): shown when the member chose values; see the fb-4 log |
+| 9.4 | "Send interest" button wide enough | fb-4 | done (fb-4) |
+| 9.5 | Featured and Boosted badges top left, own colours; standard cards white, no icon | fb-4 | done (fb-4) |
 
 ### 10. Compare profiles
 
@@ -170,3 +170,24 @@ automatic contact sharing added to LEGAL-REVIEW; this checklist written.
 - Checks: typecheck clean; `npm test` all pass (259 API tests, the text tests). Sandbox: as Amal, blocked Dinesh and
   reported Chathu; the page shows Blocked members, then Your reports, with Dinesh's age and place. axe: one
   `heading-order` finding on "Visibility & permissions" higher up the page, there before this phase.
+
+### fb-4 Discover, filters, feed card
+
+- Header (`BrowsePage.tsx`): "Your preferences" first, then Boost as a round icon-only button at the right (labelled
+  "Boost my profile"); the demo's fixed 260px width is gone.
+- Featured and Boosted (8.2, 8.3): no code change needed. Both show in the sandbox (Bina in the Featured carousel,
+  Chathu under "Boosted profiles"). They show only while a profile has a live Featured or Boost promotion, which comes
+  from migrations 0035–0038; Neon dev does not have those yet, so a Discover backed by Neon dev shows neither.
+  Applying them to Neon dev is waiting on the owner's yes.
+- Filters: age from/to and height from/to are lists (ages 18–75; heights 120–215 cm with feet and inches, "Height
+  from" / "Height to"); Languages takes several (a profile matches any of them); caste is a list from `CASTES`, and
+  a value typed before the list stays shown as typed.
+- Feed card (`MemberCard.tsx`): the activity tag sits under the photo at the card's left edge; "Online" has a blinking
+  yellow dot (still under reduced motion). The shared values score is at the card's text size (0.8rem). "View
+  profile" and "Send interest" share the row equally. Featured cards are tinted gold and Boosted cards purple, with
+  their badges top left; standard cards stay white with no badge.
+- Value tags (9.3): no code change needed. They show in the sandbox (e.g. "Family", "Honesty"); a card has none when
+  the member chose no values, which is likely what the owner saw.
+- Checks: typecheck clean; `npm test` all pass. Sandbox as Amal: header at desktop and phone widths, both promotion
+  sections, the tinted cards, and Languages "Sinhala, Tamil" saved as one filter. axe: one `landmark-unique` finding
+  on the Featured carousel's region name, there before this phase.

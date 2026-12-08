@@ -117,7 +117,9 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
   const state = { background: useLocation() };
   const sendHref = `${href}${href.includes('?') ? '&' : '?'}send=1`;
   return (
-    <article className="m-card" aria-labelledby={`card-${card.id}`}>
+    // Featured and Boosted cards are tinted in their badge's colour; standard cards stay white (owner's review notes,
+    // 7 Dec 2026).
+    <article className={`m-card is-tier-${card.tier}`} aria-labelledby={`card-${card.id}`}>
       {card.tier !== 'standard' && (
         <span className={`m-tier-badge is-${card.tier}`}>
           {card.tier === 'featured' ? <Crown size={13} aria-hidden="true" /> : <Rocket size={13} aria-hidden="true" />}
@@ -154,10 +156,15 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
               {suggestionLabel(t, 'occupation', card.occupation)}
             </p>
           )}
-          {card.activity && <span className={`m-activity is-${card.activity}`}>{t(`card.activity.${card.activity}`)}</span>}
         </div>
         {action}
       </div>
+      {/* Under the photo, on the card's left edge; "Online" with a blinking yellow dot (owner's review notes, 7 Dec 2026). */}
+      {card.activity && (
+        <div className="m-card-activity">
+          <span className={`m-activity is-${card.activity}`}>{t(`card.activity.${card.activity}`)}</span>
+        </div>
+      )}
       <div className="m-card-body">
         <div className="m-role">
           <Users size={14} aria-hidden="true" />

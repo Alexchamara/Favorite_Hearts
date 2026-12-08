@@ -10,15 +10,16 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Crown, Heart, MapPin, Rocket, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { DISCOVER_SORTS, SPOKEN_LANGUAGES, type DiscoverSort, type MemberCard, type ProfileView } from '@fh/shared';
-import { CheckboxField, SelectField, TextField } from '@/components/form/fields';
+import { canonical, CASTES, DISCOVER_SORTS, SPOKEN_LANGUAGES, type DiscoverSort, type MemberCard, type ProfileView } from '@fh/shared';
+import { CheckboxField, SelectField } from '@/components/form/fields';
+import { TagPickerField } from '@/components/form/tag-picker';
 import { AppShell, Loading, Notice } from '@/components/layout';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useDiscover, useFeatured } from '@/lib/queries';
-import { listOptions, options, SRI_LANKA_DISTRICTS, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
+import { ageOptions, heightOptions, listOptions, options, SRI_LANKA_DISTRICTS, suggestionLabel, useCountries, useLabels } from '@/features/profile/options';
 import { useI18n } from '@/lib/i18n';
 import { ActingPicker, useActingProfile, withAs } from './acting';
 import { DiscoverCard } from './MemberCard';
@@ -117,18 +118,19 @@ export default function BrowsePage() {
           <p>{t('browse.intro')}</p>
         </div>
         <div className="m-discover-heading-actions">
-          {/* Boost (owner, 2 Dec 2026): pay to be shown above standard profiles; it opens Membership's Boost card. */}
-          {acting && (
-            <Link className="m-btn m-secondary" to={`/profiles/${acting.id}/plan#boost`}>
-              <Rocket size={17} aria-hidden="true" />
-              {t('browse.boost')}
-            </Link>
-          )}
+          {/* "Your preferences" first, then Boost as an icon-only round button at the right (owner's review notes,
+              7 Dec 2026). Boost (owner, 2 Dec 2026): pay to be shown above standard profiles; it opens Membership's
+              Boost card. */}
           <button type="button" className="m-btn m-secondary" onClick={() => setOpen(true)}>
             <SlidersHorizontal size={17} aria-hidden="true" />
             {t('browse.filters.open')}
             {active > 0 && <span className="sr-only">{t('browse.filters.count', { count: active })}</span>}
           </button>
+          {acting && (
+            <Link className="m-boost-entry" to={`/profiles/${acting.id}/plan#boost`} aria-label={t('browse.boost')} title={t('browse.boost')}>
+              <Rocket size={19} aria-hidden="true" />
+            </Link>
+          )}
         </div>
       </div>
 
@@ -414,25 +416,47 @@ function PreferencesDialog({
               height; then culture, language and family; then everyday life; then the sort and the selfie filter. */}
           <div className="m-form-grid">
             <SelectField label={t('browse.filters.lookingFor')} value={draft.gender} onChange={set('gender')} options={options(labels.genderLabels)} placeholder={none} />
-            <TextField label={t('browse.ageFrom')} type="number" inputMode="numeric" min={18} max={100} value={draft.ageMin} onChange={set('ageMin')} error={error?.fields.ageMin} />
-            <TextField label={t('browse.ageTo')} type="number" inputMode="numeric" min={18} max={100} value={draft.ageMax} onChange={set('ageMax')} error={error?.fields.ageMax} />
+            {/* Ages and heights picked from lists, heights in cm and feet (owner's review notes, 7 Dec 2026). */}
+            <SelectField label={t('browse.ageFrom')} value={draft.ageMin} onChange={set('ageMin')} options={ageOptions(t, Number(draft.ageMin) || null)} placeholder={none} error={error?.fields.ageMin} />
+            <SelectField label={t('browse.ageTo')} value={draft.ageMax} onChange={set('ageMax')} options={ageOptions(t, Number(draft.ageMax) || null)} placeholder={none} error={error?.fields.ageMax} />
             <SelectField label={t('details.marital')} value={draft.maritalStatus} onChange={set('maritalStatus')} options={options(labels.maritalLabels)} placeholder={none} />
             <SelectField label={t('browse.motherTongue')} value={draft.motherTongue} onChange={set('motherTongue')} options={languageOptions} placeholder={none} />
             <SelectField label={t('browse.faith')} value={draft.religion} onChange={set('religion')} options={options(labels.religionLabels)} placeholder={none} />
             <SelectField label={t('details.timeline')} value={draft.timeline} onChange={set('timeline')} options={options(labels.timelineLabels)} placeholder={none} />
-            <TextField label={t('browse.heightFrom')} type="number" inputMode="decimal" step="0.1" min={100} max={230} value={draft.heightMin} onChange={set('heightMin')} error={error?.fields.heightMin} />
-            <TextField label={t('browse.heightTo')} type="number" inputMode="decimal" step="0.1" min={100} max={230} value={draft.heightMax} onChange={set('heightMax')} error={error?.fields.heightMax} />
+            <SelectField label={t('browse.heightFrom')} value={draft.heightMin} onChange={set('heightMin')} options={heightOptions(t, Number(draft.heightMin) || null)} placeholder={none} error={error?.fields.heightMin} />
+            <SelectField label={t('browse.heightTo')} value={draft.heightMax} onChange={set('heightMax')} options={heightOptions(t, Number(draft.heightMax) || null)} placeholder={none} error={error?.fields.heightMax} />
           </div>
           <details className="m-filter-section">
             <summary>{t('browse.filters.culture')}</summary>
             <p className="m-small-print">{t('browse.filters.cultureHint')}</p>
             <div className="m-form-grid">
-              <SelectField label={t('memberPage.languages')} value={draft.languages} onChange={set('languages')} options={languageOptions} placeholder={none} />
+              {/* Several languages; a profile matches if it speaks any of them (owner's review notes, 7 Dec 2026). */}
+              <div className="col-span-full">
+                <TagPickerField
+                  label={t('memberPage.languages')}
+                  hint={t('browse.languages.hint')}
+                  max={10}
+                  maxLength={40}
+                  value={draft.languages ? draft.languages.split(',').filter(Boolean) : []}
+                  onChange={(chosen) => set('languages')(chosen.join(','))}
+                  options={languageOptions}
+                  placeholder={t('details.languages.placeholder')}
+                />
+              </div>
               <SelectField label={t('details.children')} value={draft.childrenPlan} onChange={set('childrenPlan')} options={options(labels.childrenLabels)} placeholder={none} />
               <SelectField label={t('details.relocation')} value={draft.relocation} onChange={set('relocation')} options={options(labels.relocationLabels)} placeholder={none} />
               <SelectField label={t('details.community')} value={draft.communityOpenness} onChange={set('communityOpenness')} options={options(labels.communityLabels)} placeholder={none} />
               <SelectField label={t('details.involvement')} value={draft.familyInvolvement} onChange={set('familyInvolvement')} options={options(labels.involvementLabels)} placeholder={none} />
-              <TextField label={t('details.caste')} hint={t('browse.caste.hint')} maxLength={80} value={draft.caste} onChange={set('caste')} />
+              {/* The caste list (decision D-R2); a value typed before the list stays offered as it was. */}
+              <SelectField
+                label={t('details.caste')}
+                hint={t('browse.caste.hint')}
+                value={draft.caste ? canonical(CASTES, draft.caste) : ''}
+                onChange={set('caste')}
+                options={listOptions(t, 'caste', CASTES)}
+                keepUnknown
+                placeholder={none}
+              />
             </div>
           </details>
           <details className="m-filter-section">
