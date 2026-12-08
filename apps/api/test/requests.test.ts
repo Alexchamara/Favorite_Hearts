@@ -11,6 +11,7 @@ import sharp from 'sharp';
 import { entitlementEvent } from '../src/db/schema/billing.ts';
 import { connection, disclosureEvent, interest, quotaLedger } from '../src/db/schema/connections.ts';
 import { auditEvent } from '../src/db/schema/operations.ts';
+import { ageFrom } from '../src/lib/member-view.ts';
 import { Client, createTestApp, staffBrowser, type AdminClient, type Res } from './harness.ts';
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
@@ -394,6 +395,9 @@ describe('blocks (sections 4, 7)', () => {
     rejected(await send(bina, esha), 404, 'PROFILE_UNAVAILABLE');
     const list = ok(await esha.client.get(`/api/v1/profiles/${esha.profileId}/blocks`)).blocks;
     assert.deepEqual(list.map((b: { displayName: string }) => b.displayName), ['Bina']);
+    // Age and place for the card's small text (owner's review notes, 7 Dec 2026); never the birth date itself.
+    assert.deepEqual([list[0].age, list[0].city, list[0].countryCode], [ageFrom('1996-08-21'), 'Colombo', 'LK']);
+    assert.equal('birthDate' in list[0], false);
     ok(await esha.client.delete(`/api/v1/profiles/${esha.profileId}/blocks/${blocked.id}`), 204);
     assert.equal((await discoverIds(bina)).includes(esha.profileId), true);
     rejected(await send(bina, esha), 409, 'REQUEST_COOLDOWN');

@@ -20,7 +20,8 @@ import { refreshRelations, storeProfile, useBlocks, useMyReports } from '@/lib/q
 import { say, useI18n } from '@/lib/i18n';
 import { AccountCard } from './AccountCard';
 import { ActingPicker, useActingProfile } from '@/features/browse/acting';
-import { useLabels } from '@/features/profile/options';
+import { suggestionLabel, useLabels } from '@/features/profile/options';
+import { usePlaceOf } from '@/features/browse/MemberCard';
 import { EngagedCard } from '@/features/profile/StandingCards';
 
 export default function PrivacyPage() {
@@ -112,8 +113,9 @@ function ProfilePrivacy({ profile }: { profile: ProfileView }) {
         <LockKeyhole size={20} aria-hidden="true" />
         <p>{t('privacy.note.never')}</p>
       </div>
-      <YourReports profile={profile} />
+      {/* Blocked accounts first, then reports (owner's review notes, 7 Dec 2026). */}
       <BlockedMembers profile={profile} />
+      <YourReports profile={profile} />
       <div className="m-profile-section">
         <h3>{t('privacy.close')}</h3>
         <div className="m-close-panels">
@@ -189,10 +191,14 @@ function YourReports({ profile }: { profile: ProfileView }) {
   );
 }
 
-/** The demo's blocked list (.m-blocked-list of .m-blocked-person), with Unblock. */
+/**
+ * The demo's blocked list (.m-blocked-list of .m-blocked-person), with Unblock. Under the name, in small text, how old
+ * they are and where they live (owner's review notes, 7 Dec 2026); the card is otherwise unchanged.
+ */
 function BlockedMembers({ profile }: { profile: ProfileView }) {
   const blocks = useBlocks(profile.id);
   const { t } = useI18n();
+  const placeOf = usePlaceOf();
   const unblock = useMutation({
     mutationFn: (id: string) => del(`/profiles/${profile.id}/blocks/${id}`),
     onSuccess: async () => {
@@ -212,6 +218,8 @@ function BlockedMembers({ profile }: { profile: ProfileView }) {
         <div className="m-blocked-list">
           {blocks.data.map((item) => {
             const name = item.displayName ?? t('blocks.aMember');
+            const place = placeOf({ city: item.city ?? (item.region ? suggestionLabel(t, 'district', item.region) : null), countryCode: item.countryCode });
+            const about = [item.age !== null ? t('details.ageOption', { age: item.age }) : null, place || null].filter(Boolean).join(' · ');
             return (
               <article className="m-blocked-person" key={item.id}>
                 <div className="m-blocked-cover">
@@ -219,6 +227,7 @@ function BlockedMembers({ profile }: { profile: ProfileView }) {
                 </div>
                 <div>
                   <strong>{name}</strong>
+                  {about && <small className="m-blocked-about">{about}</small>}
                   <p>{t('blocks.since', { date: formatDay(item.blockedAt) })}</p>
                 </div>
                 {/* Confirmed first, as blocking is (owner, 2 Dec 2026), so nobody is unblocked by a slip. */}

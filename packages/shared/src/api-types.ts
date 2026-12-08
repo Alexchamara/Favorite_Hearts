@@ -337,7 +337,17 @@ export type HistoryItem = {
   profile: MemberCard | null;
 };
 
-export type BlockView = { id: string; profileId: string | null; displayName: string | null; blockedAt: ApiDate };
+/** A profile this profile blocked; age and place for the card's small text (owner's review notes, 7 Dec 2026). */
+export type BlockView = {
+  id: string;
+  profileId: string | null;
+  displayName: string | null;
+  blockedAt: ApiDate;
+  age: number | null;
+  city: string | null;
+  region: string | null;
+  countryCode: string | null;
+};
 
 /**
  * A report filed from one of the member's profiles (owner, 2 Dec 2026: "Your reports"). Only whether staff have looked

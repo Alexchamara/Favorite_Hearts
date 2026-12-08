@@ -274,6 +274,13 @@
       "when": 1796318424444,
       "tag": "0038_spec_share_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796319024444,
+      "tag": "0039_review_blocked_details",
+      "breakpoints": true
     }
   ]
 }

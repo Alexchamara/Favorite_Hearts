@@ -25,7 +25,7 @@ import {
 import { block, connection, interest, shortlist } from '../db/schema/connections.ts';
 import { profile } from '../db/schema/members.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
-import { cardsById, connectionShares, scalar, sharedContacts } from '../lib/member-view.ts';
+import { ageFrom, cardsById, connectionShares, scalar, sharedContacts } from '../lib/member-view.ts';
 import { operatedProfile, ownProfileView, rows } from '../lib/profile-view.ts';
 import { requireMember } from '../middleware/session.ts';
 
@@ -212,10 +212,27 @@ profileRequests.get('/:id/blocks', async (c) => {
   const id = idParam(c.req.param('id'));
   const list = await withActor(c, async (tx): Promise<BlockView[]> => {
     await operatedProfile(tx, id);
-    const found = rows<{ block_id: string; profile_id: string | null; display_name: string | null; blocked_at: string }>(
-      await tx.execute(sql`select * from app.blocked_profiles(${id})`),
-    );
-    return found.map((b) => ({ id: b.block_id, profileId: b.profile_id, displayName: b.display_name, blockedAt: isoDate(b.blocked_at) }));
+    const found = rows<{
+      block_id: string;
+      profile_id: string | null;
+      display_name: string | null;
+      blocked_at: string;
+      birth_date: string | null;
+      city: string | null;
+      region: string | null;
+      country_code: string | null;
+    }>(await tx.execute(sql`select * from app.blocked_profiles(${id})`));
+    // Age and place in small text on the card (owner's review notes, 7 Dec 2026); the birth date itself is not sent.
+    return found.map((b) => ({
+      id: b.block_id,
+      profileId: b.profile_id,
+      displayName: b.display_name,
+      blockedAt: isoDate(b.blocked_at),
+      age: b.birth_date ? ageFrom(b.birth_date) : null,
+      city: b.city,
+      region: b.region,
+      countryCode: b.country_code,
+    }));
   });
   return c.json({ blocks: list });
 });

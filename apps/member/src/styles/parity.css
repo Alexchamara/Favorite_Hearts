@@ -586,6 +586,15 @@
   border-color: var(--ui-danger) !important;
 }
 
+/* A blocked person's age and place under the name, in small text (owner's review notes, 7 Dec 2026). */
+#favorite-hearts-product .m-app .m-blocked-person .m-blocked-about {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ui-muted);
+}
+
 /* Contact us (2 Dec 2026): help and the policies, moved here from the menu. */
 #favorite-hearts-product .m-app .m-contact-policies {
   display: flex;

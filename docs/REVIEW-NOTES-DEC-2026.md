@@ -57,8 +57,8 @@ Status: `todo`, `done` (with the phase tag), or a note.
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 3.1 | Blocked accounts first, then reported accounts | fb-3 | todo |
-| 3.2 | Blocked card adds age and location in small text | fb-3 | todo |
+| 3.1 | Blocked accounts first, then reported accounts | fb-3 | done (fb-3) |
+| 3.2 | Blocked card adds age and location in small text | fb-3 | done (fb-3) |
 
 ### 08. Discover
 
@@ -157,3 +157,16 @@ automatic contact sharing added to LEGAL-REVIEW; this checklist written.
   email, the Boost card, and Step 5 (mounted in the wizard page with the app's own modules, since a new account cannot
   reach Step 5 here: the sandbox's phone code check answers "expired", a sandbox problem outside this phase). axe: no
   violations on Trust & access; phone width checked.
+
+### fb-3 Privacy & safety
+
+- `PrivacyPage.tsx`: Blocked members comes first, then Your reports.
+- Blocked card: under the name, in small text, the age and the place ("29 years · Jaffna, Sri Lanka"); the name,
+  the date blocked, Unblock and the card's look are unchanged.
+- Migration `0039_review_blocked_details.sql` recreates `app.blocked_profiles` to also return the blocked profile's
+  birth date (as text), city, region and country. The API turns the date into an age and never sends the date;
+  `BlockView` gains `age`, `city`, `region`, `countryCode`. The data export maps its own fields, so it is unchanged.
+  Test added to the blocks test in `requests.test.ts`.
+- Checks: typecheck clean; `npm test` all pass (259 API tests, the text tests). Sandbox: as Amal, blocked Dinesh and
+  reported Chathu; the page shows Blocked members, then Your reports, with Dinesh's age and place. axe: one
+  `heading-order` finding on "Visibility & permissions" higher up the page, there before this phase.
