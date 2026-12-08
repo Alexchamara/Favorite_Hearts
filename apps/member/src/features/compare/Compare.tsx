@@ -4,7 +4,7 @@
  * its summary and its detailed breakdown against what the member chose (their Discover preferences and their own
  * profile; packages/shared/src/compare.ts).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { ArrowRight, CircleCheck, CircleDashed, CircleMinus, CircleX, Scale, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
@@ -23,6 +23,8 @@ import { api, ApiError, errorMessage } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { keys } from '@/lib/queries';
 import { withAs } from '@/features/browse/acting';
+import { usePlaceOf } from '@/features/browse/MemberCard';
+import { suggestionLabel } from '@/features/profile/options';
 import { clearCompare, MAX_COMPARE, removeFromCompare, useCompare } from './store';
 
 /** Fixed above the dock while profiles are picked: how many, compare, or clear. */
@@ -58,6 +60,14 @@ const OUTCOME_ICON: Record<CompareOutcome, typeof CircleCheck> = {
 
 function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenChange: (open: boolean) => void; acting: ProfileView | null }) {
   const picked = useCompare();
+  const placeOf = usePlaceOf();
+  // Age (for the summary only, the column shows it beside the name), place, then work.
+  const detailsOf = (view: MemberProfileView, withAge = true) =>
+    [
+      withAge && view.age ? t('details.ageOption', { age: view.age }) : null,
+      placeOf(view) || null,
+      view.occupation ? suggestionLabel(t, 'occupation', view.occupation) : null,
+    ].filter((item): item is string => Boolean(item));
   const [params] = useSearchParams();
   const { t } = useI18n();
   const as = acting?.id ?? null;
@@ -118,25 +128,30 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
           {ranked.length === 0 ? (
             <Loading />
           ) : (
-            <ol>
+            // A short paragraph per person, best aligned first (owner's review notes, 7 Dec 2026): names and the key
+            // figures in bold, their details and the aspects in italics, left aligned.
+            <div className="m-compare-summary-text">
               {ranked.map(({ id, view, comparison }) => (
-                <li key={id}>
-                  <strong>{view!.displayName ?? t('member.member')}</strong>
-                  <span>{summaryLine(t, comparison!)}</span>
-                </li>
+                <SummaryParagraph key={id} name={view!.displayName ?? t('member.member')} details={detailsOf(view!).join(' · ')} comparison={comparison!} />
               ))}
-            </ol>
+            </div>
           )}
         </section>
         <div className="m-compare-columns">
           {rows.map(({ id, view, comparison, query }) => (
             <article className="m-compare-column" key={id} aria-label={view?.displayName ?? t('member.member')}>
               <div className="m-compare-column-head">
+                {/* Name and age large; place and work small under them (owner's review notes, 7 Dec 2026). */}
                 <div>
                   <h3>
                     {view?.displayName ?? t('member.member')}
                     {view?.age ? `, ${view.age}` : ''}
                   </h3>
+                  {view && detailsOf(view, false).map((detail) => (
+                    <p key={detail} className="m-compare-detail">
+                      {detail}
+                    </p>
+                  ))}
                   {comparison && <p className="m-compare-score">{summaryLine(t, comparison)}</p>}
                 </div>
                 <button
@@ -191,6 +206,29 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
         <p className="m-small-print">{t('compare.note')}</p>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** One person's quick summary: how aligned, then where closest and where different. */
+function SummaryParagraph({ name, details, comparison }: { name: string; details: string; comparison: ProfileComparison }) {
+  const { t, rich } = useI18n();
+  const tags = { strong: (words: ReactNode) => <strong>{words}</strong>, em: (words: ReactNode) => <em>{words}</em> };
+  const aspects = (outcome: CompareOutcome) =>
+    comparison.aspects
+      .filter((aspect) => aspect.outcome === outcome)
+      // Mid-sentence, so in lower case ("shared values, faith"); Sinhala and Tamil have no case and stay as they are.
+      .map((aspect) => t(`compare.aspect.${aspect.aspect}`).toLocaleLowerCase())
+      .join(', ');
+  const closest = aspects('match');
+  const differs = aspects('differs');
+  return (
+    <p>
+      {comparison.score === null
+        ? rich(details ? 'compare.summary.notEnough' : 'compare.summary.notEnoughShort', tags, { name, details })
+        : rich(details ? 'compare.summary.person' : 'compare.summary.personShort', tags, { name, details, score: comparison.score, known: comparison.known })}
+      {closest && <> {rich('compare.summary.closest', tags, { aspects: closest })}</>}
+      {differs && <> {rich('compare.summary.differs', tags, { aspects: differs })}</>}
+    </p>
   );
 }
 

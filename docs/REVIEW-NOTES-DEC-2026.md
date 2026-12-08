@@ -86,8 +86,8 @@ Status: `todo`, `done` (with the phase tag), or a note.
 
 | # | Note | Phase | Status |
 | --- | --- | --- | --- |
-| 10.1 | Name and age bigger; location and profession small under them | fb-5 | todo |
-| 10.2 | Quick summary as a left-aligned paragraph, names bold, details in italics | fb-5 | todo |
+| 10.1 | Name and age bigger; location and profession small under them | fb-5 | done (fb-5) |
+| 10.2 | Quick summary as a left-aligned paragraph, names bold, details in italics | fb-5 | done (fb-5) |
 
 ### 11. Full profile
 
@@ -191,3 +191,13 @@ automatic contact sharing added to LEGAL-REVIEW; this checklist written.
 - Checks: typecheck clean; `npm test` all pass. Sandbox as Amal: header at desktop and phone widths, both promotion
   sections, the tinted cards, and Languages "Sinhala, Tamil" saved as one filter. axe: one `landmark-unique` finding
   on the Featured carousel's region name, there before this phase.
+
+### fb-5 Compare profiles
+
+- `Compare.tsx`: each column's head has the name and age larger (1.55rem), then the place and the work in small text,
+  then the alignment line.
+- Quick summary: a left-aligned paragraph per person, best aligned first, e.g. "**Chathu** (*36 years · Galle, Sri
+  Lanka · Doctor*) is **90% aligned**, across 5 things you both shared. Closest on *shared values, faith*. Different
+  on *height*." Names and the percentage in bold, details and aspects in italics (texts `compare.summary.*`).
+- Checks: typecheck clean; `npm test` all pass. Sandbox as Amal comparing Chathu and Bina; axe: no violations in the
+  window.

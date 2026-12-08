@@ -1139,16 +1139,25 @@
   font-size: 1rem;
   font-weight: 650;
 }
-.m-compare-summary ol {
+/* The quick summary as left-aligned paragraphs, one per person (owner's review notes, 7 Dec 2026). */
+.m-compare-summary-text {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding-left: 20px;
-  font-size: 0.9rem;
+  gap: 8px;
+  text-align: left;
 }
-.m-compare-summary li strong {
-  margin-right: 8px;
+.m-compare-summary-text p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--ui-text);
+}
+.m-compare-summary-text strong {
+  font-weight: 700;
+}
+.m-compare-summary-text em {
+  font-style: italic;
+  font-family: var(--font-serif, Georgia, serif);
 }
 .m-compare-columns {
   display: grid;
@@ -1178,13 +1187,20 @@
   gap: 8px;
 }
 .m-compare-column-head h3 {
-  margin: 0;
+  margin: 0 0 2px;
   font-family: var(--font-serif, Georgia, serif);
-  font-size: 1.3rem;
+  font-size: 1.55rem;
+  line-height: 1.2;
   font-weight: 400;
 }
+/* Place and work in small text under the name (owner's review notes, 7 Dec 2026). */
+.m-compare-detail {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ui-muted);
+}
 .m-compare-score {
-  margin: 2px 0 0;
+  margin: 6px 0 0;
   font-size: 0.85rem;
   font-weight: 600;
 }
