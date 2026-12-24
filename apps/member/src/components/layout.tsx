@@ -275,11 +275,12 @@ function useDockState(as: string | null) {
   const profiles = useProfiles();
   const usable = (profiles.data ?? []).filter((profile) => profile.status !== 'deleted');
   const acting = usable.find((profile) => profile.id === as) ?? usable.find((profile) => profile.status === 'published' && profile.me.canManageInterests) ?? usable[0] ?? null;
-  const id = acting?.status === 'published' ? acting.id : '';
+  // Counted whatever the profile's status: a draft can already have a shortlist, a paused profile its connections.
+  const id = acting?.id ?? '';
   const sent = useSent(id);
   const connections = useConnections(id);
   const shortlist = useShortlist(id || null);
-  const plan = usePlan(id);
+  const plan = usePlan(acting?.status === 'published' ? id : '');
   const unverified = useVerificationNeeded();
   const counts: Partial<Record<DockKey, number>> = {
     requests: sent.data?.filter((interest) => interest.status === 'pending').length,
@@ -311,7 +312,7 @@ function Dock() {
       {DOCK.map(({ key, to, label, Icon, match }) => {
         const current = match(pathname);
         const lock = locks[key];
-        const count = lock ? 0 : (counts[key] ?? 0);
+        const count = counts[key] ?? 0; // Shown on a locked item too: the count says what is waiting behind the lock.
         return (
           <button
             key={to}

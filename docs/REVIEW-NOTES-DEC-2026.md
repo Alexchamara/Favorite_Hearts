@@ -312,3 +312,11 @@ From "UI/UX Review & Actionable Revision Notes" (one page). All three sections a
 - Checks for 11: sandbox as Amal viewing Bina before acceptance (all tabs; desktop, phone, dark) and connected (contact
   shown, social handles asked for separately, real parents' names); no sideways scroll; axe: no violations on the three
   tabs (dark). Typecheck, tests and the member build pass.
+- Floating menu counts 12.3 (`layout.tsx` `useDockState`, `Dock`): built in fb-7, but only published profiles were
+  counted, so a draft or paused profile showed no numbers; now every profile that is not deleted is counted. A locked
+  item now shows its count beside the lock (it was hidden). The plan lock itself is unchanged.
+- In the development database the only saved shortlist belongs to a draft profile, and there are no interests or
+  connections yet, so the menu had nothing to show there.
+- Checks for 12.3: sandbox as Amal: saving a card and sending an interest raise the numbers at once; Interests 2,
+  Connected 1, Shortlist 1; the same with the profile paused; Connected locked (plan state set by hand in the page)
+  shows lock and count. Not tried with a draft profile itself. Typecheck, tests and the member build pass.
