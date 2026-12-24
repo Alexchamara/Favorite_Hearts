@@ -55,9 +55,9 @@ export default defineConfig({
     port,
     strictPort: true,
     fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] },
-    // Reached through the Cloudflare tunnel as https://admin.favoritehearts.com (set ADMIN_TUNNEL=1 for hot reload there).
+    // Reached through the Cloudflare tunnel as https://admin.favoritehearts.com. Live reload connects to the address
+    // the page came from (:5190 locally, :443 through the tunnel), so it needs no fixed port.
     allowedHosts: ['admin.favoritehearts.com', '.trycloudflare.com'],
-    hmr: process.env.ADMIN_TUNNEL ? { clientPort: 443, protocol: 'wss' } : { clientPort: port },
     // Same origin as the built site behind its proxy (functions/api/admin): cookies stay on this host.
     proxy: { '/api/admin': { target: apiOrigin, changeOrigin: false } },
   },

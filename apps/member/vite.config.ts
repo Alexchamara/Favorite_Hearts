@@ -51,8 +51,10 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // Cloudflare quick tunnels (cloudflared tunnel --url ...) are shared with testers during development.
       allowedHosts: ['.trycloudflare.com', 'favoritehearts.com', 'www.favoritehearts.com', 'app.favoritehearts.com'],
-      // Live reload talks to the dev server directly, also when the app is opened via the website (:4321/app/).
-      hmr: { clientPort: port },
+      // Live reload connects to the address the page came from: :5173, the website's :4321/app/ (it forwards the
+      // socket) or https://app.favoritehearts.com through the tunnel. No fixed port here: a fixed :5173 sent the
+      // tunnelled page to wss://app.favoritehearts.com:5173, which nothing answers. If the first address fails, Vite's
+      // client falls back to 127.0.0.1:5173 by itself.
       proxy: {
         '/api': { target: apiOrigin, changeOrigin: false },
         '/health': { target: apiOrigin, changeOrigin: false },

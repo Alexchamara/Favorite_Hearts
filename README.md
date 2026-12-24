@@ -60,6 +60,23 @@ nothing. Staff accounts are on the admin site (`apps/admin`, docs/ADMIN-PANEL-PL
 `apps/api/.env`, run `npm run staff -w @fh/api -- invite --email you@example.com --name "Your Name" --role owner`, and
 open the printed link (it works once, for 24 hours).
 
+### Public development addresses (Cloudflare tunnel)
+
+During development, app., api., admin., www. and favoritehearts.com reach the servers on this Mac through the
+Cloudflare tunnel `favorite-hearts-api` (hostnames and ports in `~/.cloudflared/config.yml`). Cloudflare answers
+**530** when no tunnel is connected, and **502** when the tunnel is up but the local server behind it is not. The
+member app then shows "We cannot reach Favorite Hearts right now".
+
+- `npm run tunnel:install` runs the tunnel as a macOS login service. It starts at login and restarts whenever it
+  stops, so you no longer start `cloudflared tunnel run` by hand. Run it again after `brew upgrade cloudflared`.
+- `npm run tunnel:check` checks each link in turn: the service, Cloudflare, each local server (`npm run dev`; the admin
+  site is `npm run dev -w @fh/admin`) and the database's migrations. A database missing migrations answers every
+  signed-in request with a **500** until `npm run db:migrate` is run.
+- `npm run tunnel:logs` shows the latest log lines, and `npm run tunnel:uninstall` stops and removes the service.
+- `npm run dev` prints a one-line warning when no tunnel is running.
+
+While this Mac is asleep or offline, these addresses cannot answer, so keep it awake while others are testing.
+
 One deployable folder for static hosting: `npm run build:site` → `dist/site/`
 (website at `/`, member app at `/app/`). The build ends with the site check (`npm run check:site`), which fails on SEO
 mistakes such as a repeated title, a wrong canonical link, a broken link or a sitemap that misses a page. Preview it with `npm run preview:site` (http://localhost:8080): it applies

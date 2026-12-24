@@ -9,6 +9,11 @@
     "packages/*"
   ],
   "scripts": {
+    "predev": "node scripts/dev-tunnel.mjs hint",
+    "tunnel:install": "node scripts/dev-tunnel.mjs install",
+    "tunnel:check": "node scripts/dev-tunnel.mjs check",
+    "tunnel:logs": "node scripts/dev-tunnel.mjs logs",
+    "tunnel:uninstall": "node scripts/dev-tunnel.mjs uninstall",
     "dev": "concurrently -n api,member,web -c blue,magenta,green \"npm:dev:api\" \"npm:dev:member\" \"npm:dev:website\"",
     "dev:api": "npm run dev -w @fh/api",
     "dev:member": "npm run dev -w @fh/member",

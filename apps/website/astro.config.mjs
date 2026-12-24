@@ -19,7 +19,8 @@ export default defineConfig({
     server: {
       allowedHosts: ['.trycloudflare.com', 'favoritehearts.com', 'www.favoritehearts.com', 'app.favoritehearts.com'],
       proxy: {
-        '/app': { target: 'http://localhost:5173', changeOrigin: false },
+        // ws: the member app's live-reload socket (/app/) is forwarded too.
+        '/app': { target: 'http://localhost:5173', changeOrigin: false, ws: true },
         '/api': { target: 'http://localhost:8787', changeOrigin: false },
         '/health': { target: 'http://localhost:8787', changeOrigin: false },
       },
