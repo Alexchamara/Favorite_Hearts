@@ -604,14 +604,15 @@
   border-radius: 12px;
   background: var(--ui-purple-soft);
 }
-#favorite-hearts-product .m-app .m-safety-card h3 {
-  margin: 0 0 4px;
-  font-size: 0.95rem;
+/* The demo sets every heading in the profile body to 17px with !important, so the smaller heading needs it too. */
+#favorite-hearts-product:not(#fh-parity) .m-app[data-theme] .m-safety-card h3 {
+  margin: 0 0 4px !important;
+  font-size: 0.9375rem !important;
 }
 /* Body text, not the demo's muted grey: muted on the purple tint falls just short of 4.5:1. */
 #favorite-hearts-product:not(#fh-parity) .m-app .m-safety-card p {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--ui-text) !important;
 }
@@ -619,7 +620,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 #favorite-hearts-product .m-app .m-safety-actions .m-btn {
   font-size: 0.875rem;
@@ -629,6 +630,12 @@
   color: var(--ui-bg) !important;
   background: var(--ui-danger) !important;
   border-color: var(--ui-danger) !important;
+}
+/* Dark mode's danger colour is a pale pink made for text; the button stays red (owner's review notes, 7 Dec 2026). */
+#favorite-hearts-product:not(#fh-parity) .m-app[data-theme='dark'] .m-safety-actions .m-btn.m-danger-filled {
+  color: #fff !important;
+  background: #b3383c !important;
+  border-color: #b3383c !important;
 }
 #favorite-hearts-product:not(#fh-parity) .m-app .m-safety-actions .m-btn.m-danger-filled:hover {
   filter: brightness(0.92);
@@ -1390,6 +1397,10 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 12px;
+}
+/* The grid's gap alone separates the two cards; the tab's own section margins would add 48px on a phone. */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-share-cards > section {
+  margin: 0;
 }
 #favorite-hearts-product .m-app .m-share-cards h3 {
   display: inline-flex;

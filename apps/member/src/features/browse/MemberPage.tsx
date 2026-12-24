@@ -273,7 +273,8 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
                     [t('memberPage.languages'), view.languages?.map((language) => suggestionLabel(t, 'spokenLanguage', language)).join(', ')],
                     [t('details.marital'), label(labels.maritalLabels, view.maritalStatus)],
                     [t('details.height'), view.heightCm ? formatHeight(t, Number(view.heightCm)) : null],
-                    [t('details.income'), view.incomeRange === 'prefer_not_to_say' ? null : label(labels.incomeLabels, view.incomeRange)],
+                    // Always listed (owner's review notes, 7 Dec 2026), "Prefer not to say" included, as for horoscope matching.
+                    [t('details.income'), label(labels.incomeLabels, view.incomeRange)],
                     [t('details.horoscope'), label(labels.horoscopeLabels, view.horoscopeImportance)],
                   ]}
                 />

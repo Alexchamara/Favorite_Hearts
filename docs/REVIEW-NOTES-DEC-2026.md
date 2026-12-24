@@ -303,3 +303,12 @@ From "UI/UX Review & Actionable Revision Notes" (one page). All three sections a
   window is 1024px wide for three people (side by side) and 760px for two; it was held at 640px.
 - Checks for 10: sandbox as Amal with three people (desktop, phone) and two (desktop dark, tablet); no sideways scroll;
   axe: no violations in the window, light and dark.
+- Full profile view 11: the structure from fb-6 matches the notes. Fixed on screen: the safety card's heading was held at
+  17px by the demo's `!important` rule, now 15px with 13px text; its Block button was pink in dark mode, now red
+  (#b3383c, white text); the two contact cards had 48px between them on a phone, now 12px. Monthly income is always
+  listed under About, "Prefer not to say" included (it was hidden for those members).
+- The six published test members in the development database all have income "Prefer not to say" and no parents'
+  occupations, so neither showed there.
+- Checks for 11: sandbox as Amal viewing Bina before acceptance (all tabs; desktop, phone, dark) and connected (contact
+  shown, social handles asked for separately, real parents' names); no sideways scroll; axe: no violations on the three
+  tabs (dark). Typecheck, tests and the member build pass.
