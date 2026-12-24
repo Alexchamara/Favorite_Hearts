@@ -320,3 +320,8 @@ From "UI/UX Review & Actionable Revision Notes" (one page). All three sections a
 - Checks for 12.3: sandbox as Amal: saving a card and sending an interest raise the numbers at once; Interests 2,
   Connected 1, Shortlist 1; the same with the profile paused; Connected locked (plan state set by hand in the page)
   shows lock and count. Not tried with a draft profile itself. Typecheck, tests and the member build pass.
+- Discover order (owner, 24 Dec 2026; replaces the order of 2 Dec): the search bar, location, sort, selfie filter and the
+  filters in use come first, then the Featured carousel, then the sort line and the list. Featured is
+  hidden while a search or filter is on (owner's choice), and returns once they are cleared; sorting does not hide it.
+  Checks: sandbox, phone and desktop: search, selfie filter, location, Clear filters; axe: only the known
+  `landmark-unique` finding. Typecheck, tests and the member build pass.

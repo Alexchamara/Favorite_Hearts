@@ -985,7 +985,7 @@
 /* Discover (owner, 2 Dec 2026): the Featured carousel, the filters in use, the selfie filter, the boosted section, and
    the cards' tier badge, activity, shared values and "Compare profiles". */
 #favorite-hearts-product .m-app .m-featured {
-  margin-bottom: 22px;
+  margin: 16px 0 22px;
 }
 #favorite-hearts-product .m-app .m-featured-head {
   display: flex;

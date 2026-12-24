@@ -136,8 +136,8 @@ export default function BrowsePage() {
 
         <div className="m-discover-layout">
           <section aria-label={t('browse.list')}>
-            {/* The owner's order (2 Dec 2026): Featured carousel, the filters in use, boosted profiles, then the rest. */}
-            {featured.data && featured.data.length > 0 && <FeaturedCarousel cards={featured.data} acting={acting} />}
+            {/* The owner's order (24 Dec 2026): search and filters first, then the Featured carousel, boosted profiles and the
+                rest. Featured is hidden while a search or filter is on, so the results come straight after them. */}
             <div className="m-discover-toolbar">
               <div className="m-search">
                 <Search size={18} aria-hidden="true" />
@@ -178,6 +178,7 @@ export default function BrowsePage() {
               {t('browse.selfieOnly')}
             </label>
             <ActiveFilters applied={applied} search={params.get('q')} onRemove={(keys) => update(Object.fromEntries(keys.map((key) => [key, null])))} />
+            {active === 0 && featured.data && featured.data.length > 0 && <FeaturedCarousel cards={featured.data} acting={acting} />}
             <div className="m-discovery-summary">
               <span>{t('browse.sortedBy', { sort: t(`browse.sort.${sort}`).toLowerCase() })}</span>
               {active > 0 && (
