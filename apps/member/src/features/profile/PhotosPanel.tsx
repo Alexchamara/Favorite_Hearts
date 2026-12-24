@@ -16,16 +16,45 @@ import { keys, usePhotos, useRules } from '@/lib/queries';
 import { say, useI18n } from '@/lib/i18n';
 import { queryClient } from '@/lib/query-client';
 
+const refreshPhotos = (profileId: string) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.photos(profileId) }),
+    queryClient.invalidateQueries({ queryKey: keys.profile(profileId) }),
+  ]);
+
+/**
+ * "Show cover photo on my ad", the demo's Toggle (.m-toggle): title, detail and the switch. Also under "Manage photos"
+ * on the profile's own page (owner's revision notes, 24 Dec 2026), without `hint`: the text above it there says the same.
+ */
+export function CoverSwitch({ profile, hint = true }: { profile: ProfileView; hint?: boolean }) {
+  const { t } = useI18n();
+  const visibility = useMutation({
+    mutationFn: (coverPublic: boolean) => post(`/profiles/${profile.id}/cover-visibility`, { coverPublic }),
+    onSuccess: () => refreshPhotos(profile.id),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <div className="m-toggle">
+      <div>
+        <strong>{t('photos.showCover')}</strong>
+        {hint && <p>{t('photos.showCover.hint')}</p>}
+      </div>
+      <Switch
+        checked={profile.coverPublic}
+        disabled={!profile.me.canUploadPhotos || visibility.isPending}
+        onCheckedChange={(checked) => visibility.mutate(checked)}
+        aria-label={t('photos.showCover')}
+      />
+    </div>
+  );
+}
+
 /** `inDialog`: inside the demo's upload dialog (SCREEN-062), whose title and description say what the notice and heading would. */
 export function PhotosPanel({ profile, inDialog = false }: { profile: ProfileView; inDialog?: boolean }) {
   const photos = usePhotos(profile.id);
   const input = useRef<HTMLInputElement>(null);
   const { t } = useI18n();
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: keys.photos(profile.id) }),
-      queryClient.invalidateQueries({ queryKey: keys.profile(profile.id) }),
-    ]);
+  const refresh = () => refreshPhotos(profile.id);
   const onError = (error: unknown) => toast.error(errorMessage(error));
   const upload = useMutation({
     mutationFn: async (files: File[]) => {
@@ -51,11 +80,6 @@ export function PhotosPanel({ profile, inDialog = false }: { profile: ProfileVie
   });
   const cover = useMutation({ mutationFn: (id: string) => post(`/profiles/${profile.id}/photos/${id}/cover`), onSuccess: refresh, onError });
   const remove = useMutation({ mutationFn: (id: string) => del(`/profiles/${profile.id}/photos/${id}`), onSuccess: refresh, onError });
-  const visibility = useMutation({
-    mutationFn: (coverPublic: boolean) => post(`/profiles/${profile.id}/cover-visibility`, { coverPublic }),
-    onSuccess: refresh,
-    onError,
-  });
   // Photos follow the photo right: a manager the candidate stopped sees them but cannot change them (2 Dec 2026).
   const canEdit = profile.me.canUploadPhotos;
   const list = photos.data ?? [];
@@ -135,20 +159,8 @@ export function PhotosPanel({ profile, inDialog = false }: { profile: ProfileVie
           </div>
         )}
       </Card>
-      {/* The demo's Toggle (.m-toggle): title and detail, and the switch. */}
       <Card>
-        <div className="m-toggle">
-          <div>
-            <strong>{t('photos.showCover')}</strong>
-            <p>{t('photos.showCover.hint')}</p>
-          </div>
-          <Switch
-            checked={profile.coverPublic}
-            disabled={!canEdit || visibility.isPending}
-            onCheckedChange={(checked) => visibility.mutate(checked)}
-            aria-label={t('photos.showCover')}
-          />
-        </div>
+        <CoverSwitch profile={profile} />
       </Card>
     </div>
   );

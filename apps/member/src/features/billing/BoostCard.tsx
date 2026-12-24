@@ -40,9 +40,17 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
   return (
     <section className="m-surface m-boost-card" id="boost" aria-labelledby="boost-title">
       {/* Stacked as the plan cards above it (owner's review notes, 7 Dec 2026): kicker, name, what it is, the price,
-          the term, then the action. */}
-      <span className="m-kicker uppercase">{t('boost.kicker')}</span>
-      <h2 id="boost-title">{t('boost.title')}</h2>
+          the term, then the action. On its own deep purple with a gold rocket, so it is not taken for another plan
+          (owner's revision notes, 24 Dec 2026). */}
+      <div className="m-boost-head">
+        <span className="m-boost-icon" aria-hidden="true">
+          <Rocket size={26} />
+        </span>
+        <div>
+          <span className="m-kicker uppercase">{t('boost.kicker')}</span>
+          <h2 id="boost-title">{t('boost.title')}</h2>
+        </div>
+      </div>
       <p>{t('boost.body', { duration: t('boost.hours', { count: hours }) })}</p>
       {price && (
         <>

@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { normalizePhone } from '@fh/shared';
 import { CodeInput, useCodeCheck } from '@/components/form/code-input';
 import { PhoneField } from '@/components/form/fields';
-import { ShieldCheck } from 'lucide-react';
+import { Check, ShieldCheck } from 'lucide-react';
 import { AppShell, Card, Loading, Notice } from '@/components/layout';
 import { useBotCheck } from '@/components/turnstile';
 import { Button } from '@/components/ui/button';
@@ -58,10 +58,10 @@ export default function VerifyPage() {
         </div>
         <ol className="m-trust-steps">
           <li>
-            <PhoneCheck />
+            <PhoneCheck marked />
           </li>
           <li>
-            <DocumentCheck title={t(asManager ? 'verify.document.managerTitle' : 'verify.document.ownTitle')} />
+            <DocumentCheck marked title={t(asManager ? 'verify.document.managerTitle' : 'verify.document.ownTitle')} />
           </li>
         </ol>
         {fromProfile && <BackToProfile id={fromProfile} />}
@@ -120,8 +120,9 @@ function BackToProfile({ id }: { id: string }) {
 /**
  * The account holder's phone, checked by SMS. `embedded`: inside another card (the profile's Verify step), as its
  * last part. `suggested`: a number to start from, e.g. the phone just added as a contact, so nobody types it twice.
+ * `marked`: a checkmark in the card's top-left corner once verified (Trust & access).
  */
-export function PhoneCheck({ embedded = false, suggested }: { embedded?: boolean; suggested?: string } = {}) {
+export function PhoneCheck({ embedded = false, suggested, marked = false }: { embedded?: boolean; suggested?: string; marked?: boolean } = {}) {
   const me = useMe().data;
   const sms = useHealth().data?.sms;
   const [phone, setPhone] = useState(suggested ?? '');
@@ -168,7 +169,10 @@ export function PhoneCheck({ embedded = false, suggested }: { embedded?: boolean
       {embedded ? (
         <h3 className="font-semibold">{t('verify.phone.embeddedTitle')}</h3>
       ) : (
-        <h2 className="font-serif text-2xl">{t('verify.phone.title')}</h2>
+        <h2 className="font-serif text-2xl">
+          {t('verify.phone.title')}
+          {marked && me.phoneNumberVerified && <VerifiedMark />}
+        </h2>
       )}
       {me.phoneNumberVerified ? (
         <p className="mt-2 text-sm">
@@ -216,8 +220,21 @@ function EmbeddedFrame({ children }: { children: ReactNode }) {
   return <section className="mt-6 border-t pt-5">{children}</section>;
 }
 
-/** `title`: whose document it is, on Trust & access (owner's review notes, 7 Dec 2026); elsewhere "Identity document". */
-export function DocumentCheck({ title }: { title?: string } = {}) {
+/** The check is complete: a checkmark CSS places in the card's top-left corner, before the title. */
+function VerifiedMark() {
+  const { t } = useI18n();
+  return (
+    <span className="m-step-verified" role="img" aria-label={t('badges.status.earned')}>
+      <Check size={16} strokeWidth={3} aria-hidden="true" />
+    </span>
+  );
+}
+
+/**
+ * `title`: whose document it is, on Trust & access (owner's review notes, 7 Dec 2026); elsewhere "Identity document".
+ * `marked`: a checkmark in the card's top-left corner once approved (Trust & access).
+ */
+export function DocumentCheck({ title, marked = false }: { title?: string; marked?: boolean } = {}) {
   const cases = useMyCases();
   const { t } = useI18n();
   const { caseStatusLabels, documentLabels } = useLabels();
@@ -228,7 +245,10 @@ export function DocumentCheck({ title }: { title?: string } = {}) {
 
   return (
     <Card>
-      <h2 className="font-serif text-2xl">{title ?? t('verify.document.title')}</h2>
+      <h2 className="font-serif text-2xl">
+        {title ?? t('verify.document.title')}
+        {marked && approved && <VerifiedMark />}
+      </h2>
       {list.length > 0 && (
         <ul className="mt-4 divide-y text-sm">
           {list.map((c) => (

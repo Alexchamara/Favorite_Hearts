@@ -255,6 +255,23 @@
   /* The list already gives screen readers the number. */
   content: counter(fh-trust-step) ' · ' / '';
 }
+/* A completed check (owner's revision notes, 24 Dec 2026): a checkmark in the card's top-left corner, before the title. */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-trust-steps > li > .m-surface > h2:has(> .m-step-verified) {
+  position: relative;
+  padding-left: 36px;
+}
+#favorite-hearts-product .m-app .m-step-verified {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ui-purple);
+  color: var(--ui-on-purple);
+}
 #favorite-hearts-product:not(#fh-parity) .m-app .m-trust-steps > li > .m-surface :is(p, li) {
   font-size: 1rem;
 }
@@ -283,6 +300,13 @@
   line-height: 1.5;
   letter-spacing: normal;
   color: var(--ui-text);
+}
+
+/* "Show cover photo on my ad" under Manage photos (owner's revision notes, 24 Dec 2026): part of its section, so
+   without the line the demo draws under a toggle in a list. */
+#favorite-hearts-product .m-app .m-own-profile ~ .m-profile-section > .m-toggle {
+  padding: 16px 0 0;
+  border-bottom: 0;
 }
 
 /* Profile page side column (ui-11): the demo's side cards (.m-context-card) title in Inter 17.28 px 650. This app's
@@ -822,9 +846,30 @@
   flex: 1;
   min-width: 0;
 }
-#favorite-hearts-product .m-app .m-invite-contact .m-invite-edit {
+/* Small beside the value (owner's revision notes, 24 Dec 2026): the demo's 44 px minimum made it too large on a phone.
+   `::after` keeps the area a finger can press 44 px tall. */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-invite-contact .m-invite-edit {
+  position: relative;
   flex: none;
-  height: 36px;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 8px !important;
+  font-size: 0.8rem;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-invite-contact .m-invite-edit svg {
+  width: 13px;
+  height: 13px;
+}
+#favorite-hearts-product .m-app .m-invite-contact .m-invite-edit::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
+}
+/* The help tooltip's button inside a line of text: it does not push the lines apart. */
+#favorite-hearts-product .m-app .m-trust-section > p .fh-info {
+  margin: -8px 0;
 }
 #favorite-hearts-product .m-app .m-invite-add {
   display: flex;
@@ -858,8 +903,8 @@
   align-items: flex-start !important;
   text-align: left;
 }
-#favorite-hearts-product .m-app .m-boost-card > h2 {
-  margin: 15px 0 9px;
+#favorite-hearts-product .m-app .m-boost-head h2 {
+  margin: 4px 0 0;
   font-family: Georgia, serif;
   font-size: 1.8rem;
   font-weight: 400;
@@ -884,9 +929,44 @@
 #favorite-hearts-product .m-app .m-boost-card > :is(p, .m-note) {
   align-self: stretch;
 }
-#favorite-hearts-product .m-app .m-boost-card > .m-kicker {
-  align-self: flex-start;
-  text-align: left;
+/* The Boost card stands out (owner's revision notes, 24 Dec 2026): the Boosted badge's purple, deepened and the same in
+   both themes, with a gold rocket. The plan cards above are pale green, sand and lilac, so a pale tint would blend in.
+   Only the card's own words turn light; a notice or an open payment inside it keeps its own background and colours. */
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-card {
+  background: linear-gradient(125deg, #5b4380, #432f63) !important;
+  border-color: #7a60a0 !important;
+  /* One column, never wrapped: an open payment inside the card ran past its right edge on a phone. */
+  flex-wrap: nowrap !important;
+}
+#favorite-hearts-product .m-app .m-boost-card > .m-surface {
+  align-self: stretch;
+}
+#favorite-hearts-product .m-app .m-boost-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 14px;
+}
+#favorite-hearts-product .m-app .m-boost-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: #f2b64c;
+  color: #302512;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-head h2,
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-card > .m-price {
+  color: #fff !important;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-head .m-kicker {
+  color: #f5cc82 !important;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-card > :is(p, .m-boost-term),
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-card > .m-price small {
+  color: #e6dcf3 !important;
 }
 
 /* Checkout steps in dark mode (plan and Boost): the demo's bronze is 4.18:1 on the dark dialog; the muted text colour

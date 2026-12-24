@@ -5,23 +5,24 @@
  */
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Camera, Heart, ShieldCheck, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Camera, Heart, LockKeyhole, ShieldCheck, UserRound, Users } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { ageOn, type ProfileView } from '@fh/shared';
-import { BadgeStatus, TrustBadges } from '@/components/badges';
+import { TrustBadges } from '@/components/badges';
 import { AppShell, Card, Loading, Notice, PageTitle } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ApiError, errorMessage, post } from '@/lib/api';
 import { storeProfile, usePhotos, useProfile, useRules } from '@/lib/queries';
+import { AccountCard } from '@/features/account/AccountCard';
 import { PlanPanel } from '@/features/billing/PlanPanel';
 import { ContactsPanel, SocialHandles } from './ContactsPanel';
 import { DetailsForm } from './DetailsForm';
 import { formatHeight, suggestionLabel, useLabels } from './options';
 import { say, useI18n, type Translate } from '@/lib/i18n';
 import { PeoplePanel } from './PeoplePanel';
-import { PhotosPanel } from './PhotosPanel';
+import { CoverSwitch, PhotosPanel } from './PhotosPanel';
 import { DocumentCheck, PhoneCheck } from '@/features/trust/VerifyPage';
 import { firstOpenTodo, inSetup, NextStep, ProfileSteps, SECTION_SLUGS, sectionFromSlug, sectionOpen, useSetupSteps, type ProfileSection, type SetupTab } from './SetupSteps';
 import { SetupWizard } from './SetupWizard';
@@ -168,8 +169,9 @@ function ProfileScreen({ profile }: { profile: ProfileView }) {
 }
 
 /**
- * Beside the sections, as in the demo: the badges this profile has earned and where the checks are done, the way to
- * its plan, requests and connections, and (managed profiles) the manager/candidate section.
+ * Beside the sections, as in the demo: the ways to Trust & access (which lists each badge and where it stands), to
+ * Privacy & safety, to requests and connections, and (managed profiles) to the manager/candidate section. One button
+ * each for the first two (owner's revision notes, 24 Dec 2026).
  */
 function TrustAside({ profile, peopleLabel, onOpen }: { profile: ProfileView; peopleLabel: string | null; onOpen: (section: ProfileSection) => void }) {
   const { t } = useI18n();
@@ -180,12 +182,17 @@ function TrustAside({ profile, peopleLabel, onOpen }: { profile: ProfileView; pe
         <ShieldCheck size={25} aria-hidden="true" />
         <h3>{t('profile.trust.title')}</h3>
         <p>{t('profile.trust.body')}</p>
-        <BadgeStatus states={profile.badgeStates} />
-        {profile.publisher?.isMe && (
-          <button type="button" className="m-btn m-secondary" onClick={() => onOpen('verify')}>
-            {t('profile.trust.verify')}
-          </button>
-        )}
+        <Link className="m-btn m-secondary" to="/verify">
+          {t('profile.trust.verify')}
+        </Link>
+      </div>
+      <div className="m-context-card">
+        <LockKeyhole size={25} aria-hidden="true" />
+        <h3>{t('profile.boundaries.title')}</h3>
+        <p>{t('profile.boundaries.body')}</p>
+        <Link className="m-btn m-secondary" to={`/privacy?as=${profile.id}`}>
+          {t('profile.boundaries.open')}
+        </Link>
       </div>
       <div className="m-context-card">
         <Heart size={24} aria-hidden="true" />
@@ -304,6 +311,7 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
                 {t('profile.dash.photos.manage', { count: photos.data?.length ?? 0, max: rules.max_photos })}
               </button>
             )}
+            {profile.me.canUploadPhotos && <CoverSwitch profile={profile} hint={false} />}
           </section>
           <div className="m-profile-section">
             <h3>{t('profile.dash.words.title')}</h3>
@@ -375,6 +383,10 @@ function ProfileDashboard({ profile, peopleLabel, onOpen }: { profile: ProfileVi
         <div className="m-stack">
           <TrustAside profile={profile} peopleLabel={peopleLabel} onOpen={onOpen} />
           <Overview profile={profile} onOpenPlans={() => navigate(`/profiles/${profile.id}/plan`)} onOpen={onOpen} />
+          {/* Download my data and Delete my account, as on Privacy & safety; last, after everyday things. */}
+          <div>
+            <AccountCard />
+          </div>
         </div>
       </div>
       <Dialog open={photosOpen} onOpenChange={setPhotosOpen}>

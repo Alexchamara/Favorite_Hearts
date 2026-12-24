@@ -246,3 +246,35 @@ automatic contact sharing added to LEGAL-REVIEW; this checklist written.
   (starter plan): Connected 1 and Shortlist 1, nothing locked. Chathu (no plan): Connected locked; pressing it shows
   the note and "See plans" opens Chathu's plan page. The before-verification lock was not seen in the sandbox (all four
   test members are verified); it uses the same check as the menu's verification badge.
+
+## Revision notes of 24 Dec 2026
+
+From "UI/UX Review & Actionable Revision Notes" (one page). All three sections are done.
+
+- 1.01 `VerifyPage.tsx`: a completed check (phone verified, document approved) shows a round checkmark in its card's
+  top-left corner, read as "Verified". Only on Trust & access (`marked`); the setup wizard, the profile page and the
+  candidate's workspace use the same cards without it.
+- 1.02 `CandidateInviting.tsx`: one short line under "{name}'s contact information"; the rest is in a tooltip
+  (`HelpNote`, the demo's `.fh-info` / `.fh-tooltip`), opened by a press so it works on a phone. The new texts wait for
+  Sinhala.
+- 1.03 `parity.css`: the contact card's Edit button is 30px high (it was 44px: the demo's minimum height overrode the
+  36px set in fb-2); the area a finger can press stays larger than the button.
+- Checks: typecheck clean; `npm test` all pass. Sandbox at phone width as a manager, and as Amal with both checks
+  done; axe: no violations, with the tooltip closed and open.
+- 2.01 `BoostCard.tsx`, `parity.css`: the Boost card on Membership is deep purple (the Boosted badge's colour, the same
+  in both themes) with a gold rocket beside the heading; a pale tint would have blended with the plan cards. Notices and
+  an open payment inside it keep their own light background. Also fixed: an open payment ran past the card's right edge
+  on a phone.
+- Checks for 2.01: typecheck clean; `npm test` all pass. Sandbox at phone and desktop width, dark theme, and with a Boost
+  running; an open payment with stand-in data. Text contrast 5.4:1 or better. axe: one `heading-order` finding on "Your
+  plan", not part of this card.
+- 3.01 `PhotosPanel.tsx` (`CoverSwitch`), `ProfilePage.tsx`: "Show cover photo on my ad" under Manage photos, the same
+  setting as in the photos dialog and the setup wizard, which now use the same name. Shown to whoever may manage photos.
+- 3.02 "Separate people. Separate checks." has no badge list, only "Open Trust & access" (`/verify`, which lists the
+  badges and where each stands). It now shows for everyone on the profile, not only the publisher.
+- 3.03 New card "Your boundaries matter" with "Open Privacy and safety".
+- 3.04 `AccountCard` (Download my data, Delete my account) is also the last card on the profile's page.
+- Texts: three new ones wait for Sinhala, two changed ones for a Sinhala review.
+- Checks for 3: typecheck clean; `npm test` all pass. Sandbox as Amal, desktop, phone and dark: the switch saves, and
+  Bina sees Amal's cover clear when on and blurred when off; the download starts; the delete dialog opens (not
+  confirmed). axe: no violations. Not tried on a managed profile.

@@ -11,6 +11,7 @@ import { Mail, MessageSquare, Pencil, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ContactView, InvitationSent, ProfileView } from '@fh/shared';
 import { PhoneField, TextField } from '@/components/form/fields';
+import { HelpNote } from '@/components/help-note';
 import { Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -48,7 +49,10 @@ export function CandidateInviting({ profile }: { profile: ProfileView }) {
         </Notice>
       ) : (
         <>
-          <p>{t('candidateInvite.body', { name })}</p>
+          <p>
+            {t('candidateInvite.body')}{' '}
+            <HelpNote label={t('candidateInvite.help.label')}>{t('candidateInvite.help.body', { name })}</HelpNote>
+          </p>
           <div className="m-invite-contacts">
             <SavedOrAdd profile={profile} kind="email" contact={email} />
             <SavedOrAdd profile={profile} kind="phone" contact={phone} />
