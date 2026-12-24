@@ -1253,51 +1253,59 @@
 #favorite-hearts-product .m-app .m-compare-tray > svg {
   color: var(--ui-purple);
 }
-.m-compare-summary {
+/* Inside the window. The full prefix is needed: the demo's rules for headings and text (#favorite-hearts-product .m-app
+   h3, p) otherwise win, and the names stay small. */
+#favorite-hearts-product .m-app .m-compare-summary {
   padding: 12px 14px;
   border: 1px solid var(--ui-line);
   border-radius: 12px;
   background: var(--ui-soft);
 }
-.m-compare-summary h3 {
+#favorite-hearts-product .m-app .m-compare-summary h3 {
   margin: 0 0 6px;
   font-size: 1rem;
   font-weight: 650;
 }
 /* The quick summary as left-aligned paragraphs, one per person (owner's review notes, 7 Dec 2026). */
-.m-compare-summary-text {
+#favorite-hearts-product .m-app .m-compare-summary-text {
   display: flex;
   flex-direction: column;
   gap: 8px;
   text-align: left;
 }
-.m-compare-summary-text p {
+#favorite-hearts-product .m-app .m-compare-summary-text p {
   margin: 0;
   font-size: 0.9rem;
   line-height: 1.55;
   color: var(--ui-text);
 }
-.m-compare-summary-text strong {
+#favorite-hearts-product .m-app .m-compare-summary-text strong {
   font-weight: 700;
 }
-.m-compare-summary-text em {
+#favorite-hearts-product .m-app .m-compare-summary-text em {
   font-style: italic;
   font-family: var(--font-serif, Georgia, serif);
 }
-.m-compare-columns {
+#favorite-hearts-product .m-app .m-compare-columns {
   display: grid;
   /* Side by side where they fit, one under another on a phone. */
   grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
   gap: 14px;
 }
-.m-compare-dialog {
-  max-width: calc(100vw - 32px);
+/* Wide enough for the people side by side: the demo's rule keeps every dialog at 640px. */
+@media (min-width: 701px) {
+  #favorite-hearts-product:not(#fh-parity) .m-app.m-compare-dialog {
+    width: min(760px, calc(100vw - 40px)) !important;
+    max-width: none !important;
+  }
+  #favorite-hearts-product:not(#fh-parity) .m-app.m-compare-dialog:has(.m-compare-column:nth-child(3)) {
+    width: min(1024px, calc(100vw - 40px)) !important;
+  }
+}
+#favorite-hearts-product .m-app.m-compare-dialog > * {
   min-width: 0;
 }
-.m-compare-dialog > * {
-  min-width: 0;
-}
-.m-compare-column {
+#favorite-hearts-product .m-app .m-compare-column {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1305,13 +1313,13 @@
   border: 1px solid var(--ui-line);
   border-radius: 14px;
 }
-.m-compare-column-head {
+#favorite-hearts-product .m-app .m-compare-column-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
-.m-compare-column-head h3 {
+#favorite-hearts-product .m-app .m-compare-column-head h3 {
   margin: 0 0 2px;
   font-family: var(--font-serif, Georgia, serif);
   font-size: 1.55rem;
@@ -1319,17 +1327,17 @@
   font-weight: 400;
 }
 /* Place and work in small text under the name (owner's review notes, 7 Dec 2026). */
-.m-compare-detail {
+#favorite-hearts-product .m-app .m-compare-detail {
   margin: 0;
   font-size: 0.8rem;
   color: var(--ui-muted);
 }
-.m-compare-score {
+#favorite-hearts-product .m-app .m-compare-score {
   margin: 6px 0 0;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
 }
-.m-compare-remove {
+#favorite-hearts-product .m-app .m-compare-remove {
   display: grid;
   place-items: center;
   flex: none;
@@ -1338,7 +1346,7 @@
   border: 1px solid var(--ui-line);
   border-radius: 999px;
 }
-.m-compare-aspects {
+#favorite-hearts-product .m-app .m-compare-aspects {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1346,34 +1354,34 @@
   padding: 0;
   list-style: none;
 }
-.m-compare-aspects li {
+#favorite-hearts-product .m-app .m-compare-aspects li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   font-size: 0.85rem;
 }
-.m-compare-aspects li > svg {
+#favorite-hearts-product .m-app .m-compare-aspects li > svg {
   margin-top: 2px;
 }
-.m-compare-aspects strong,
-.m-compare-aspects small {
+#favorite-hearts-product .m-app .m-compare-aspects strong,
+#favorite-hearts-product .m-app .m-compare-aspects small {
   display: block;
 }
-.m-compare-aspects small {
+#favorite-hearts-product .m-app .m-compare-aspects small {
   color: var(--ui-muted);
   font-size: 0.8rem;
 }
-.m-compare-aspects .is-match > svg {
+#favorite-hearts-product .m-app .m-compare-aspects .is-match > svg {
   color: #2f9e5b;
 }
-.m-compare-aspects .is-partial > svg {
+#favorite-hearts-product .m-app .m-compare-aspects .is-partial > svg {
   color: var(--ui-copper);
 }
-.m-compare-aspects .is-differs > svg {
+#favorite-hearts-product .m-app .m-compare-aspects .is-differs > svg {
   color: var(--ui-danger);
 }
-.m-compare-aspects .is-unknown > svg {
+#favorite-hearts-product .m-app .m-compare-aspects .is-unknown > svg {
   color: var(--ui-muted);
 }
 

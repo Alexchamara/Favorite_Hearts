@@ -298,3 +298,8 @@ From "UI/UX Review & Actionable Revision Notes" (one page). All three sections a
   development database until demo values were added to the six published ones (owner's yes, 24 Dec). 9.5 (tier badges and colours): built.
 - Checks for 9: sandbox as Amal at desktop and phone widths, light and dark; one left edge on every card, no sideways
   scroll. axe (dark): only the `landmark-unique` finding on the Featured carousel already noted under fb-4.
+- Compare window 10.1 (`parity.css`): fb-5's sizes were overridden by the demo's heading rule, so names showed at 17px;
+  the window's rules now carry the full prefix. Name and age 24.8px, place, work and the alignment line 12.8px. The
+  window is 1024px wide for three people (side by side) and 760px for two; it was held at 640px.
+- Checks for 10: sandbox as Amal with three people (desktop, phone) and two (desktop dark, tablet); no sideways scroll;
+  axe: no violations in the window, light and dark.
