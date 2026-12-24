@@ -1080,7 +1080,8 @@
 #favorite-hearts-product .m-app .m-tier-badge {
   position: absolute;
   top: 10px;
-  left: 10px;
+  /* The card's own inset, so the badge, the photo and the activity tag share one left edge. */
+  left: 16px;
   z-index: 1;
   display: inline-flex;
   align-items: center;
@@ -1114,12 +1115,12 @@
   border-radius: 999px;
   background: var(--ui-line);
 }
-/* Owner's review notes (7 Dec 2026): the activity tag sits under the photo on the card's left edge, and "Online"
-   has a yellow dot that blinks (still for those who ask for less motion). */
+/* Owner's review notes (7 Dec 2026): the activity tag sits under the photo, in line with it and with the rest of the
+   card (16px, the card's inset), and "Online" has a yellow dot that blinks (still for those who ask for less motion). */
 #favorite-hearts-product .m-app .m-card-activity {
   display: flex;
   justify-content: flex-start;
-  margin: 10px 0 0;
+  margin: 10px 16px 0;
 }
 #favorite-hearts-product .m-app .m-card-activity .m-activity {
   margin: 0 !important;
@@ -1127,24 +1128,26 @@
   min-height: 0;
   border: 1px solid var(--ui-line) !important;
   border-radius: 999px;
+  /* Its own surface, so the dot stands out on the gold and purple cards too. */
+  background: var(--ui-surface);
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--ui-text);
 }
 #favorite-hearts-product .m-app .m-activity.is-online::before {
-  background: var(--ui-accent);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 60%, transparent);
+  background: #f5b301;
+  box-shadow: 0 0 0 0 rgb(245 179 1 / 60%);
   animation: m-online-blink 1.6s ease-in-out infinite;
 }
 @keyframes m-online-blink {
   0%,
   100% {
     opacity: 1;
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 60%, transparent);
+    box-shadow: 0 0 0 0 rgb(245 179 1 / 60%);
   }
   50% {
     opacity: 0.35;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-accent) 0%, transparent);
+    box-shadow: 0 0 0 4px rgb(245 179 1 / 0%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1155,16 +1158,17 @@
 #favorite-hearts-product .m-app .m-activity.is-new::before {
   background: var(--ui-copper);
 }
-/* The score at the card's own text size (owner's review notes, 7 Dec 2026): the demo's rules made it larger. */
+/* The score as quiet as the card's other small lines ("Self-managed"; owner's review notes, 7 Dec 2026): the demo's
+   rules made it larger and bold. */
 #favorite-hearts-product .m-app .m-card .m-shared-values {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 6px 0 4px !important;
   font-family: inherit !important;
-  font-size: 0.8rem !important;
+  font-size: 11px !important;
   line-height: 1.4 !important;
-  font-weight: 600 !important;
+  font-weight: 400 !important;
   color: var(--ui-text);
 }
 #favorite-hearts-product .m-app .m-card-values span {

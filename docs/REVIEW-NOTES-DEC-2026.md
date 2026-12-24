@@ -282,3 +282,19 @@ From "UI/UX Review & Actionable Revision Notes" (one page). All three sections a
   directly instead of "Your profiles" (`homeProfile` in `wizard-steps.ts`). An account with no profile, or a draft still
   in its setup steps, keeps that page: "Save and finish later" leads there. The back link is gone from the profile's
   page, and on Trust & access it reads "← Your profile" (Sinhala to review).
+
+## Second look at the 7 Dec notes (owner's highlighted copy, 24 Dec 2026)
+
+- Privacy & safety 3.2 (age and place on a blocked card): built in fb-3, but the development database lacked migrations
+  0039 and 0040, so its cards showed neither. Both applied on 24 Dec (owner's yes).
+- Discover 8.2, 8.3 (Featured carousel, Boosted section): built, and hidden while nobody is promoted. Demo promotions
+  added to the development database (owner's yes): Amaya and Ravindu featured for 7 days, Kasun boosted for 24 hours
+  with the demo payment `DEMO-BOOST-1`.
+- Profile card 9.1 (`parity.css`): fb-4's activity tag touched the card's edge (1px in, everything else 17px); it now
+  lines up with the photo, as does the tier badge. The tag has its own background and the online dot a stronger yellow,
+  so it shows on the gold and purple cards.
+- 9.2: the shared values score matches the card's other small lines (11px regular; it was 12.8px bold).
+- 9.3 (values tags): built; a card has none when the member chose no values, as with every seeded member of the
+  development database until demo values were added to the six published ones (owner's yes, 24 Dec). 9.5 (tier badges and colours): built.
+- Checks for 9: sandbox as Amal at desktop and phone widths, light and dark; one left edge on every card, no sideways
+  scroll. axe (dark): only the `landmark-unique` finding on the Featured carousel already noted under fb-4.
