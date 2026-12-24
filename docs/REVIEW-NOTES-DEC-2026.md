@@ -278,3 +278,7 @@ From "UI/UX Review & Actionable Revision Notes" (one page). All three sections a
 - Checks for 3: typecheck clean; `npm test` all pass. Sandbox as Amal, desktop, phone and dark: the switch saves, and
   Bina sees Amal's cover clear when on and blurred when off; the download starts; the delete dialog opens (not
   confirmed). axe: no violations. Not tried on a managed profile.
+- After the notes (owner, 24 Dec): Profile in the menu, and the page after logging in, open the account's profile
+  directly instead of "Your profiles" (`homeProfile` in `wizard-steps.ts`). An account with no profile, or a draft still
+  in its setup steps, keeps that page: "Save and finish later" leads there. The back link is gone from the profile's
+  page, and on Trust & access it reads "← Your profile" (Sinhala to review).

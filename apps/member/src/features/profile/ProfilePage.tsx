@@ -14,7 +14,7 @@ import { AppShell, Card, Loading, Notice, PageTitle } from '@/components/layout'
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ApiError, errorMessage, post } from '@/lib/api';
-import { storeProfile, usePhotos, useProfile, useRules } from '@/lib/queries';
+import { storeProfile, usePhotos, useProfile, useProfiles, useRules } from '@/lib/queries';
 import { AccountCard } from '@/features/account/AccountCard';
 import { PlanPanel } from '@/features/billing/PlanPanel';
 import { ContactsPanel, SocialHandles } from './ContactsPanel';
@@ -26,6 +26,7 @@ import { CoverSwitch, PhotosPanel } from './PhotosPanel';
 import { DocumentCheck, PhoneCheck } from '@/features/trust/VerifyPage';
 import { firstOpenTodo, inSetup, NextStep, ProfileSteps, SECTION_SLUGS, sectionFromSlug, sectionOpen, useSetupSteps, type ProfileSection, type SetupTab } from './SetupSteps';
 import { SetupWizard } from './SetupWizard';
+import { homeProfile } from './wizard-steps';
 import { EngagedCard, PlanCard } from './StandingCards';
 
 /** Addresses that open the setup steps on a finished profile (its "Edit profile"): the steps' own and the older ones. */
@@ -34,6 +35,7 @@ const EDIT_SLUGS = new Set(['role', 'essentials', 'story', 'privacy', 'details',
 export default function ProfilePage() {
   const { id = '', section } = useParams();
   const profile = useProfile(id);
+  const profiles = useProfiles();
   const { t } = useI18n();
   // The setup wizard (SetupWizard.tsx): for a profile being set up (all but its plan and manager/candidate sections),
   // and for editing a finished one (its steps; "Edit profile" opens it, as in the demo).
@@ -45,8 +47,9 @@ export default function ProfilePage() {
     );
   return (
     <AppShell width="wide">
-      {/* Not in the demo: back to this account's profile list. The Membership page has its own way back. */}
-      {section !== 'plan' && (
+      {/* Not in the demo: back to this account's profile list, unless that page opens this profile (homeProfile). The
+          Membership page has its own way back. */}
+      {section !== 'plan' && !profiles.isPending && homeProfile(profiles.data)?.id !== id && (
         <Link to="/" className="m-text">
           {t('verify.back')}
         </Link>

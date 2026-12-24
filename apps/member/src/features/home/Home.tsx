@@ -1,10 +1,10 @@
 /**
  * Home: the language and country step and the account panel (sign up or log in), then the profiles this account operates (own, managed or joined as candidate),
- * creating a profile, and the account's own verification status.
+ * creating a profile, and the account's own verification status. An account whose one profile is set up goes straight to it.
  */
 import { ArrowUpRight, Heart, Plus, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import type { ProfileView } from '@fh/shared';
 import { TrustBadges } from '@/components/badges';
 import { AppLoading, AppShell, Card, kickerClass, Loading, Notice, PageTitle } from '@/components/layout';
@@ -16,6 +16,7 @@ import { AccountPanel } from '@/features/auth/Account';
 import { EntryShell, fromJoin, LocaleStep, readPreferences, useLocaleChosen } from '@/features/auth/Entry';
 import { NameStep } from '@/features/auth/NameStep';
 import { useLabels } from '@/features/profile/options';
+import { homeProfile } from '@/features/profile/wizard-steps';
 import { useI18n } from '@/lib/i18n';
 
 export default function Home() {
@@ -70,6 +71,8 @@ function Dashboard() {
   if (profiles.isError) return <Notice tone="error">{errorMessage(profiles.error)}</Notice>;
 
   const list = profiles.data;
+  const home = homeProfile(list);
+  if (home) return <Navigate to={`/profiles/${home.id}`} replace />;
   const latestCase = cases.data?.[0];
 
   // One profile per account (owner, 20 Nov 2026): creating is offered only while there is none.

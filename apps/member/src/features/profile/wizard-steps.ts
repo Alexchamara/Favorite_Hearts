@@ -63,3 +63,12 @@ export function stepOpen(profile: ProfileView, step: WizardStep): boolean {
 export function firstOpenStep(profile: ProfileView): WizardStep {
   return WIZARD_STEPS.find((step) => step !== 'role' && !stepDone(profile, step)) ?? 'review';
 }
+
+/**
+ * The profile that Profile in the menu, and the app's front page, open directly (owner, 24 Dec 2026): the account's one
+ * profile once it is set up. None while it is a draft, whose setup steps leave to the "Your profiles" page.
+ */
+export function homeProfile(profiles: ProfileView[] | undefined): ProfileView | null {
+  const live = (profiles ?? []).filter((profile) => profile.status !== 'deleted');
+  return live.length === 1 && !inSetup(live[0]!) ? live[0]! : null;
+}

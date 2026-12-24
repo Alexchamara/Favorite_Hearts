@@ -621,7 +621,7 @@
   "invite.decline": "Decline",
   "invite.declineDialog.title": "Decline this profile?",
   "invite.declineDialog.body": "The profile is taken down and {manager} cannot publish it or invite you again. You do not need an account for this.",
-  "verify.back": "← Your profiles",
+  "verify.back": "← Your profile",
   "verify.kicker": "Verification",
   "verify.title": "Trust & access",
   "verify.intro": "Needed before a profile you publish can be shown: your phone verified by SMS and your identity document reviewed by our staff. Badges say “identity document reviewed”, nothing more.",

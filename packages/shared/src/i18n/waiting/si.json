@@ -592,6 +592,7 @@
     "takeOver.confirm.paused": "If the profile is published, it pauses until your own identity document is reviewed and your phone verified.",
     "takeOver.confirm.title": "Take over this profile?",
     "takeOver.title": "Take over this profile",
+    "verify.back": "← Your profiles",
     "verify.phone.title": "Phone",
     "verify.title": "Your checks",
     "web.help.introductions.a1": "A profile with a plan sends a request, and the other side accepts or declines. Only when both have accepted are you connected and contact details shared. A declined request unlocks nothing.",
