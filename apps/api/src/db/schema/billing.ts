@@ -60,17 +60,24 @@ export const plan = pgTable(
      */
     level: smallint('level').notNull(),
     sortOrder: smallint('sort_order').notNull().default(0),
-    termMonths: smallint('term_months').notNull(),
+    /** Pricing v1.1 (24 Dec 2026): the length in exact 24-hour days, never calendar months. */
+    termDays: smallint('term_days').notNull(),
     /** §2: Starter 5/day and 30/month; Premium fair-use 30/day. */
     dailyRequestCap: smallint('daily_request_cap').notNull(),
     monthlyRequestCap: smallint('monthly_request_cap'),
+    /** Profiles the plan can hold in the shortlist; null means no limit. */
+    shortlistLimit: smallint('shortlist_limit'),
+    /** Boosts that come with one term of the plan. */
+    includedBoosts: smallint('included_boosts').notNull().default(0),
     /** Retired plans are no longer sold; a plan that was ever bought is retired, never deleted. */
     active: boolean('active').notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    check('plan_term_positive', sql`${t.termMonths} > 0`),
+    check('plan_term_days_range', sql`${t.termDays} between 1 and 730`),
+    check('plan_shortlist_limit_range', sql`${t.shortlistLimit} between 1 and 1000`),
+    check('plan_included_boosts_range', sql`${t.includedBoosts} between 0 and 20`),
     check('plan_caps_positive', sql`${t.dailyRequestCap} > 0 and (${t.monthlyRequestCap} is null or ${t.monthlyRequestCap} > 0)`),
     check('plan_name_length', sql`char_length(${t.name}) between 2 and 40`),
     check('plan_level_range', sql`${t.level} between 1 and 99`),
@@ -116,6 +123,8 @@ export const paymentSubmission = pgTable(
     /** What it buys (owner, 2 Dec 2026): a plan has a plan and its price version; a Boost or ownership fee has neither. */
     product: paymentProduct('product').notNull().default('plan'),
     priceVersionId: uuid('price_version_id').references(() => priceVersion.id, { onDelete: 'restrict' }),
+    /** The Boost or ownership price it was quoted; empty on payments started before pricing v1.1. */
+    productPriceVersionId: uuid('product_price_version_id').references(() => productPriceVersion.id, { onDelete: 'restrict' }),
     planId: text('plan_id').references(() => plan.id, { onDelete: 'restrict' }),
     /** A Boost's length as quoted, in hours. */
     durationHours: smallint('duration_hours'),
@@ -128,9 +137,14 @@ export const paymentSubmission = pgTable(
     /** The quote as the member saw it, so later plan edits never change what they paid for. */
     planName: text('plan_name'),
     planLevel: smallint('plan_level'),
+    /** Only payments quoted before pricing v1.1: they keep the calendar months they were sold. */
     termMonths: smallint('term_months'),
+    termDays: smallint('term_days'),
     dailyRequestCap: smallint('daily_request_cap'),
     monthlyRequestCap: smallint('monthly_request_cap'),
+    /** Null means no limit, which is also what every plan sold before pricing v1.1 had. */
+    shortlistLimit: smallint('shortlist_limit'),
+    includedBoosts: smallint('included_boosts').notNull().default(0),
     /** new | upgrade | renewal, when the payment was started; approval checks again. */
     changeKind: text('change_kind'),
     /** §3: days the member confirmed losing on the current plan (upgrade or early renewal). */
@@ -166,6 +180,7 @@ export const paymentSubmission = pgTable(
       sql`(${t.product} = 'plan') = (${t.planId} is not null and ${t.priceVersionId} is not null)
           and (${t.product} = 'boost') = (${t.durationHours} is not null)`,
     ),
+    check('payment_submission_one_price', sql`${t.priceVersionId} is null or ${t.productPriceVersionId} is null`),
     check('payment_submission_amount_positive', sql`${t.amountMinor} > 0`),
     check('payment_submission_proof_before_review', sql`${t.status} <> 'pending_review' or ${t.proofKey} is not null`),
     check(
@@ -229,6 +244,9 @@ export const entitlementEvent = pgTable(
     endsAt: at('ends_at'),
     dailyRequestCap: smallint('daily_request_cap'),
     monthlyRequestCap: smallint('monthly_request_cap'),
+    /** As bought: null means no limit (every plan started before pricing v1.1). */
+    shortlistLimit: smallint('shortlist_limit'),
+    includedBoosts: smallint('included_boosts').notNull().default(0),
     actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
     reason: text('reason'),
     createdAt: createdAt(),
@@ -246,24 +264,31 @@ export const entitlementEvent = pgTable(
 );
 
 /**
- * The owner's prices for a Boost and for the ownership fee (owner, 2 Dec 2026), per currency. A Boost also has its
- * length. A payment copies the price when it starts, so changing it never changes what someone already owes.
+ * The owner's prices for a Boost (with its length) and for the ownership fee, per currency. Versions, as for plans
+ * (pricing v1.1): a change closes the current one and adds a new one, and each payment points at the one it was quoted.
  */
-export const productPrice = pgTable(
-  'product_price',
+export const productPriceVersion = pgTable(
+  'product_price_version',
   {
+    id: uuid('id').primaryKey().defaultRandom(),
     product: paymentProduct('product').notNull(),
     currency: currency('currency').notNull(),
     amountMinor: integer('amount_minor').notNull(),
     durationHours: smallint('duration_hours'),
-    updatedByUserId: text('updated_by_user_id').references(() => user.id, { onDelete: 'set null' }),
-    updatedAt: updatedAt(),
+    effectiveFrom: at('effective_from').notNull().defaultNow(),
+    effectiveTo: at('effective_to'),
+    createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex('product_price_pk').on(t.product, t.currency),
-    check('product_price_not_plan', sql`${t.product} <> 'plan'`),
-    check('product_price_amount', sql`${t.amountMinor} > 0`),
-    check('product_price_duration', sql`(${t.product} = 'boost') = (${t.durationHours} is not null and ${t.durationHours} between 1 and 720)`),
+    uniqueIndex('product_price_version_current_idx').on(t.product, t.currency).where(sql`${t.effectiveTo} is null`),
+    check('product_price_version_not_plan', sql`${t.product} <> 'plan'`),
+    check('product_price_version_amount', sql`${t.amountMinor} > 0`),
+    check(
+      'product_price_version_duration',
+      sql`(${t.product} = 'boost') = (${t.durationHours} is not null and ${t.durationHours} between 1 and 720)`,
+    ),
+    check('product_price_version_dates', sql`${t.effectiveTo} is null or ${t.effectiveTo} > ${t.effectiveFrom}`),
   ],
 );
 

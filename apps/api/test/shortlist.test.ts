@@ -13,6 +13,7 @@ import { profile } from '../src/db/schema/members.ts';
 import { Client, createTestApp, staffBrowser, type AdminClient, type Res } from './harness.ts';
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
+let owner: AdminClient;
 let reviewer: AdminClient;
 
 const ok = (res: Res, status = 200) => {
@@ -70,6 +71,7 @@ let dilan: Client; // signed in, never verified
 
 before(async () => {
   t = await createTestApp();
+  owner = await staffBrowser(t, 'owner@favoritehearts.test', 'owner');
   reviewer = await staffBrowser(t, 'reviewer@favoritehearts.test', 'backup_reviewer');
   kasun = await publishedMember('kasun@example.test', 'Kasun', 'man');
   nimmi = await publishedMember('nimmi@example.test', 'Nimmi', 'woman');
@@ -120,37 +122,66 @@ describe('the shortlist (N03, owner 6 Nov 2026)', () => {
     assert.equal((await list(kasun)).items.length, 1);
   });
 
-  test(`up to ${SHORTLIST_LIMIT} without a plan; no limit with one`, async () => {
+  test('10 without a plan, 20 with Starter, no limit with Premium; saved ones above a limit stay (pricing v1.1)', async () => {
+    assert.equal(SHORTLIST_LIMIT, 10);
     // Fill the shortlist directly with draft profiles (the limit counts every saved row).
-    const fillers = await t.db
-      .insert(profile)
-      .values(Array.from({ length: SHORTLIST_LIMIT - 1 }, () => ({ management: 'self' as const })))
-      .returning({ id: profile.id });
-    await t.db.insert(shortlist).values(fillers.map((f) => ({ ownerProfileId: kasun.profileId, targetProfileId: f.id })));
-    assert.equal((await list(kasun)).items.length, SHORTLIST_LIMIT);
-    rejected(await save(kasun, ruvi.profileId), 409, 'SHORTLIST_FULL');
-    // Already saved is still fine at the limit.
-    ok(await save(kasun, nimmi.profileId), 204);
+    const added: string[] = [];
+    const fillTo = async (size: number) => {
+      const need = size - (await list(kasun)).items.length;
+      const rows = await t.db
+        .insert(profile)
+        .values(Array.from({ length: need }, () => ({ management: 'self' as const })))
+        .returning({ id: profile.id });
+      await t.db.insert(shortlist).values(rows.map((f) => ({ ownerProfileId: kasun.profileId, targetProfileId: f.id })));
+      added.push(...rows.map((f) => f.id));
+    };
+    /** At `limit` nothing more fits; one below it, exactly one does. */
+    const holdsExactly = async (limit: number, message: RegExp) => {
+      assert.equal((await list(kasun)).limit, limit);
+      await fillTo(limit);
+      const full = await save(kasun, ruvi.profileId);
+      rejected(full, 409, 'SHORTLIST_FULL');
+      assert.match(full.body.message, message);
+      ok(await save(kasun, nimmi.profileId), 204); // already saved is fine at the limit
+      ok(await unsave(kasun, added.pop()!), 204);
+      ok(await save(kasun, ruvi.profileId), 204);
+      assert.equal((await list(kasun)).items.length, limit);
+      ok(await unsave(kasun, ruvi.profileId), 204);
+      await fillTo(limit);
+    };
+    const grant = async (planId: string) =>
+      ok(await owner.post(`/api/admin/owner/profiles/${kasun.profileId}/plan/grant`, { planId, reason: 'Testing the limit' }), 201);
 
-    await t.db.insert(entitlementEvent).values({
-      profileId: kasun.profileId,
-      kind: 'grant',
-      planId: 'starter_1m',
-      startsAt: new Date(Date.now() - 86_400_000),
-      endsAt: new Date(Date.now() + 29 * 86_400_000),
-    });
+    await holdsExactly(10, /already holds 10 profiles/);
+    await grant('starter_1m');
+    await holdsExactly(20, /as many profiles as your plan allows/);
+
+    // What was bought is kept: a later edit of the plan changes nothing for it.
+    ok(await owner.patch('/api/admin/owner/plans/starter_1m', { shortlistLimit: 5 }));
+    assert.equal((await list(kasun)).limit, 20);
+    ok(await owner.patch('/api/admin/owner/plans/starter_1m', { shortlistLimit: 20 }));
+
+    await grant('premium_3m');
+    assert.equal((await list(kasun)).limit, null);
     ok(await save(kasun, ruvi.profileId), 204);
-    const withPlan = await list(kasun);
-    assert.equal(withPlan.limit, null);
-    assert.equal(withPlan.items.length, SHORTLIST_LIMIT + 1);
+    await fillTo(45);
+    ok(await unsave(kasun, ruvi.profileId), 204);
+    ok(await save(kasun, ruvi.profileId), 204);
+
+    // The plan ends: everything saved stays, and nothing can be added until under 10 again.
+    await t.db.insert(entitlementEvent).values({ profileId: kasun.profileId, kind: 'revoke', reason: 'Testing the end' });
+    const after = await list(kasun);
+    assert.deepEqual([after.limit, after.items.length], [10, 45]);
+    ok(await unsave(kasun, ruvi.profileId), 204);
+    rejected(await save(kasun, ruvi.profileId), 409, 'SHORTLIST_FULL');
 
     // Profiles no longer shown stay listed without a card, so they can be removed.
-    const gone = withPlan.items.filter((item: { profile: unknown }) => item.profile === null);
-    assert.equal(gone.length, SHORTLIST_LIMIT - 1);
+    const gone = (await list(kasun)).items.filter((item: { profile: unknown }) => item.profile === null);
+    assert.equal(gone.length, 43);
     ok(await unsave(kasun, gone[0].profileId), 204);
 
-    await t.db.delete(shortlist).where(inArray(shortlist.targetProfileId, fillers.map((f) => f.id)));
-    await t.db.delete(profile).where(inArray(profile.id, fillers.map((f) => f.id)));
+    await t.db.delete(shortlist).where(inArray(shortlist.targetProfileId, added));
+    await t.db.delete(profile).where(inArray(profile.id, added));
     await t.db.delete(entitlementEvent).where(eq(entitlementEvent.profileId, kasun.profileId));
   });
 

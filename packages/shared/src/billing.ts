@@ -87,9 +87,14 @@ const planFields = {
   /** Higher is better: buying a higher level is an upgrade, a lower one is blocked while a plan is active. */
   level: whole(1, 99, 'validation.staff.planLevel'),
   sortOrder: whole(0, 999, 'validation.staff.planPosition'),
-  termMonths: whole(1, 24, 'validation.staff.planTerm'),
+  /** Exact 24-hour days (pricing v1.1). */
+  termDays: whole(1, 730, 'validation.staff.planTerm'),
   dailyRequestCap: whole(1, 500, 'validation.staff.planDailyCap'),
   monthlyRequestCap: whole(1, 10_000, 'validation.staff.planMonthlyCap').nullable(),
+  /** Profiles the plan can hold in the shortlist; null means no limit. */
+  shortlistLimit: whole(1, 1000, 'validation.staff.planShortlist').nullable(),
+  /** Boosts that come with one term. */
+  includedBoosts: whole(0, 20, 'validation.staff.planBoosts'),
 };
 
 export const planCreateSchema = z
@@ -101,6 +106,8 @@ export const planCreateSchema = z
     description: planFields.description.default(null),
     sortOrder: planFields.sortOrder.default(0),
     monthlyRequestCap: planFields.monthlyRequestCap.default(null),
+    shortlistLimit: planFields.shortlistLimit.default(null),
+    includedBoosts: planFields.includedBoosts.default(0),
     prices: z
       .object({ LKR: amountMinor.nullable().default(null), USD: amountMinor.nullable().default(null) })
       .strict()

@@ -156,7 +156,10 @@ for (const [index, seed] of SEED.entries()) {
     await db.update(schema.profile).set({ status: 'published' }).where(eq(schema.profile.id, profileId));
     if (seed.state === 'paused') await db.update(schema.profile).set({ status: 'paused' }).where(eq(schema.profile.id, profileId));
   }
-  if (seed.plan) await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: seed.plan, startsAt: days(-1), endsAt: days(29) });
+  if (seed.plan) {
+    const [bought] = await db.select().from(schema.plan).where(eq(schema.plan.id, seed.plan));
+    await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: seed.plan, startsAt: days(-1), endsAt: days(29), shortlistLimit: bought?.shortlistLimit ?? null });
+  }
   made.push({ name: seed.manager ? `${seed.first} (managed by ${seed.manager.first}, ${address(seed.manager.first)})` : seed.first, email: address(seed.first), state: seed.state, plan: seed.plan ?? 'no plan', profileId, userId: candidateId });
 }
 

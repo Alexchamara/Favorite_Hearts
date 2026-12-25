@@ -36,7 +36,7 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
     if (hash === '#boost') document.getElementById('boost')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [hash]);
 
-  const hours = price?.durationHours ?? boost.prices[0]?.durationHours ?? 24;
+  const hours = price?.durationHours ?? boost.prices[0]?.durationHours ?? 168;
   return (
     <section className="m-surface m-boost-card" id="boost" aria-labelledby="boost-title">
       {/* Stacked as the plan cards above it (owner's review notes, 7 Dec 2026): kicker, name, what it is, the price,

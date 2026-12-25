@@ -43,7 +43,7 @@ import {
   type PaymentSettingView,
   type PlanChange,
 } from '@fh/shared';
-import { entitlementEvent, paymentChannelSetting, paymentProof, paymentSubmission, plan, productPrice, profilePromotion } from '../db/schema/billing.ts';
+import { entitlementEvent, paymentChannelSetting, paymentProof, paymentSubmission, plan, productPriceVersion, profilePromotion } from '../db/schema/billing.ts';
 import { profile } from '../db/schema/members.ts';
 import { auditEvent, operationsFlag } from '../db/schema/operations.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
@@ -479,12 +479,18 @@ owner.post('/profiles/:id/plan/grant', async (c) => {
 
 owner.get('/product-prices', async (c) => {
   const prices = await withActor(c, async (tx): Promise<ProductPriceView[]> =>
-    (await tx.select().from(productPrice).orderBy(productPrice.product, productPrice.currency)).map((p) => ({
+    (
+      await tx
+        .select()
+        .from(productPriceVersion)
+        .where(isNull(productPriceVersion.effectiveTo))
+        .orderBy(productPriceVersion.product, productPriceVersion.currency)
+    ).map((p) => ({
       product: p.product as ProductPriceView['product'],
       currency: p.currency,
       amountMinor: p.amountMinor,
       durationHours: p.durationHours,
-      updatedAt: p.updatedAt.toISOString(),
+      updatedAt: p.effectiveFrom.toISOString(),
     })),
   );
   return c.json({ prices });

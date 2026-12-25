@@ -20,7 +20,7 @@ import {
   type PaymentView,
 } from '@fh/shared';
 import { memberAccount } from '../db/schema/members.ts';
-import { ownershipRequest, paymentChannelSetting, paymentSubmission, productPrice, profilePromotion } from '../db/schema/billing.ts';
+import { ownershipRequest, paymentChannelSetting, paymentSubmission, productPriceVersion, profilePromotion } from '../db/schema/billing.ts';
 import { fail, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { currentPlan, paymentViews, planChange, planRows, planView } from '../lib/billing-view.ts';
 import { operatedProfile, rows } from '../lib/profile-view.ts';
@@ -91,9 +91,17 @@ profileBilling.get('/:id/billing', async (c) => {
 
 const OPEN_STATUSES: string[] = ['awaiting_proof', 'pending_review', 'held'];
 
+/** A product's prices on sale now (closed versions are history). */
+const productPrices = (tx: Tx, product: 'boost' | 'ownership') =>
+  tx
+    .select()
+    .from(productPriceVersion)
+    .where(and(eq(productPriceVersion.product, product), isNull(productPriceVersion.effectiveTo)))
+    .orderBy(asc(productPriceVersion.currency));
+
 /** The Boost card (owner, 2 Dec 2026): price, whether it can be bought, what runs, and what is being paid. */
 async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['openPayment']): Promise<BoostOverview> {
-  const prices = await tx.select().from(productPrice).where(eq(productPrice.product, 'boost')).orderBy(asc(productPrice.currency));
+  const prices = await productPrices(tx, 'boost');
   const [blocked] = rows<{ blocked: BoostOverview['blocked'] }>(await tx.execute(sql`select app.boost_blocked(${id}) as blocked`));
   const promotions = await tx
     .select()
@@ -115,7 +123,7 @@ async function ownershipOverview(tx: Tx, id: string, openPayment: OwnershipOverv
     .from(ownershipRequest)
     .where(and(eq(ownershipRequest.profileId, id), eq(ownershipRequest.status, 'open')));
   if (!request) return null;
-  const prices = await tx.select().from(productPrice).where(eq(productPrice.product, 'ownership')).orderBy(asc(productPrice.currency));
+  const prices = await productPrices(tx, 'ownership');
   return {
     requestId: request.id,
     reason: request.reason,

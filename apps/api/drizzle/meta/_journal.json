@@ -288,6 +288,27 @@
       "when": 1796319624444,
       "tag": "0040_review_contact_on_match",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798171519883,
+      "tag": "0041_pricing_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798171576151,
+      "tag": "0042_pricing_catalogue_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798171576744,
+      "tag": "0043_pricing_catalogue_cleanup",
+      "breakpoints": true
     }
   ]
 }

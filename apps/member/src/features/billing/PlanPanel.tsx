@@ -219,7 +219,7 @@ function PlanChoice({ option, index, currency, blockedByOpen, onChoose }: { opti
           {formatMoney(price.amountMinor, price.currency).replace(price.currency, '').trim()}
         </div>
       )}
-      <small>{t('membership.afterApproval', { term: termText(option.termMonths) })}</small>
+      <small>{t('membership.afterApproval', { term: termText(option.termDays) })}</small>
       <button type="button" className={`m-btn ${featured ? '' : 'm-secondary'} m-full`} disabled={blocked || blockedByOpen} onClick={onChoose}>
         {action}
         <ArrowRight size={15} aria-hidden="true" />
@@ -296,7 +296,7 @@ function CheckoutDialog({
             <span className="m-kicker uppercase">{t('checkout.kicker')}</span>
             <DialogTitle>{t('checkout.closer')}</DialogTitle>
             <DialogDescription>
-              {t('checkout.title', { plan: option.name, term: termText(option.termMonths) })} {changeText(t, option)}
+              {t('checkout.title', { plan: option.name, term: termText(option.termDays) })} {changeText(t, option)}
             </DialogDescription>
           </DialogHeader>
           {/* The demo's three steps: transfer, upload the receipt, our review. */}
@@ -324,7 +324,7 @@ function CheckoutDialog({
               {rich(
                 'checkout.price',
                 { strong: (words) => <strong>{words}</strong> },
-                { price: formatMoney(price.amountMinor, price.currency), term: termText(option.termMonths) },
+                { price: formatMoney(price.amountMinor, price.currency), term: termText(option.termDays) },
               )}
             </p>
           ) : (

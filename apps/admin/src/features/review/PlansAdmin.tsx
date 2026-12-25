@@ -41,12 +41,25 @@ type Draft = {
   tier: Tier | '';
   level: string;
   sortOrder: string;
-  termMonths: string;
+  termDays: string;
   dailyRequestCap: string;
   monthlyRequestCap: string;
+  shortlistLimit: string;
+  includedBoosts: string;
 };
 
-const emptyDraft: Draft = { name: '', description: '', tier: '', level: '', sortOrder: '0', termMonths: '1', dailyRequestCap: '', monthlyRequestCap: '' };
+const emptyDraft: Draft = {
+  name: '',
+  description: '',
+  tier: '',
+  level: '',
+  sortOrder: '0',
+  termDays: '30',
+  dailyRequestCap: '',
+  monthlyRequestCap: '',
+  shortlistLimit: '',
+  includedBoosts: '0',
+};
 
 const draftOf = (plan: OwnerPlanView): Draft => ({
   name: plan.name,
@@ -54,9 +67,11 @@ const draftOf = (plan: OwnerPlanView): Draft => ({
   tier: plan.tier,
   level: String(plan.level),
   sortOrder: String(plan.sortOrder),
-  termMonths: String(plan.termMonths),
+  termDays: String(plan.termDays),
   dailyRequestCap: String(plan.dailyRequestCap),
   monthlyRequestCap: plan.monthlyRequestCap === null ? '' : String(plan.monthlyRequestCap),
+  shortlistLimit: plan.shortlistLimit === null ? '' : String(plan.shortlistLimit),
+  includedBoosts: String(plan.includedBoosts),
 });
 
 const fieldsOf = (draft: Draft) => ({
@@ -65,13 +80,15 @@ const fieldsOf = (draft: Draft) => ({
   tier: draft.tier,
   level: Number(draft.level),
   sortOrder: Number(draft.sortOrder || 0),
-  termMonths: Number(draft.termMonths),
+  termDays: Number(draft.termDays),
   dailyRequestCap: Number(draft.dailyRequestCap),
   monthlyRequestCap: draft.monthlyRequestCap ? Number(draft.monthlyRequestCap) : null,
+  shortlistLimit: draft.shortlistLimit ? Number(draft.shortlistLimit) : null,
+  includedBoosts: Number(draft.includedBoosts || 0),
 });
 
 const draftReady = (draft: Draft) =>
-  draft.name.trim().length >= 2 && draft.tier !== '' && Number(draft.level) >= 1 && Number(draft.termMonths) >= 1 && Number(draft.dailyRequestCap) >= 1;
+  draft.name.trim().length >= 2 && draft.tier !== '' && Number(draft.level) >= 1 && Number(draft.termDays) >= 1 && Number(draft.dailyRequestCap) >= 1;
 
 function PlanFields({ draft, onChange, errors }: { draft: Draft; onChange: (draft: Draft) => void; errors: Record<string, string> }) {
   const set = (key: keyof Draft) => (value: string) => onChange({ ...draft, [key]: value });
@@ -96,7 +113,7 @@ function PlanFields({ draft, onChange, errors }: { draft: Draft; onChange: (draf
         error={errors.level}
       />
       <TextField label="Position in the list" hint="Lower comes first." inputMode="numeric" value={draft.sortOrder} onChange={(value) => set('sortOrder')(whole(value).slice(0, 3))} error={errors.sortOrder} />
-      <TextField label="Length in months" inputMode="numeric" value={draft.termMonths} onChange={(value) => set('termMonths')(whole(value).slice(0, 2))} error={errors.termMonths} />
+      <TextField label="Length in days" hint="Exact 24-hour days from approval." inputMode="numeric" value={draft.termDays} onChange={(value) => set('termDays')(whole(value).slice(0, 3))} error={errors.termDays} />
       <TextField label="Requests a day" inputMode="numeric" value={draft.dailyRequestCap} onChange={(value) => set('dailyRequestCap')(whole(value).slice(0, 3))} error={errors.dailyRequestCap} />
       <TextField
         label="Requests a month (optional)"
@@ -105,6 +122,22 @@ function PlanFields({ draft, onChange, errors }: { draft: Draft; onChange: (draf
         value={draft.monthlyRequestCap}
         onChange={(value) => set('monthlyRequestCap')(whole(value))}
         error={errors.monthlyRequestCap}
+      />
+      <TextField
+        label="Shortlist limit (optional)"
+        hint="Profiles a member can save. Empty: no limit."
+        inputMode="numeric"
+        value={draft.shortlistLimit}
+        onChange={(value) => set('shortlistLimit')(whole(value).slice(0, 4))}
+        error={errors.shortlistLimit}
+      />
+      <TextField
+        label="Included boosts"
+        hint="Boosts that come with one term. 0: none."
+        inputMode="numeric"
+        value={draft.includedBoosts}
+        onChange={(value) => set('includedBoosts')(whole(value).slice(0, 2))}
+        error={errors.includedBoosts}
       />
     </div>
   );
@@ -181,7 +214,7 @@ function ProductPrices() {
 
 function ProductPriceRow({ product, currency, saved }: { product: 'boost' | 'ownership'; currency: (typeof CURRENCIES)[number]; saved: ProductPriceView | null }) {
   const [amount, setAmount] = useState(saved ? moneyInput(saved.amountMinor) : '');
-  const [hours, setHours] = useState(saved?.durationHours ? String(saved.durationHours) : '24');
+  const [hours, setHours] = useState(saved?.durationHours ? String(saved.durationHours) : '168');
   const save = useMutation({
     mutationFn: () => {
       const amountMinor = amount.trim() ? parseMoney(amount) : null;
@@ -369,7 +402,8 @@ function PlanItem({ plan }: { plan: OwnerPlanView }) {
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         <span className="font-mono">{plan.id}</span> · {tierLabels[plan.tier]} · level {plan.level} · position {plan.sortOrder} ·{' '}
-        {termText(plan.termMonths)} · {limitsText(plan)}
+        {termText(plan.termDays)} · {limitsText(plan)} · {plan.shortlistLimit === null ? 'no shortlist limit' : `shortlist of ${plan.shortlistLimit}`} ·{' '}
+        {plan.includedBoosts === 0 ? 'no boosts included' : `${plan.includedBoosts} boost${plan.includedBoosts === 1 ? '' : 's'} included`}
       </p>
       {plan.description && <p className="mt-2 text-sm">{plan.description}</p>}
       <p className="mt-2 text-xs text-muted-foreground">

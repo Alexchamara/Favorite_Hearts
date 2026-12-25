@@ -83,6 +83,7 @@ const RAISED: Record<string, Answer> = {
   shortlist_not_allowed: [403, 'NOT_ALLOWED', 'api.rule.shortlistNotAllowed'],
   shortlist_target_unavailable: [404, 'PROFILE_UNAVAILABLE', 'api.profile.unavailable'],
   shortlist_full: [409, 'SHORTLIST_FULL', 'api.rule.shortlistFull'],
+  shortlist_full_plan: [409, 'SHORTLIST_FULL', 'api.rule.shortlistFullPlan'],
   profile_not_allowed: [403, 'NOT_ALLOWED', 'api.profile.cannotChange'],
   profile_not_engageable: [409, 'PROFILE_NOT_ACTIVE', 'api.rule.engagedNotActive'],
   report_not_allowed: [403, 'NOT_ALLOWED', 'api.rule.reportNotAllowed'],

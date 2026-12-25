@@ -32,7 +32,7 @@ export function billingLabelsFor(t: Translate, countries: { code: string; name: 
       plan.monthlyRequestCap === null
         ? t('billing.limits.unlimited', { daily: plan.dailyRequestCap })
         : t('billing.limits.capped', { daily: plan.dailyRequestCap, monthly: plan.monthlyRequestCap }),
-    termText: (months: number) => t('billing.term', { count: months }),
+    termText: (days: number) => t('billing.termDays', { count: days }),
   };
 }
 

@@ -413,9 +413,13 @@ export type PlanView = {
   description: string | null;
   tier: (typeof PLAN_TIERS)[number];
   level: number;
-  termMonths: number;
+  /** Exact 24-hour days (pricing v1.1). */
+  termDays: number;
   dailyRequestCap: number;
   monthlyRequestCap: number | null;
+  /** Null: no limit. */
+  shortlistLimit: number | null;
+  includedBoosts: number;
   prices: PlanPrice[];
 };
 
@@ -451,7 +455,8 @@ export type PaymentView = {
   status: PaymentStatus;
   planId: string | null;
   planName: string | null;
-  termMonths: number | null;
+  /** Empty on a payment quoted in months, before pricing v1.1. */
+  termDays: number | null;
   currency: Currency;
   amountMinor: number;
   channel: PaymentChannel;
@@ -564,7 +569,16 @@ export type OwnerPaymentItem = {
   /** `deleted`: the profile or the payer's account was deleted; the payment stays on record for the retention period. */
   profile: { id: string | null; displayName: string | null; countryCode: string | null; deleted: boolean };
   payer: { userId: string | null; name: string | null; email: string | null; phone: string | null; deleted: boolean };
-  plan: { id: string | null; name: string | null; level: number | null; termMonths: number | null };
+  /** What was quoted. `termMonths` instead of `termDays`: started before pricing v1.1, so it runs calendar months. */
+  plan: {
+    id: string | null;
+    name: string | null;
+    level: number | null;
+    termDays: number | null;
+    termMonths: number | null;
+    shortlistLimit: number | null;
+    includedBoosts: number;
+  };
   currency: Currency;
   amountMinor: number;
   channel: PaymentChannel;

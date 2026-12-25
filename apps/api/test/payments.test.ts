@@ -11,7 +11,7 @@ import { before, describe, test } from 'node:test';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { user } from '../src/db/schema/auth.ts';
-import { entitlementEvent, paymentSubmission } from '../src/db/schema/billing.ts';
+import { entitlementEvent, paymentSubmission, productPriceVersion } from '../src/db/schema/billing.ts';
 import { auditEvent, notificationOutbox } from '../src/db/schema/operations.ts';
 import { sendNotifications } from '../src/jobs/notifications.ts';
 import { queueExpiryWarnings } from '../src/jobs/plan-expiry.ts';
@@ -33,6 +33,8 @@ const rejected = (res: Res, status: number, code: string) => {
 };
 const DAY = 86_400_000;
 const days = (n: number) => new Date(Date.now() + n * DAY);
+/** The exact length of a plan event, in hours. */
+const hoursOf = (event: { startsAt: Date | null; endsAt: Date | null }) => (event.endsAt!.getTime() - event.startsAt!.getTime()) / 3_600_000;
 const scalar = async <T>(query: ReturnType<typeof sql>) => ((await t.db.execute(query)).rows[0] as { v: T }).v;
 
 let phoneSeq = 100;
@@ -156,13 +158,17 @@ describe('the plan catalogue (section 2)', () => {
       ]),
     );
     assert.deepEqual(prices, {
-      starter_1m: { LKR: 300000, USD: 2000 },
-      premium_3m: { LKR: 850000, USD: 5500 },
-      premium_6m: { LKR: 1500000, USD: 10000 },
+      starter_1m: { LKR: 199000, USD: 1500 },
+      premium_3m: { LKR: 499000, USD: 3900 },
+      premium_6m: { LKR: 849000, USD: 6900 },
     });
     assert.deepEqual(
       plans.map((p: { dailyRequestCap: number; monthlyRequestCap: number | null }) => [p.dailyRequestCap, p.monthlyRequestCap]),
       [[5, 30], [30, null], [30, null]],
+    );
+    assert.deepEqual(
+      plans.map((p: { termDays: number; shortlistLimit: number | null; includedBoosts: number }) => [p.termDays, p.shortlistLimit, p.includedBoosts]),
+      [[30, 20, 0], [90, null, 1], [180, null, 2]],
     );
   });
 });
@@ -239,23 +245,31 @@ describe('the owner manages plans (owner decision, 29 Oct 2026: full control)', 
         name: 'Trial',
         tier: 'starter',
         level: 1,
-        termMonths: 2,
+        termDays: 45,
         dailyRequestCap: 3,
         monthlyRequestCap: 20,
+        shortlistLimit: 15,
+        includedBoosts: 1,
         prices: { LKR: 100000, USD: null },
       }),
       201,
     );
     assert.deepEqual(created.prices.map((p: { currency: string; amountMinor: number }) => [p.currency, p.amountMinor]), [['LKR', 100000]]);
+    assert.deepEqual([created.termDays, created.shortlistLimit, created.includedBoosts], [45, 15, 1]);
     rejected(await owner.post('/api/admin/owner/plans', { ...created, id: 'trial_2m', prices: { LKR: 1 } }), 400, 'VALIDATION');
     rejected(
-      await owner.post('/api/admin/owner/plans', { id: 'trial_2m', name: 'Again', tier: 'starter', level: 1, termMonths: 1, dailyRequestCap: 1, prices: { LKR: 1 } }),
+      await owner.post('/api/admin/owner/plans', { id: 'trial_2m', name: 'Again', tier: 'starter', level: 1, termDays: 30, dailyRequestCap: 1, prices: { LKR: 1 } }),
       409,
       'PLAN_EXISTS',
     );
     assert.ok(ok(await t.client().get('/api/v1/plans')).plans.some((p: { id: string }) => p.id === 'trial_2m'));
 
     assert.equal(ok(await owner.patch('/api/admin/owner/plans/trial_2m', { name: 'Trial plus', description: 'Two months to try' })).name, 'Trial plus');
+    const edited = ok(await owner.patch('/api/admin/owner/plans/trial_2m', { termDays: 60, shortlistLimit: null, includedBoosts: 2 }));
+    assert.deepEqual([edited.termDays, edited.shortlistLimit, edited.includedBoosts], [60, null, 2]);
+    for (const wrong of [{ termDays: 0 }, { termDays: 731 }, { shortlistLimit: 0 }, { includedBoosts: 21 }]) {
+      rejected(await owner.patch('/api/admin/owner/plans/trial_2m', wrong), 400, 'VALIDATION');
+    }
     const repriced = ok(await owner.post('/api/admin/owner/plans/trial_2m/prices', { currency: 'LKR', amountMinor: 120000 }));
     assert.equal(repriced.prices[0].amountMinor, 120000);
     assert.deepEqual(
@@ -268,7 +282,7 @@ describe('the owner manages plans (owner decision, 29 Oct 2026: full control)', 
 
     assert.equal((await owner.delete('/api/admin/owner/plans/trial_2m')).status, 204);
     assert.ok(!ok(await owner.get('/api/admin/owner/plans')).plans.some((p: { id: string }) => p.id === 'trial_2m'));
-    assert.deepEqual(await auditActions('trial_2m'), ['plan.created', 'plan.updated', 'price.changed', 'plan.retired', 'plan.deleted']);
+    assert.deepEqual(await auditActions('trial_2m'), ['plan.created', 'plan.updated', 'plan.updated', 'price.changed', 'plan.retired', 'plan.deleted']);
   });
 
   test('a new price never changes a payment already started (spec M01); a used plan is retired, not deleted', async () => {
@@ -278,7 +292,7 @@ describe('the owner manages plans (owner decision, 29 Oct 2026: full control)', 
         name: 'Quote test',
         tier: 'starter',
         level: 1,
-        termMonths: 1,
+        termDays: 30,
         dailyRequestCap: 5,
         prices: { LKR: 100000, USD: 1000 },
       }),
@@ -304,7 +318,7 @@ describe('starting a payment (sections 2, 3, 9)', () => {
     rejected(await start(chathu, 'starter_1m', { residenceCountry: 'GB' }), 400, 'CHANNEL_CURRENCY');
     rejected(await start(chathu, 'starter_1m', { residenceCountry: 'GB', channel: 'usd_swift' }), 409, 'CHANNEL_UNAVAILABLE');
     const abroad = ok(await start(chathu, 'starter_1m', { residenceCountry: 'gb', channel: 'wise' }), 201);
-    assert.deepEqual([abroad.currency, abroad.amountMinor, abroad.status], ['USD', 2000, 'awaiting_proof']);
+    assert.deepEqual([abroad.currency, abroad.amountMinor, abroad.status], ['USD', 1500, 'awaiting_proof']);
     assert.match(abroad.reference, /^FH[2-9A-HJKMNP-Z]{6}$/);
     assert.match(abroad.instructions, /Wise account/);
     assert.equal((await billing(chathu)).residenceCountry, 'GB');
@@ -316,7 +330,7 @@ describe('starting a payment (sections 2, 3, 9)', () => {
     rejected(await chathu.client.post(`/api/v1/payments/${abroad.id}/cancel`), 409, 'PAYMENT_NOT_CANCELLABLE');
 
     const local = ok(await start(chathu, 'starter_1m'), 201);
-    assert.deepEqual([local.currency, local.amountMinor], ['LKR', 300000]);
+    assert.deepEqual([local.currency, local.amountMinor, local.termDays], ['LKR', 199000, 30]);
     assert.notEqual(local.reference, abroad.reference);
     const overview = await billing(chathu);
     assert.equal(overview.openPayment.id, local.id);
@@ -380,7 +394,7 @@ describe('the owner’s queue (sections 2, 9)', () => {
     const { payments } = ok(await owner.get('/api/admin/owner/payments?status=pending_review'));
     const flagged = payments.find((p: { id: string }) => p.id === payment.id);
     assert.deepEqual(flagged.residenceFlags, ['profile_country_differs', 'phone_country_differs']);
-    assert.deepEqual([flagged.currency, flagged.amountMinor, flagged.residenceCountry, flagged.profile.countryCode], ['LKR', 300000, 'LK', 'GB']);
+    assert.deepEqual([flagged.currency, flagged.amountMinor, flagged.residenceCountry, flagged.profile.countryCode], ['LKR', 199000, 'LK', 'GB']);
     assert.equal(flagged.status, 'pending_review', 'a flag is for review, never an automatic rejection');
     const chathuPayment = payments.find((p: { profile: { id: string } }) => p.profile.id === chathu.profileId);
     assert.deepEqual(chathuPayment.residenceFlags, []);
@@ -404,17 +418,15 @@ describe('the owner’s queue (sections 2, 9)', () => {
 });
 
 describe('approval (section 9): matched in the statement, used once, never twice', () => {
-  test('the owner records the statement line; the plan starts now for whole months on the Sri Lanka clock', async () => {
+  test('the owner records the statement line; the plan starts now for exactly 720 hours', async () => {
     const { openPayment } = await billing(chathu);
     rejected(await owner.post(`/api/admin/owner/payments/${openPayment.id}/approve`, {}), 400, 'VALIDATION');
     const result = ok(await approve(openPayment.id, 'BOC 2026-10-29 FT1001'));
     assert.deepEqual([result.status, result.kind, result.lostDays], ['approved', 'grant', 0]);
     assert.ok(Math.abs(new Date(result.startsAt).getTime() - Date.now()) < 60_000);
     const [grant] = await t.db.select().from(entitlementEvent).where(eq(entitlementEvent.id, result.entitlementId));
-    const offBy = await scalar<number>(
-      sql`select abs(extract(epoch from app.plan_term_end(${grant!.startsAt!.toISOString()}::timestamptz, 1) - ${grant!.endsAt!.toISOString()}::timestamptz)) as v`,
-    );
-    assert.ok(Number(offBy) < 0.001, 'one calendar month on the Sri Lanka clock');
+    assert.equal(hoursOf(grant!), 720, 'Starter: 30 days of 24 hours');
+    assert.deepEqual([grant!.shortlistLimit, grant!.includedBoosts], [20, 0], 'the plan event keeps what was bought');
 
     const plan = await usage(chathu);
     assert.deepEqual([plan.active, plan.planName, plan.inGrace, plan.daily.cap, plan.monthly.cap], [true, 'Starter', false, 5, 30]);
@@ -499,7 +511,61 @@ describe('plan levels (owner decision, 29 Oct 2026)', () => {
     assert.ok(Math.abs(new Date(result.startsAt).getTime() - Date.now()) < 60_000);
   });
 
-  test('terms are whole months on the Sri Lanka clock: short months and leap years clamp (M09)', async () => {
+  test('terms are exactly 720, 2,160 and 4,320 hours, paid or granted', async () => {
+    const lots: [string, number, number | null, number][] = [['starter_1m', 720, 20, 0], ['premium_3m', 2160, null, 1], ['premium_6m', 4320, null, 2]];
+    for (const [i, [planId, hours, shortlistLimit, includedBoosts]] of lots.entries()) {
+      const m = await publishedMember(`term${i}@example.test`, `Term${'abc'[i]}`);
+      const payment = await paid(m, planId);
+      const result = ok(await approve(payment.id, `BOC TERM-${i}`));
+      const [event] = await t.db.select().from(entitlementEvent).where(eq(entitlementEvent.id, result.entitlementId));
+      assert.deepEqual([hoursOf(event!), event!.shortlistLimit, event!.includedBoosts], [hours, shortlistLimit, includedBoosts], planId);
+
+      const g = await publishedMember(`grant${i}@example.test`, `Grant${'abc'[i]}`);
+      ok(await owner.post(`/api/admin/owner/profiles/${g.profileId}/plan/grant`, { planId, reason: 'Testing the term' }), 201);
+      const [granted] = await t.db.select().from(entitlementEvent).where(eq(entitlementEvent.profileId, g.profileId));
+      assert.deepEqual([hoursOf(granted!), granted!.shortlistLimit, granted!.includedBoosts], [hours, shortlistLimit, includedBoosts], `${planId} granted`);
+    }
+    // The clock never matters: 31 January, a leap February and a change to summer time are all 24-hour days.
+    const end = (starts: string, n: number) => scalar<string>(sql`select to_char(app.term_end(${starts}::timestamptz, ${n}) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as v`);
+    assert.equal(await end('2027-01-31 10:15Z', 30), '2027-03-02 10:15');
+    assert.equal(await end('2028-01-31 10:15Z', 30), '2028-03-01 10:15');
+    await t.db.transaction(async (tx) => {
+      await tx.execute(sql`set local time zone 'Europe/London'`);
+      const [row] = (await tx.execute(sql`select extract(epoch from app.term_end('2027-03-20 12:00Z', 30) - '2027-03-20 12:00Z'::timestamptz) / 3600 as v`)).rows as { v: string }[];
+      assert.equal(Number(row!.v), 720);
+    });
+  });
+
+  test('a payment keeps what it was quoted when the plan is edited before it is approved', async () => {
+    const plan = { id: 'snap_plan', name: 'Snapshot', tier: 'starter', level: 1, termDays: 40, dailyRequestCap: 4, monthlyRequestCap: 25, shortlistLimit: 12, includedBoosts: 1, prices: { LKR: 90000, USD: 900 } };
+    ok(await owner.post('/api/admin/owner/plans', plan), 201);
+    const m = await publishedMember('snapshot@example.test', 'Snappy');
+    const payment = await paid(m, 'snap_plan');
+    ok(await owner.patch('/api/admin/owner/plans/snap_plan', { termDays: 7, dailyRequestCap: 1, monthlyRequestCap: 1, shortlistLimit: 1, includedBoosts: 0 }));
+    const { plan: quoted } = ok(await owner.get(`/api/admin/owner/payments/${payment.id}`));
+    assert.deepEqual([quoted.termDays, quoted.termMonths, quoted.shortlistLimit, quoted.includedBoosts], [40, null, 12, 1]);
+    const result = ok(await approve(payment.id, 'BOC SNAP-1'));
+    const [event] = await t.db.select().from(entitlementEvent).where(eq(entitlementEvent.id, result.entitlementId));
+    assert.deepEqual([hoursOf(event!), event!.dailyRequestCap, event!.monthlyRequestCap, event!.shortlistLimit, event!.includedBoosts], [960, 4, 25, 12, 1]);
+    ok(await owner.patch('/api/admin/owner/plans/snap_plan', { active: false }));
+  });
+
+  test('a payment started before pricing v1.1 still runs the calendar months it was quoted, with no shortlist limit', async () => {
+    const m = await publishedMember('oldquote@example.test', 'Oldie');
+    const payment = await paid(m, 'starter_1m');
+    await t.db.execute(sql`update payment_submission set term_days = null, term_months = 1, shortlist_limit = null, amount_minor = 300000 where id = ${payment.id}`);
+    const seen = ok(await owner.get(`/api/admin/owner/payments/${payment.id}`));
+    assert.deepEqual([seen.plan.termDays, seen.plan.termMonths, seen.amountMinor], [null, 1, 300000]);
+    const result = ok(await approve(payment.id, 'BOC OLD-1'));
+    const [event] = await t.db.select().from(entitlementEvent).where(eq(entitlementEvent.id, result.entitlementId));
+    const offBy = await scalar<string>(
+      sql`select abs(extract(epoch from app.plan_term_end(${event!.startsAt!.toISOString()}::timestamptz, 1) - ${event!.endsAt!.toISOString()}::timestamptz)) as v`,
+    );
+    assert.ok(Number(offBy) < 0.001, 'one calendar month');
+    assert.deepEqual([event!.dailyRequestCap, event!.monthlyRequestCap, event!.shortlistLimit], [5, 30, null]);
+  });
+
+  test('months, kept only for those old payments, still clamp on the Sri Lanka clock (M09)', async () => {
     const end = (starts: string, months: number) => scalar<string>(sql`select to_char(app.plan_term_end(${starts}::timestamptz, ${months}) at time zone 'Asia/Colombo', 'YYYY-MM-DD HH24:MI') as v`);
     assert.equal(await end('2027-01-31 10:15+05:30', 1), '2027-02-28 10:15');
     assert.equal(await end('2028-01-31 10:15+05:30', 1), '2028-02-29 10:15');
@@ -614,7 +680,11 @@ describe('manual grant and revoke (compensation, disputes, suspension)', () => {
     assert.deepEqual(history.entitlements.slice(0, 3).map((e: { kind: string }) => e.kind), ['revoke', 'grant', 'refund']);
     assert.equal(history.entitlements[0].reason, 'PayPal dispute opened by the payer.');
     const actions = (
-      await t.db.select({ action: auditEvent.action }).from(auditEvent).where(inArray(auditEvent.action, ['plan.granted', 'plan.revoked'])).orderBy(auditEvent.seq)
+      await t.db
+        .select({ action: auditEvent.action })
+        .from(auditEvent)
+        .where(and(sql`${auditEvent.metadata} ->> 'profileId' = ${esha.profileId}`, inArray(auditEvent.action, ['plan.granted', 'plan.revoked'])))
+        .orderBy(auditEvent.seq)
     ).map((a) => a.action);
     assert.deepEqual(actions, ['plan.granted', 'plan.revoked']);
   });
@@ -843,11 +913,11 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
   test('a Boost is paid like a plan, approved once by the owner, and runs for the hours quoted', async () => {
     const m = await publishedMember('boost@example.test', 'Boosty');
     const before = (await billing(m)).boost;
-    assert.deepEqual(before.prices, [{ currency: 'LKR', amountMinor: 70000, durationHours: 24 }]);
+    assert.deepEqual(before.prices, [{ currency: 'LKR', amountMinor: 69900, durationHours: 168 }, { currency: 'USD', amountMinor: 500, durationHours: 168 }]);
     assert.deepEqual([before.blocked, before.promotions, before.openPayment], [null, [], null]);
 
     const payment = ok(await boost(m), 201);
-    assert.deepEqual([payment.product, payment.amountMinor, payment.durationHours, payment.planId], ['boost', 70000, 24, null]);
+    assert.deepEqual([payment.product, payment.amountMinor, payment.durationHours, payment.planId], ['boost', 69900, 168, null]);
     assert.equal(ok(await boost(m), 201).id, payment.id, 'the same choice again returns the open payment');
     // A plan payment can be open at the same time: one open payment per product.
     const plan = ok(await start(m, 'starter_1m'), 201);
@@ -863,7 +933,7 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
     assert.deepEqual([planDetail.product, planDetail.changeNow.kind], ['plan', 'new']);
     const approved = ok(await approve(payment.id, 'BOC BOOST-1'));
     assert.equal(approved.status, 'approved');
-    assert.equal(new Date(approved.endsAt).getTime() - new Date(approved.startsAt).getTime(), 24 * 3_600_000);
+    assert.equal(new Date(approved.endsAt).getTime() - new Date(approved.startsAt).getTime(), 168 * 3_600_000);
     assert.equal(ok(await approve(payment.id, 'BOC BOOST-1')).status, 'already_approved', 'a second click changes nothing');
     assert.equal(await scalar<string>(sql`select app.profile_tier(${m.profileId}) as v`), 'boosted');
     const after = (await billing(m)).boost;
@@ -899,13 +969,35 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
     ok(await owner.post(`/api/admin/owner/promotions/${id}/end`), 204);
     assert.equal(await scalar<string>(sql`select app.profile_tier(${m.profileId}) as v`), 'standard');
 
-    ok(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 500, durationHours: 48 }), 204);
+    // A change closes the price and adds a new one; a payment points at the price it was quoted (pricing v1.1).
+    const usd = () =>
+      t.db
+        .select()
+        .from(productPriceVersion)
+        .where(and(eq(productPriceVersion.product, 'boost'), eq(productPriceVersion.currency, 'USD')))
+        .orderBy(productPriceVersion.effectiveFrom);
+    const buyer = await publishedMember('quoted-boost@example.test', 'Quoted');
+    const quoted = ok(await boost(buyer, { residenceCountry: 'GB', channel: 'wise' }), 201);
+    const earlier = await usd();
+    ok(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 500, durationHours: 168 }), 204);
+    assert.equal((await usd()).length, earlier.length, 'the same price adds no version');
+    ok(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 600, durationHours: 48 }), 204);
+    const versions = await usd();
+    assert.equal(versions.length, earlier.length + 1);
+    assert.deepEqual(versions.slice(-2).map((v) => [v.amountMinor, v.durationHours, v.effectiveTo === null]), [[500, 168, false], [600, 48, true]]);
+    const [stored] = await t.db.select().from(paymentSubmission).where(eq(paymentSubmission.id, quoted.id));
+    assert.deepEqual([stored!.amountMinor, stored!.durationHours, stored!.productPriceVersionId], [500, 168, versions.at(-2)!.id]);
+    const refused = (query: ReturnType<typeof sql>, reason: RegExp) =>
+      assert.rejects(t.db.execute(query), (error: { cause?: Error; message: string }) => reason.test(`${error.message} ${error.cause?.message}`));
+    await refused(sql`update product_price_version set amount_minor = 1 where id = ${versions.at(-1)!.id}`, /can only be closed/);
+    await refused(sql`update product_price_version set effective_to = null where id = ${versions.at(-2)!.id}`, /can only be closed/);
+    await refused(sql`delete from product_price_version where id = ${versions.at(-2)!.id}`, /never deleted/);
     rejected(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 500 }), 400, 'VALIDATION');
     rejected(await reviewer.get('/api/admin/owner/product-prices'), 403, 'FORBIDDEN');
     const { prices } = ok(await owner.get('/api/admin/owner/product-prices'));
     assert.deepEqual(
       prices.map((p: { product: string; currency: string; amountMinor: number; durationHours: number | null }) => [p.product, p.currency, p.amountMinor, p.durationHours]),
-      [['boost', 'LKR', 70000, 24], ['boost', 'USD', 500, 48], ['ownership', 'LKR', 150000, null]],
+      [['boost', 'LKR', 69900, 168], ['boost', 'USD', 600, 48], ['ownership', 'LKR', 150000, null]],
     );
   });
 });

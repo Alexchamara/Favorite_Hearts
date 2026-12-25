@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { runAsActor, setActor, type Actor } from '../src/db/actor.ts';
@@ -179,7 +179,7 @@ before(async () => {
   [starterLocal] = (await db
     .select()
     .from(s.priceVersion)
-    .where(and(eq(s.priceVersion.planId, 'starter_1m'), eq(s.priceVersion.residenceBand, 'local')))) as [
+    .where(and(eq(s.priceVersion.planId, 'starter_1m'), eq(s.priceVersion.residenceBand, 'local'), isNull(s.priceVersion.effectiveTo)))) as [
     typeof s.priceVersion.$inferSelect,
   ];
   await db.insert(s.paymentSubmission).values({
@@ -189,7 +189,7 @@ before(async () => {
     priceVersionId: starterLocal.id,
     planId: 'starter_1m',
     currency: 'LKR',
-    amountMinor: 300000,
+    amountMinor: 199000,
     reference: 'FH-TEST-0001',
     channel: 'lkr_bank_transfer',
     proofKey: 'payment-proofs/2026/10/a1',
@@ -262,7 +262,7 @@ const newPayment = (overrides: Partial<typeof s.paymentSubmission.$inferInsert> 
   priceVersionId: starterLocal.id,
   planId: 'starter_1m',
   currency: 'LKR' as const,
-  amountMinor: 300000,
+  amountMinor: 199000,
   reference: `FH-TEST-${randomUUID().slice(0, 8)}`,
   channel: 'lkr_bank_transfer' as const,
   ...overrides,
@@ -291,12 +291,14 @@ describe('anonymous visitor', () => {
         originals: await tx.select().from(s.photoOriginal),
         interests: await tx.select().from(s.interest),
         payments: await tx.select().from(s.paymentSubmission),
-        prices: await tx.select().from(s.priceVersion),
+        prices: await tx.select().from(s.priceVersion).where(isNull(s.priceVersion.effectiveTo)),
+        productPrices: await tx.select().from(s.productPriceVersion).where(isNull(s.productPriceVersion.effectiveTo)),
       }));
       assert.deepEqual(seen.profiles, []);
       assert.equal(seen.contacts.length + seen.photos.length + seen.originals.length, 0);
       assert.equal(seen.interests.length + seen.payments.length, 0);
       assert.equal(seen.prices.length, 6);
+      assert.equal(seen.productPrices.length, 3);
     }));
 
   test('cannot create anything', () =>
@@ -617,7 +619,7 @@ describe('staff (sections 9, 10)', () => {
       );
       const [row] = await as(carol, (tx) => tx.select().from(s.paymentSubmission).where(eq(s.paymentSubmission.id, id)));
       assert.equal(row?.priceVersionId, starterLocal.id);
-      assert.equal(row?.amountMinor, 300000);
+      assert.equal(row?.amountMinor, 199000);
       assert.match(row?.reference ?? '', /^FH[2-9A-HJKMNP-Z]{6}$/);
       assert.equal((await as(bob, (tx) => tx.select().from(s.paymentSubmission).where(eq(s.paymentSubmission.id, id)))).length, 0);
       await denied(
@@ -663,6 +665,14 @@ describe('history, prices and switches', () => {
       await denied(as(olga, (tx) => tx.update(s.priceVersion).set({ amountMinor: 1 }).where(byId)), /can only be closed/);
       assert.equal((await as(alice, (tx) => tx.update(s.priceVersion).set({ effectiveTo: days(1) }).where(byId).returning())).length, 0);
       assert.equal((await as(olga, (tx) => tx.update(s.priceVersion).set({ effectiveTo: days(1) }).where(byId).returning())).length, 1);
+    }));
+
+  test('Boost and ownership prices change only through the owner’s own function', () =>
+    scenario(async (as) => {
+      const cheap = { product: 'boost' as const, currency: 'LKR' as const, amountMinor: 1, durationHours: 168 };
+      await denied(as(olga, (tx) => tx.insert(s.productPriceVersion).values(cheap)), /permission denied/);
+      await denied(as(olga, (tx) => tx.update(s.productPriceVersion).set({ amountMinor: 1 })), /permission denied/);
+      await denied(as(alice, (tx) => tx.execute(sql`select app.set_product_price('boost', 'LKR', 1, 168)`)), /payment_owner_only/);
     }));
 
   test('the owner can pause new signups and document submissions', () =>

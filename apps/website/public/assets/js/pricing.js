@@ -29,7 +29,7 @@
   };
   const amount = (minor) =>
     new Intl.NumberFormat('en-US', { minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
-  const term = (months) => FH_TEXT('web.js.pricing.months', { count: months });
+  const term = (days) => FH_TEXT('web.js.pricing.days', { count: days });
   const limits = (plan) =>
     plan.monthlyRequestCap === null
       ? FH_TEXT('web.js.pricing.unlimited', { daily: plan.dailyRequestCap })
@@ -60,7 +60,7 @@
     const line = el('p', 'plan-price');
     if (price) line.append(el('span', 'plan-currency', currency), document.createTextNode(' '), el('span', '', amount(price.amountMinor)));
     else line.append(el('span', 'plan-currency', FH_TEXT('web.js.pricing.notOffered', { currency })));
-    article.append(line, el('p', 'plan-period', term(plan.termMonths)));
+    article.append(line, el('p', 'plan-period', term(plan.termDays)));
     const list = el('ul');
     for (const text of [limits(plan), FH_TEXT('web.js.pricing.interested'), FH_TEXT('web.js.pricing.accept'), FH_TEXT('web.js.pricing.contact')]) {
       list.append(el('li', '', text));

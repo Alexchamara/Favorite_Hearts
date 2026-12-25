@@ -1,6 +1,6 @@
 /**
  * Saving a profile to the shortlist of the profile being acted for (N03, owner 6 Nov 2026), from a Discover card or a
- * member's page. The server holds the limit (20 without a plan) and says so if the shortlist is full.
+ * member's page. The server holds the limit (10 without a plan, each plan its own) and says so if the shortlist is full.
  */
 import { useMutation } from '@tanstack/react-query';
 import { Bookmark } from 'lucide-react';

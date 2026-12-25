@@ -97,7 +97,7 @@ describe('each rule changes what happens', () => {
     rejected(await saver.client.post(`/api/v1/profiles/${saver.profileId}/shortlist`, { profileId: targets[5]!.profileId }), 409, 'SHORTLIST_FULL');
     assert.equal(ok(await saver.client.get(`/api/v1/profiles/${saver.profileId}/shortlist`)).limit, 5);
     const [logged] = await t.db.select().from(auditEvent).where(eq(auditEvent.action, 'setting.changed'));
-    assert.deepEqual([logged?.entityId, logged?.metadata, logged?.reason], ['shortlist_limit', { before: 20, after: 5 }, 'Testing the rule']);
+    assert.deepEqual([logged?.entityId, logged?.metadata, logged?.reason], ['shortlist_limit', { before: 10, after: 5 }, 'Testing the rule']);
     assert.equal(TEXT_CONSTANTS.shortlistLimit, 5, 'texts name the live limit');
   });
 

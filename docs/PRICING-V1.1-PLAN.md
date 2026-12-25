@@ -192,8 +192,8 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | Phase | What | Status |
 | --- | --- | --- |
 | pr-0 | Fix payment approval | **Done** (25 Dec 2026) |
-| pr-1 | Catalogue, exact terms, shortlist | Next |
-| pr-2 | Renewals, upgrades, grace | |
+| pr-1 | Catalogue, exact terms, shortlist | Done 25 Dec 2026 |
+| pr-2 | Renewals, upgrades, grace | Next |
 | pr-3 | Orders and residence | |
 | pr-4 | Privacy, scores, social switch | |
 | pr-5 | Boosts | |
@@ -214,12 +214,22 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
   plan event, so later edits never change what someone bought.
 - Replace `app.plan_term_end` with exact days. Plans already running keep their end date.
 - Close the old price versions and add the new ones. Orders already open keep their quoted price.
-- Give Boost prices the same never-edited version history, and store the version on each payment. Ownership has no
-  price after pr-6, so it gets none.
+- Give Boost prices the same never-edited version history, and store the version on each payment. Ownership shares
+  the table, so its price is versioned too until pr-6 removes it.
 - Shortlist: the Free rule goes from 20 to 10; paid limits come from the plan. Profiles saved above a limit stay, but
   no more can be added.
 - Admin Plans screen: edit days, shortlist limit and included boosts.
 - **Done when:** terms are exactly 720, 2,160 and 4,320 hours, and the limits 10, 20 and unlimited hold at the edge.
+
+As built (25 Dec 2026, migrations 0041 to 0043, not applied to Neon):
+
+- A payment already open keeps its price, and its length in calendar months, because that is what it was quoted.
+- A plan already running keeps its end date and has no shortlist limit, as when it was bought.
+- A plan the owner added gets enough days to cover its months (1 month is 31 days, 12 months 365).
+- The migration sets the prices of the three plans and the Boost to v1.1, whatever they are at that moment. The old
+  prices stay in the history.
+- Included boosts are stored and copied, but members cannot use them until pr-5. No member screen mentions them yet.
+- New member texts wait for Sinhala: the days on plans and the message for a full plan shortlist.
 
 ### pr-2: Renewals and upgrades (highest risk)
 
@@ -234,7 +244,8 @@ current plan the moment it is approved**. The way access is read has to change b
 - Upgrade: show the unused days and their value, calculated as price paid × time left ÷ term, including any waiting
   renewal. Confirm before payment, and check again at approval.
 - Expiry emails stay quiet when a renewal is already waiting.
-- Grace: only for a renewal, 72 hours from the original expiry, as in Q1.
+- Grace: only for a renewal, 72 hours from the original expiry, as in Q1. A Starter's 30 requests are counted in
+  30-day blocks, so grace would open a new block: keep it to 30 for the term.
 - **Done when:** tests cover renewal before the end, during the 3 days and after them; Premium 3 ↔ 6; an upgrade with a
   renewal waiting; and refund, suspension and engaged/married with a renewal waiting.
 

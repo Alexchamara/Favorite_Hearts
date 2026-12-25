@@ -29,11 +29,11 @@ export const REQUEST_COOLDOWN_DAYS = 7;
 export const SHARING_POLICY_VERSION = 'sharing-v3';
 export const DISCOVER_PAGE_SIZE = 20;
 /**
- * N03 (owner, 6 Nov 2026): a profile without an active plan saves up to this many profiles to its shortlist; with a
- * plan there is no limit. Saved ones above it stay when a plan ends, but no new ones until under it again. The
- * database holds the same number (drizzle/0015_shortlist.sql).
+ * A profile without an active plan saves up to this many profiles to its shortlist (pricing v1.1, 24 Dec 2026; was 20).
+ * Each plan has its own limit. Saved ones above a limit stay when a plan ends, but no new ones until under it again.
+ * The database starts with the same number (drizzle/0042_pricing_catalogue_rules.sql).
  */
-export const SHORTLIST_LIMIT = 20;
+export const SHORTLIST_LIMIT = 10;
 
 const uuid = (message: string) => z.uuid({ error: message });
 const decimal = (min: number, max: number, message: string) => z.coerce.number({ error: message }).min(min, message).max(max, message);

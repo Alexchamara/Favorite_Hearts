@@ -125,6 +125,7 @@ describe('suspension (decision A5): the member stops, connections stay, plan tim
     const after = (await latestPlanEnd(kumari.profileId))!;
     assert.equal(after.kind, 'replace');
     assert.equal(after.reason, 'suspension_lifted');
+    assert.deepEqual([after.shortlistLimit, after.includedBoosts], [20, 0], 'and keeps the plan’s limits');
     const moved = (after.endsAt!.getTime() - endsBefore.getTime()) / DAY;
     assert.ok(moved > 2.99 && moved < 3.01, `the plan end moved by the suspended time (${moved} days)`);
     ok(await kumari.client.get(`/api/v1/profiles/${kumari.profileId}`));

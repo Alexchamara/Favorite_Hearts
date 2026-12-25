@@ -37,13 +37,13 @@ export const PLATFORM_SETTINGS = {
   },
   shortlist_limit: {
     label: 'Saved profiles without a plan',
-    help: 'How many profiles a member without a plan can save. With a plan there is no limit. Saved ones above a lower limit stay.',
+    help: 'How many profiles a member without a plan can save. Each plan has its own limit (Money, Plans). Saved ones above a lower limit stay.',
     min: 5,
     max: 100,
     default: SHORTLIST_LIMIT,
     unit: 'profiles',
     textVar: 'shortlistLimit',
-    source: 'Owner, 6 Nov 2026',
+    source: 'Pricing v1.1, 24 Dec 2026',
   },
   max_photos: {
     label: 'Photos per profile',

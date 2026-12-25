@@ -83,6 +83,6 @@ describe('website texts', () => {
       assert.ok(`web.category.${category}` in en, category);
     }
     for (const category of CATEGORIES) assert.ok(`web.category.${category}` in en, category);
-    for (const key of ['web.js.help.found', 'web.js.pricing.months']) assert.ok(`${key}_one` in en && `${key}_other` in en, key);
+    for (const key of ['web.js.help.found', 'web.js.pricing.days']) assert.ok(`${key}_one` in en && `${key}_other` in en, key);
   });
 });

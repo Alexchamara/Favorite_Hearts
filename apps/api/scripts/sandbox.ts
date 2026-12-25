@@ -135,6 +135,9 @@ async function placeholderPhoto(profileId: string, initial: string, color: strin
 }
 
 const days = (n: number) => new Date(Date.now() + n * 86_400_000);
+const planLimits = new Map((await db.select().from(schema.plan)).map((p) => [p.id, p.shortlistLimit]));
+/** A plan event keeps the shortlist limit it was bought with (null: no limit). */
+const shortlistLimitOf = (planId: string) => planLimits.get(planId) ?? null;
 // A random password for the test members (sandbox only), hashed by Better-Auth like any member's.
 const memberPassword = `member-${randomBytes(9).toString('base64url')}`;
 const authContext = await auth.$context;
@@ -177,9 +180,9 @@ for (const [index, member] of SEED.entries()) {
   await db.insert(schema.privateContact).values({ profileId, person: 'candidate', kind: 'phone', value: phone, verifiedAt: new Date() });
   if ('color' in member) await placeholderPhoto(profileId, member.first[0]!, member.color);
   if ('plan' in member) {
-    await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: member.plan, startsAt: days(-1), endsAt: days(29) });
+    await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: member.plan, startsAt: days(-1), endsAt: days(29), shortlistLimit: shortlistLimitOf(member.plan) });
   }
-  // Discover's tiers (owner, 2 Dec 2026): the second member is featured for 7 days and the third boosted for a day, with
+  // Discover's tiers (owner, 2 Dec 2026): the second member is featured for 7 days and the third boosted for 7 days, with
   // the approved Boost payment a real one would have. Values give the shared values score something to count.
   await db.update(schema.profile).set({ values: (['family', 'honesty', 'kindness', 'growth'] as const).slice(index % 2, index % 2 + 2) as never }).where(eq(schema.profile.id, profileId));
   if (index === 1) {
@@ -189,12 +192,12 @@ for (const [index, member] of SEED.entries()) {
     const [boost] = await db
       .insert(schema.paymentSubmission)
       .values({
-        profileId, payerUserId: userId, product: 'boost', currency: 'LKR', amountMinor: 70000, reference: `SANDBOX-BOOST-${index}`,
-        channel: 'lkr_bank_transfer', declaredResidenceCountry: 'LK', durationHours: 24, status: 'approved',
+        profileId, payerUserId: userId, product: 'boost', currency: 'LKR', amountMinor: 69900, reference: `SANDBOX-BOOST-${index}`,
+        channel: 'lkr_bank_transfer', declaredResidenceCountry: 'LK', durationHours: 168, status: 'approved',
         proofKey: 'sandbox/none', settlementRef: `SANDBOX-${index}`, reviewedAt: new Date(),
       })
       .returning({ id: schema.paymentSubmission.id });
-    await db.insert(schema.profilePromotion).values({ profileId, kind: 'boost', startsAt: new Date(), endsAt: days(1), paymentSubmissionId: boost!.id });
+    await db.insert(schema.profilePromotion).values({ profileId, kind: 'boost', startsAt: new Date(), endsAt: days(7), paymentSubmissionId: boost!.id });
   }
   seeded.push({ email, name: `${member.first} ${member.last}`, plan: 'plan' in member ? member.plan : 'no plan' });
 }
@@ -214,7 +217,7 @@ sandboxApp.post('/sandbox/plans', async (c) => {
     return c.json({ message: `Send {"profileId": "...", "planId": one of ${PLAN_IDS.join(', ')}}.` }, 400);
   }
   const endsAt = days(planId === 'starter_1m' ? 30 : planId === 'premium_3m' ? 90 : 180);
-  await db.insert(schema.entitlementEvent).values({ profileId: body.profileId, kind: 'grant', planId, startsAt: new Date(), endsAt });
+  await db.insert(schema.entitlementEvent).values({ profileId: body.profileId, kind: 'grant', planId, startsAt: new Date(), endsAt, shortlistLimit: shortlistLimitOf(planId) });
   return c.json({ granted: planId, endsAt });
 });
 sandboxApp.route('/', createApp(deps));

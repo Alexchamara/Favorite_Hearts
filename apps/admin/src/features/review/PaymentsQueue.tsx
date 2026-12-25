@@ -70,6 +70,10 @@ function approvedText(item: OwnerPaymentItem, endsAt: string): string {
   return `Approved. The plan runs until ${formatWhen(endsAt)}.`;
 }
 
+/** A payment started before pricing v1.1 was quoted in months and still runs calendar months. */
+const quotedTerm = ({ termDays, termMonths }: OwnerPaymentItem['plan']) =>
+  termDays !== null ? termText(termDays) : `${termMonths ?? '?'} calendar month${termMonths === 1 ? '' : 's'}`;
+
 function flagText(flag: ResidenceFlag, item: OwnerPaymentItem): string {
   switch (flag) {
     case 'profile_country_differs':
@@ -218,7 +222,7 @@ function PaymentDetail({ id }: { id: string }) {
         <dl className="mt-4 grid gap-2 text-sm">
           {item.product === 'plan' ? (
             <Row label="Plan">
-              {item.plan.name ?? item.plan.id} ({termText(item.plan.termMonths ?? 0)}, level {item.plan.level ?? '?'})
+              {item.plan.name ?? item.plan.id} ({quotedTerm(item.plan)}, level {item.plan.level ?? '?'})
               {item.changeKind && item.changeKind !== 'new' && `: ${item.changeKind}${item.lostDays ? `, the member accepted losing ${item.lostDays} days` : ''}`}
             </Row>
           ) : (

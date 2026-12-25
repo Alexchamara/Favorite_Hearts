@@ -25,9 +25,11 @@ export function planView(row: PlanRow, prices: PriceRow[]): PlanView {
     description: row.description,
     tier: row.tier,
     level: row.level,
-    termMonths: row.termMonths,
+    termDays: row.termDays,
     dailyRequestCap: row.dailyRequestCap,
     monthlyRequestCap: row.monthlyRequestCap,
+    shortlistLimit: row.shortlistLimit,
+    includedBoosts: row.includedBoosts,
     prices: prices
       .filter((p) => p.planId === row.id && p.effectiveTo === null)
       .sort((a, b) => a.currency.localeCompare(b.currency))
@@ -41,7 +43,7 @@ export async function planRows(tx: Tx, activeOnly: boolean): Promise<{ plans: Pl
     .select()
     .from(plan)
     .where(activeOnly ? eq(plan.active, true) : undefined)
-    .orderBy(asc(plan.sortOrder), asc(plan.level), asc(plan.termMonths), asc(plan.name));
+    .orderBy(asc(plan.sortOrder), asc(plan.level), asc(plan.termDays), asc(plan.name));
   const prices = await tx.select().from(priceVersion).where(activeOnly ? isNull(priceVersion.effectiveTo) : undefined);
   return { plans, prices };
 }
@@ -106,7 +108,7 @@ export async function paymentViews(tx: Tx, payments: PaymentRow[]): Promise<Paym
     status: p.status,
     planId: p.planId,
     planName: p.planName,
-    termMonths: p.termMonths,
+    termDays: p.termDays,
     currency: p.currency,
     amountMinor: p.amountMinor,
     channel: p.channel,

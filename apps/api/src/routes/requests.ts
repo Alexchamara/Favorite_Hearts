@@ -300,10 +300,10 @@ profileRequests.get('/:id/shortlist', async (c) => {
     const saved = await tx.select().from(shortlist).where(eq(shortlist.ownerProfileId, id)).orderBy(desc(shortlist.createdAt));
     // Cards only for profiles this member may still see; the rest stay listed so they can be removed.
     const cards = await cardsById(c, tx, saved.map((s) => s.targetProfileId));
-    const hasPlan = await scalar<boolean>(tx, sql`app.has_active_entitlement(${id})`);
     return {
       items: saved.map((s) => ({ profileId: s.targetProfileId, savedAt: s.createdAt, profile: cards.get(s.targetProfileId) ?? null })),
-      limit: hasPlan ? null : c.var.rules.shortlist_limit,
+      // The plan's own limit as bought (null: none), or the rule without a plan.
+      limit: await scalar<number | null>(tx, sql`app.shortlist_limit(${id})`),
     };
   });
   return c.json(view);
