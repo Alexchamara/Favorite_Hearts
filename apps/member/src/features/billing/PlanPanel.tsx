@@ -17,7 +17,7 @@ import {
   type ProfileView,
 } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
-import { CheckboxField, SelectField } from '@/components/form/fields';
+import { CheckboxField } from '@/components/form/fields';
 import { Loading, Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -26,8 +26,8 @@ import { errorMessage, post } from '@/lib/api';
 import { formatDay, formatMoney, formatWhen } from '@/lib/format';
 import { say, useI18n, type Translate } from '@/lib/i18n';
 import { refreshBilling, useBilling, usePlan, useRules } from '@/lib/queries';
-import { useCountries } from '@/features/profile/options';
 import { BoostCard } from './BoostCard';
+import { ResidenceQuestion, ResidenceSummary, shownCurrency } from './Residence';
 import { useBillingLabels, type PaymentChannel } from './labels';
 
 const OPEN = ['awaiting_proof', 'pending_review', 'held'];
@@ -87,7 +87,7 @@ function RenewalNotice({ usage, open, payments }: { usage: PlanUsage; open: Paym
   if (usage.active && new Date(usage.endsAt).getTime() - Date.now() > renewalWindowDays * DAY) return null;
   return (
     <Notice tone="error" title={t('plan.rejected.title')}>
-      {last.message && <p>{t('plan.rejected.reason', { reason: last.message })}</p>}
+      {last.message && !last.canResubmit && <p>{t('plan.rejected.reason', { reason: last.message })}</p>}
       <p>{t(usage.active ? 'plan.rejected.active' : 'plan.rejected.ended', { date })}</p>
     </Notice>
   );
@@ -136,10 +136,12 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
   const overview = billing.data;
   const open = overview.openPayment;
   const past = overview.history.filter(
-    (payment) => payment.id !== open?.id && payment.id !== overview.boost.openPayment?.id && payment.id !== overview.ownership?.openPayment?.id,
+    (payment) => !payment.canResubmit && payment.id !== open?.id && payment.id !== overview.boost.openPayment?.id && payment.id !== overview.ownership?.openPayment?.id,
   );
   const active = Boolean(usage.data?.active);
-  const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
+  const currency = shownCurrency(overview, profile);
+  // Rejected, but its reference and price are still good: the newest one, above the plans.
+  const again = overview.history.find((payment) => payment.product === 'plan' && payment.canResubmit);
   return (
     <>
       {/* The expiry date first (owner, 2 Dec 2026): when the plan ends, with a renewal that waits, or ended. */}
@@ -192,6 +194,7 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
         </section>
       )}
       {open && <OpenPayment payment={open} />}
+      {!open && again && <OpenPayment payment={again} />}
       <section aria-labelledby="plans-heading">
         <h2 id="plans-heading" className="sr-only">
           {t('plan.plans')}
@@ -208,6 +211,7 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
         <p className="m-small-print">{t('plan.plans.intro')}</p>
       </section>
       <BoostCard profile={profile} overview={overview} />
+      {overview.residence && <ResidenceSummary residence={overview.residence} card />}
       <PaymentHistory payments={past} />
       <CheckoutDialog option={choosing} overview={overview} profile={profile} onClose={() => setChoosing(null)} />
     </>
@@ -297,18 +301,15 @@ function CheckoutDialog({
   profile: ProfileView;
   onClose: () => void;
 }) {
-  const [country, setCountry] = useState(overview.residenceCountry ?? profile.fields.countryCode ?? 'LK');
   const [channel, setChannel] = useState<PaymentChannel | ''>('');
   const [termsRead, setTermsRead] = useState(false);
   const [daysLost, setDaysLost] = useState(false);
   const { t, rich } = useI18n();
   const { termText } = useBillingLabels();
-  const countries = useCountries();
   const start = useMutation({
     mutationFn: () =>
       post<PaymentView>(`/profiles/${profile.id}/payments`, {
         planId: option!.id,
-        residenceCountry: country,
         channel,
         confirmRefundTerms: true,
         confirmLostDays: daysLost,
@@ -329,11 +330,12 @@ function CheckoutDialog({
   }
   if (!option) return <Dialog open={false} />;
 
-  const currency = country === 'LK' ? 'LKR' : 'USD';
+  const { residence } = overview;
+  const currency = shownCurrency(overview, profile);
   const price = option.prices.find((p) => p.currency === currency) ?? null;
   const methods = overview.channels.filter((c) => c.currency === currency);
   const lostDays = option.change.lostDays;
-  const ready = Boolean(price && channel && termsRead && (lostDays === 0 || daysLost));
+  const ready = Boolean(price && channel && termsRead && residence && residence.status !== 'change_requested' && (lostDays === 0 || daysLost));
   function submit(event: FormEvent) {
     event.preventDefault();
     if (ready) start.mutate();
@@ -359,44 +361,43 @@ function CheckoutDialog({
             ))}
           </div>
           {start.isError && <Notice tone="error">{errorMessage(start.error)}</Notice>}
-          <SelectField
-            label={t('checkout.country')}
-            hint={t('checkout.country.hint')}
-            value={country}
-            onChange={(value) => {
-              setCountry(value || 'LK');
-              setChannel('');
-            }}
-            options={countries.map((c) => ({ value: c.code, label: c.name }))}
-          />
-          {price ? (
-            <p className="text-sm">
-              {rich(
-                'checkout.price',
-                { strong: (words) => <strong>{words}</strong> },
-                { price: formatMoney(price.amountMinor, price.currency), term: termText(option.termDays) },
-              )}
-            </p>
+          {!residence ? (
+            <ResidenceQuestion />
           ) : (
-            <Notice>{t('checkout.noPrice', { currency })}</Notice>
-          )}
-          <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
-          <RefundTermsBox />
-          <CheckboxField checked={termsRead} onChange={setTermsRead} label={t('checkout.termsRead')} />
-          {lostDays > 0 && (
-            <CheckboxField
-              checked={daysLost}
-              onChange={setDaysLost}
-              label={`${t('checkout.lostDays', { lost: lostText(t, option.change) })}${overview.current?.renewal ? ` ${t('change.lostWithRenewal')}` : ''}`}
-            />
+            <>
+              <ResidenceSummary residence={residence} />
+              {price ? (
+                <p className="text-sm">
+                  {rich(
+                    'checkout.price',
+                    { strong: (words) => <strong>{words}</strong> },
+                    { price: formatMoney(price.amountMinor, price.currency), term: termText(option.termDays) },
+                  )}
+                </p>
+              ) : (
+                <Notice>{t('checkout.noPrice', { currency })}</Notice>
+              )}
+              <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
+              <RefundTermsBox />
+              <CheckboxField checked={termsRead} onChange={setTermsRead} label={t('checkout.termsRead')} />
+              {lostDays > 0 && (
+                <CheckboxField
+                  checked={daysLost}
+                  onChange={setDaysLost}
+                  label={`${t('checkout.lostDays', { lost: lostText(t, option.change) })}${overview.current?.renewal ? ` ${t('change.lostWithRenewal')}` : ''}`}
+                />
+              )}
+            </>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={!ready || start.isPending}>
-              {start.isPending ? t('checkout.preparing') : t('checkout.submit')}
-            </Button>
+            {residence && (
+              <Button type="submit" disabled={!ready || start.isPending}>
+                {start.isPending ? t('checkout.preparing') : t('checkout.submit')}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -465,7 +466,7 @@ export function RefundTermsBox() {
   );
 }
 
-/** An open payment's steps; `anchor` lets the menu and banners scroll to it. */
+/** An open payment's steps, or a rejected one's that can be sent again; `anchor` lets the menu and banners scroll to it. */
 export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: PaymentView; anchor?: string }) {
   const { t, rich } = useI18n();
   const { channelPhrases, paymentStatusLabels } = useBillingLabels();
@@ -478,6 +479,7 @@ export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: Pay
     onError: (error) => toast.error(errorMessage(error)),
   });
   const amount = formatMoney(payment.amountMinor, payment.currency);
+  const rejected = payment.status === 'rejected';
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(payment.reference);
@@ -488,7 +490,7 @@ export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: Pay
   };
   return (
     <section className="m-surface" id={anchor} aria-labelledby={`${anchor}-title`}>
-      <span className="m-kicker uppercase">{t('open.kicker')}</span>
+      <span className="m-kicker uppercase">{t(rejected ? 'again.kicker' : 'open.kicker')}</span>
       <h2 id={`${anchor}-title`}>{t('open.title', { plan: payment.product === 'boost' ? t('boost.name') : payment.product === 'ownership' ? t('ownership.name') : (payment.planName ?? t('open.plan')), amount })}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{paymentStatusLabels[payment.status]}</p>
 
@@ -496,6 +498,15 @@ export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: Pay
         <div className="mt-4">
           <Notice tone="warning" title={t('open.held')}>
             {payment.message}
+          </Notice>
+        </div>
+      )}
+      {rejected && (
+        <div className="mt-4">
+          <Notice tone="error" title={t('again.title')}>
+            {payment.message && <p>{t('plan.rejected.reason', { reason: payment.message })}</p>}
+            <p>{t('again.body')}</p>
+            {payment.changeKind === 'renewal' && <p>{t('again.renewal')}</p>}
           </Notice>
         </div>
       )}
@@ -514,7 +525,7 @@ export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: Pay
               <pre className="font-sans text-sm whitespace-pre-wrap">{payment.instructions}</pre>
             </div>
           ) : (
-            <p className="mt-2 text-muted-foreground">{t('open.detailsGone')}</p>
+            <p className="mt-2 text-muted-foreground">{t(rejected ? 'again.detailsGone' : 'open.detailsGone')}</p>
           )}
         </li>
         <li>

@@ -26,6 +26,7 @@ import type {
   PROFILE_STATUSES,
   PROFILE_VALUES,
   REFUND_REASONS,
+  RESIDENCE_STATUSES,
   REPORT_CATEGORIES,
   REPORT_STATUSES,
   SHARE_CATEGORIES,
@@ -488,10 +489,22 @@ export type PaymentView = {
   createdAt: ApiDate;
   proofSubmittedAt: ApiDate | null;
   reviewedAt: ApiDate | null;
+  /** Rejected, but a new receipt for the same reference and price is still accepted. */
+  canResubmit: boolean;
   instructions: string | null;
 };
 
 export type ChannelAvailability = { channel: PaymentChannel; currency: Currency; available: boolean };
+
+/** Where the payer lives, which decides the currency (pricing v1.1). Null until they declare it. */
+export type ResidenceView = {
+  country: string;
+  status: (typeof RESIDENCE_STATUSES)[number];
+  requestedCountry: string | null;
+  requestedAt: ApiDate | null;
+  /** Why the last change they asked for was declined. */
+  declineReason: string | null;
+};
 
 export type BillingOverview = {
   profileId: string;
@@ -501,7 +514,7 @@ export type BillingOverview = {
   channels: ChannelAvailability[];
   /** The payer's own payments for this profile (never another payer's, e.g. a former manager's). */
   history: PaymentView[];
-  residenceCountry: string | null;
+  residence: ResidenceView | null;
   refundTermsVersion: string;
   boost: BoostOverview;
   /** The candidate's ownership request and its fee (owner, 2 Dec 2026); null when there is none open. */
@@ -567,11 +580,28 @@ export type PaymentSettingView = {
   currency: Currency;
   enabled: boolean;
   instructions: string | null;
+  /** PayPal: when the owner confirmed the account's terms and receiving route, and what they checked. */
+  accountConfirmedAt: ApiDate | null;
+  accountConfirmedNote: string | null;
   updatedAt: ApiDate | null;
 };
 
 /** §2: signs that the declared residence (and so the price band) may not match; for review, never automatic. */
 export type ResidenceFlag = 'profile_country_differs' | 'phone_country_differs' | 'no_country_declared';
+
+/** The payer's country of residence as the owner sees it. `country` is null for an account that has not been asked yet. */
+export type OwnerResidenceView = {
+  country: string | null;
+  status: (typeof RESIDENCE_STATUSES)[number] | null;
+  confirmedAt: ApiDate | null;
+  confirmedBy: string | null;
+  note: string | null;
+  requestedCountry: string | null;
+  requestReason: string | null;
+  requestedAt: ApiDate | null;
+  declineReason: string | null;
+};
+export type ResidenceRequestItem = { userId: string; name: string | null; residence: OwnerResidenceView };
 
 export type OwnerPaymentItem = {
   id: string;
@@ -600,7 +630,10 @@ export type OwnerPaymentItem = {
   currency: Currency;
   amountMinor: number;
   channel: PaymentChannel;
+  /** The payer's country when the payment was started. */
   residenceCountry: string | null;
+  /** The account's country now; null once the account is deleted. */
+  residence: OwnerResidenceView | null;
   residenceFlags: ResidenceFlag[];
   changeKind: string | null;
   /** What the member confirmed losing when the payment was started. */

@@ -17,6 +17,7 @@ import { queryClient } from '@/lib/query-client';
 import { formatMoney, formatWhen as when } from '@/lib/format';
 import { ProductCheckout } from '@/features/billing/BoostCard';
 import { OpenPayment } from '@/features/billing/PlanPanel';
+import { shownCurrency } from '@/features/billing/Residence';
 import { say, useI18n } from '@/lib/i18n';
 import { useLabels } from './options';
 
@@ -258,7 +259,8 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
 function OwnershipCard({ profile, overview, ownership }: { profile: ProfileView; overview: BillingOverview; ownership: OwnershipOverview }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
+  const currency = shownCurrency(overview, profile);
+  const again = overview.history.find((payment) => payment.product === 'ownership' && payment.canResubmit);
   const price = ownership.prices.find((p) => p.currency === currency) ?? ownership.prices[0] ?? null;
   return (
     <Card>
@@ -271,9 +273,16 @@ function OwnershipCard({ profile, overview, ownership }: { profile: ProfileView;
           <OpenPayment payment={ownership.openPayment} anchor="open-ownership-payment" />
         </div>
       ) : (
-        <Button className="mt-5 h-11" disabled={!price} onClick={() => setOpen(true)}>
-          {t('ownership.pay')}
-        </Button>
+        <>
+          {again && (
+            <div className="mt-4">
+              <OpenPayment payment={again} anchor="open-ownership-payment" />
+            </div>
+          )}
+          <Button className="mt-5 h-11" disabled={!price} onClick={() => setOpen(true)}>
+            {t('ownership.pay')}
+          </Button>
+        </>
       )}
       <ProductCheckout
         open={open}

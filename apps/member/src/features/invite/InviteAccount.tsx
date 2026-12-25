@@ -6,11 +6,12 @@
  */
 import { useState, type FormEvent } from 'react';
 import { passwordProblem } from '@fh/shared';
-import { CheckboxField, IdentityField, TextField } from '@/components/form/fields';
+import { CheckboxField, IdentityField, SelectField, TextField } from '@/components/form/fields';
 import { useBotCheck } from '@/components/turnstile';
 import { useI18n } from '@/lib/i18n';
 import { resetSession } from '@/lib/queries';
 import { phoneAllowed, readIdentity, AuthProblem, joinByInvitation, logIn } from '@/features/auth/password-auth';
+import { useCountries } from '@/features/profile/options';
 import { readPreferences } from '@/features/auth/Entry';
 
 type Props = {
@@ -32,6 +33,8 @@ export function InviteAccount({ token, code, contactHint, onJoined, onLoggedIn }
   const [identity, setIdentity] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [residence, setResidence] = useState(readPreferences().country ?? '');
+  const countries = useCountries();
   const [consent, setConsent] = useState(false);
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -51,6 +54,7 @@ export function InviteAccount({ token, code, contactHint, onJoined, onLoggedIn }
       const problem = passwordProblem(password, { name });
       if (problem) next.password = t(`validation.password.${problem}`);
       if (!next.password && confirm !== password) next.confirm = t('auth.mismatch');
+      if (!residence) next.residence = t('validation.residenceCountry');
       if (!consent) next.consent = t('validation.signUpConsent');
     } else {
       if (!target) next.identity = t(phones ? 'auth.identityInvalid' : 'validation.email');
@@ -61,7 +65,7 @@ export function InviteAccount({ token, code, contactHint, onJoined, onLoggedIn }
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const { profileId } = await joinByInvitation({ token, code, name: name.trim(), password, consent }, bot.headers);
+        const { profileId } = await joinByInvitation({ token, code, name: name.trim(), password, residenceCountry: residence, consent }, bot.headers);
         await resetSession();
         onJoined(profileId);
       } else {
@@ -129,6 +133,14 @@ export function InviteAccount({ token, code, contactHint, onJoined, onLoggedIn }
         {mode === 'signup' && (
           <>
             <TextField label={t('auth.confirmPassword')} type={visible ? 'text' : 'password'} autoComplete="new-password" maxLength={128} value={confirm} onChange={setConfirm} error={errors.confirm} />
+            <SelectField
+              label={t('residence.question')}
+              hint={t('residence.hint')}
+              value={residence}
+              onChange={setResidence}
+              error={errors.residence}
+              options={countries.map((c) => ({ value: c.code, label: c.name }))}
+            />
             <CheckboxField
               checked={consent}
               onChange={setConsent}

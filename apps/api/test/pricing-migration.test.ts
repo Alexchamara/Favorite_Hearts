@@ -32,6 +32,9 @@ before(async () => {
 
   await client.exec(`
     insert into auth_user (id, name, email) values ('payer', 'Payer', 'payer@example.test');
+    insert into auth_user (id, name, email) values ('unasked', 'Unasked', 'unasked@example.test');
+    insert into member_account (user_id, residence_country) values ('payer', 'GB'), ('unasked', null);
+    update payment_channel_setting set enabled = true, instructions = 'TEST ONLY PayPal details' where channel = 'paypal';
     insert into profile (id, management) values ('${profileId}', 'self');
     update price_version set effective_to = now() where plan_id = 'starter_1m' and residence_band = 'local' and effective_to is null;
     insert into price_version (plan_id, residence_band, currency, amount_minor, effective_from) values ('starter_1m', 'local', 'LKR', 250000, now());
@@ -79,6 +82,14 @@ describe('moving a database in use to pricing v1.1', () => {
     const [event] = await rows('select id, seq, starts_at, ends_at, daily_request_cap, monthly_request_cap, shortlist_limit from entitlement_event');
     assert.deepEqual(event, { ...eventBefore, shortlist_limit: null });
     assert.deepEqual(await rows(`select app.shortlist_limit('${profileId}') as v`), [{ v: null }], 'bought when a plan had no shortlist limit');
+  });
+
+  test('a country given at an earlier checkout counts as declared, and PayPal waits for the owner’s confirmation', async () => {
+    assert.deepEqual(
+      (await rows('select user_id, residence_country, residence_status, residence_confirmed_at from member_account order by user_id')).map((r) => Object.values(r)),
+      [['payer', 'GB', 'declared', null], ['unasked', null, null, null]],
+    );
+    assert.deepEqual(await rows(`select enabled, instructions from payment_channel_setting where channel = 'paypal'`), [{ enabled: false, instructions: 'TEST ONLY PayPal details' }]);
   });
 
   test('payments already open keep their price and length', async () => {

@@ -19,7 +19,7 @@ import { messages, overview, system } from './routes/admin/operations.ts';
 import { settings } from './routes/admin/settings.ts';
 import { team } from './routes/admin/team.ts';
 import { account } from './routes/account.ts';
-import { payments, plans, profileBilling } from './routes/billing.ts';
+import { payments, plans, profileBilling, residence } from './routes/billing.ts';
 import { discover } from './routes/discover.ts';
 import { health } from './routes/health.ts';
 import { invitations } from './routes/invitations.ts';
@@ -57,6 +57,7 @@ const CONSTRAINTS: Record<string, Answer> = {
   photo_profile_slot_idx: [409, 'PHOTO_LIMIT', 'api.photos.limit'],
   payment_submission_one_open_idx: [409, 'PAYMENT_OPEN', 'api.rule.paymentOpen'],
   payment_submission_settlement_ref_unique: [409, 'SETTLEMENT_USED', 'api.staff.settlementUsed'],
+  payment_channel_setting_paypal: [409, 'PAYPAL_UNCONFIRMED', 'api.staff.paypalUnconfirmed'],
   plan_pkey: [409, 'PLAN_EXISTS', 'api.staff.planExists'],
 };
 const RAISED: Record<string, Answer> = {
@@ -95,6 +96,14 @@ const RAISED: Record<string, Answer> = {
   payment_not_allowed: [403, 'NOT_ALLOWED', 'api.rule.paymentNotAllowed'],
   payment_terms_unconfirmed: [400, 'TERMS_REQUIRED', 'validation.confirmRefundTerms'],
   payment_country_invalid: [400, 'VALIDATION', 'validation.residenceCountry'],
+  residence_needed: [409, 'RESIDENCE_NEEDED', 'api.residence.needed'],
+  residence_change_waiting: [409, 'RESIDENCE_CHANGE_WAITING', 'api.residence.changeWaiting'],
+  residence_already_declared: [409, 'RESIDENCE_DECLARED', 'api.residence.alreadyDeclared'],
+  residence_same_country: [400, 'RESIDENCE_SAME', 'api.residence.sameCountry'],
+  residence_reason_required: [400, 'REASON_REQUIRED', 'validation.residenceReason'],
+  residence_no_request: [409, 'NO_REQUEST', 'api.staff.residenceNoRequest'],
+  payment_residence_unconfirmed: [409, 'RESIDENCE_UNCONFIRMED', 'api.staff.residenceUnconfirmed'],
+  payment_residence_currency: [409, 'RESIDENCE_CURRENCY', 'api.staff.residenceCurrency'],
   payment_profile_not_published: [409, 'PROFILE_NOT_PUBLISHED', 'api.rule.paymentPublishFirst'],
   payment_already_open: [409, 'PAYMENT_OPEN', 'api.rule.paymentOpen'],
   // Boost and Featured (drizzle/0032_spec_product_rules.sql, owner 2 Dec 2026).
@@ -254,6 +263,7 @@ export function createApp(deps: Deps) {
     .route('/profiles', profilePhotos)
     .route('/profiles', profileBilling)
     .route('/payments', payments)
+    .route('/residence', residence)
     .route('/discover', discover)
     .route('/interests', interests)
     .route('/connections', connections)

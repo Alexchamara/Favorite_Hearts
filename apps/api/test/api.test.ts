@@ -70,14 +70,14 @@ describe('accounts (A01, A02, S06)', () => {
   test('sign up with a password, confirmed by an emailed code; wrong and reused codes fail; log in with no code', async () => {
     const browser = t.client();
     const email = 'asha@example.test';
-    ok(await browser.post('/api/auth/member/sign-up', { name: 'Asha', email, password: TEST_PASSWORD, consent: true }));
+    ok(await browser.post('/api/auth/member/sign-up', { name: 'Asha', email, password: TEST_PASSWORD, residenceCountry: 'LK', consent: true }));
     const code = latestCode(t.outbox, email);
     const wrong = await browser.post('/api/auth/member/sign-up/verify', { email, code: code === '000000' ? '111111' : '000000' });
     assert.notEqual(wrong.status, 200);
     ok(await browser.post('/api/auth/member/sign-up/verify', { email, code }));
     const me = ok(await browser.get('/api/v1/me'));
     assert.equal(me.email, email);
-    assert.equal(me.memberAccount, null, 'the member account is created on first use');
+    assert.deepEqual([me.memberAccount.status, me.memberAccount.residenceCountry], ['active', undefined], 'the account exists, with its country kept for billing');
     assert.deepEqual(ok(await browser.get('/api/v1/profiles')).profiles, []);
     assert.equal(ok(await browser.get('/api/v1/me')).memberAccount.status, 'active');
     const reused = await t.client().post('/api/auth/member/sign-up/verify', { email, code });
@@ -108,7 +108,7 @@ describe('accounts (A01, A02, S06)', () => {
     await t.db.update(operationsFlag).set({ enabled: true }).where(eq(operationsFlag.key, 'signups_paused'));
     try {
       const newcomer = t.client();
-      const blocked = await newcomer.post('/api/auth/member/sign-up', { name: 'Late', email: 'late@example.test', password: TEST_PASSWORD, consent: true });
+      const blocked = await newcomer.post('/api/auth/member/sign-up', { name: 'Late', email: 'late@example.test', password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
       assert.equal(blocked.status, 403);
       assert.equal(blocked.body.code, 'SIGNUPS_PAUSED');
       ok(await existing.get('/api/v1/profiles'));

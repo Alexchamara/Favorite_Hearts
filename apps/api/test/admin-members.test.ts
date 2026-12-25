@@ -200,7 +200,7 @@ describe('the owner’s own powers', () => {
     assert.ok(kept!.purgeAfter.getTime() > Date.now() + 170 * DAY);
     assert.equal((await t.db.select().from(user).where(eq(user.email, 'scam@example.test'))).length, 0);
     // The same email cannot sign up again.
-    const again = await t.client().post('/api/auth/member/sign-up', { name: 'New Name', email: 'scam@example.test', password: TEST_PASSWORD, consent: true });
+    const again = await t.client().post('/api/auth/member/sign-up', { name: 'New Name', email: 'scam@example.test', password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
     rejected(again, 403, 'ADDRESS_BANNED');
     const [row] = await audited('member.banned');
     assert.deepEqual([row?.reason, row?.actorRole], ['Asked three members for money', 'owner']);

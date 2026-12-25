@@ -18,6 +18,7 @@ import { errorMessage, post } from '@admin/lib/api';
 import { keys, useMember, useMemberSearch, type MemberDetail } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { Empty } from './Empty';
+import { ResidenceReview } from './Residence';
 
 const STATUS = { active: 'Active', suspended: 'Suspended', deleted: 'Deleted' } as const;
 const PROFILE_STATUS: Record<string, string> = {
@@ -100,6 +101,12 @@ function MemberPage({ userId, owner, onBack }: { userId: string; owner: boolean;
       ) : (
         <>
           <AccountCard detail={member.data} owner={owner} refresh={refresh} onGone={onBack} />
+          {member.data.account.residence && (
+            <Card>
+              <h3>Country of residence</h3>
+              <ResidenceReview userId={userId} residence={member.data.account.residence} />
+            </Card>
+          )}
           <ProfilesCard detail={member.data} owner={owner} refresh={refresh} />
           <HistoryCard detail={member.data} />
         </>

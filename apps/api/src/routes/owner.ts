@@ -34,7 +34,10 @@ import {
   rejectPaymentSchema,
   revokePlanSchema,
   settlementCorrectionSchema,
+  confirmResidenceSchema,
+  declineResidenceSchema,
   type ApprovalResult,
+  type ResidenceRequestItem,
   type OperationsFlagView,
   type OwnerPaymentDetail,
   type OwnerPaymentItem,
@@ -48,6 +51,7 @@ import { profile } from '../db/schema/members.ts';
 import { auditEvent, operationsFlag } from '../db/schema/operations.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { audit } from '../lib/audit.ts';
+import { ownerResidence, residenceOf, residenceSelect, type ResidenceRow } from '../lib/residence.ts';
 import { currentPlan, entitlementHistory, planChange, planRows, planView } from '../lib/billing-view.ts';
 import { rows } from '../lib/profile-view.ts';
 import { requireStaff } from '../middleware/session.ts';
@@ -162,6 +166,8 @@ const settingView = (row: typeof paymentChannelSetting.$inferSelect): PaymentSet
   currency: CHANNEL_CURRENCY[row.channel],
   enabled: row.enabled,
   instructions: row.instructions,
+  accountConfirmedAt: row.accountConfirmedAt,
+  accountConfirmedNote: row.accountConfirmedNote,
   updatedAt: row.updatedAt,
 });
 
@@ -179,7 +185,15 @@ owner.put('/payment-settings/:channel', async (c) => {
     const [before] = await tx.select().from(paymentChannelSetting).where(eq(paymentChannelSetting.channel, channel));
     const [row] = await tx
       .update(paymentChannelSetting)
-      .set({ enabled: input.enabled, instructions: input.instructions, updatedByUserId: c.var.user!.id, updatedAt: new Date() })
+      .set({
+        enabled: input.enabled,
+        instructions: input.instructions,
+        // The database records who and when, and drops an old confirmation when the details change (drizzle/0047).
+        ...(channel === 'paypal' && input.accountConfirmed
+          ? { accountConfirmedAt: new Date(), accountConfirmedNote: input.accountConfirmed.note }
+          : {}),
+        updatedByUserId: c.var.user!.id, updatedAt: new Date(),
+      })
       .where(eq(paymentChannelSetting.channel, channel))
       .returning();
     if (!row) fail(404, 'NOT_FOUND', 'api.staff.paymentMethodNotFound');
@@ -190,6 +204,7 @@ owner.put('/payment-settings/:channel', async (c) => {
       metadata: {
         before: { enabled: before?.enabled ?? null, instructions: before?.instructions ?? null },
         after: { enabled: row.enabled, instructions: row.instructions },
+        ...(channel === 'paypal' ? { accountConfirmed: input.accountConfirmed?.note ?? null } : {}),
       },
     });
     return settingView(row);
@@ -369,6 +384,40 @@ owner.post('/payments/:id/hold', async (c) => {
     return onePayment(tx, id);
   });
   return c.json(item);
+});
+
+// --- Where payers live (pricing v1.1): it decides LKR or USD -------------------------------------------------
+
+/** Changes members asked for, oldest first. */
+owner.get('/residence-requests', async (c) => {
+  const found = rows<ResidenceRow>(
+    await c.var.deps.db.execute(sql`${residenceSelect} where a.residence_status = 'change_requested' and a.status = 'active'
+                                    order by a.residence_requested_at limit 100`),
+  );
+  return c.json({ requests: found.map((row): ResidenceRequestItem => ({ userId: row.user_id, name: row.name || null, residence: ownerResidence(row) })) });
+});
+
+/** Confirms the declared country, corrects it, or accepts a change. The note says what was compared, not the evidence. */
+owner.post('/members/:userId/residence', async (c) => {
+  const userId = c.req.param('userId');
+  const input = parse(confirmResidenceSchema, await readJson(c));
+  await withActor(c, async (tx) => {
+    const [row] = rows<{ result: { countryBefore: string | null; statusBefore: string | null } }>(
+      await tx.execute(sql`select app.confirm_residence(${userId}, ${input.country}, ${input.note ?? null}) as result`),
+    );
+    await audit(c, tx, { action: 'residence.confirmed', entityType: 'account', entityId: userId, reason: input.note, metadata: { ...row!.result, country: input.country } });
+  });
+  return c.json(await residenceOf(c, userId));
+});
+
+owner.post('/members/:userId/residence/decline', async (c) => {
+  const userId = c.req.param('userId');
+  const { reason } = parse(declineResidenceSchema, await readJson(c));
+  await withActor(c, async (tx) => {
+    await tx.execute(sql`select app.decline_residence_change(${userId}, ${reason})`);
+    await audit(c, tx, { action: 'residence.change_declined', entityType: 'account', entityId: userId, reason });
+  });
+  return c.json(await residenceOf(c, userId));
 });
 
 /** Section 9: only a duplicate payment, a mistaken payment or a failure on our side. The owner decides the plan's fate. */

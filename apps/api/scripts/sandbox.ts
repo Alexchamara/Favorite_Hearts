@@ -149,7 +149,8 @@ for (const [index, member] of SEED.entries()) {
   const phone = `+9477000${String(index + 1).padStart(4, '0')}`;
   await db.insert(schema.user).values({ id: userId, name: `${member.first} ${member.last}`, email, emailVerified: true, phoneNumber: phone, phoneNumberVerified: true });
   await authContext.internalAdapter.linkAccount({ userId, providerId: 'credential', accountId: userId, password: memberPasswordHash });
-  await db.insert(schema.memberAccount).values({ userId });
+  // The last member's account is from before the country was asked at registration: their first checkout asks for it.
+  await db.insert(schema.memberAccount).values(index === SEED.length - 1 ? { userId } : { userId, residenceCountry: 'LK', residenceStatus: 'declared' });
   await db.insert(schema.verificationCase).values({ subjectUserId: userId, documentType: 'nic', status: 'approved', withSelfie: true, reviewedByUserId: null, reviewedAt: new Date() });
   const [created] = await db
     .insert(schema.profile)

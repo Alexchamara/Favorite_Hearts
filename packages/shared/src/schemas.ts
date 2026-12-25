@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { residenceCountrySchema } from './billing.ts';
 import { normalizeEmail, normalizePhone } from './contact.ts';
 import { LOCALES } from './domain.ts';
 import { CODE_LENGTH } from './login-channels.ts';
@@ -48,6 +49,8 @@ export const memberSignUpSchema = z
     email: emailSchema.optional(),
     phoneNumber: phoneSchema.optional(),
     password: z.string().min(1),
+    /** Where the account holder lives (pricing v1.1); it decides the currency they pay in. */
+    residenceCountry: residenceCountrySchema,
     consent: z.literal(true, { error: 'validation.signUpConsent' }),
   })
   .strict()

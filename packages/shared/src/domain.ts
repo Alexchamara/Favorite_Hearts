@@ -137,6 +137,8 @@ export const PLAN_TIERS = ['starter', 'premium'] as const;
 /** §2: local members pay in LKR, diaspora members in USD. */
 export const RESIDENCE_BANDS = ['local', 'diaspora'] as const;
 export const CURRENCIES = ['LKR', 'USD'] as const;
+/** The payer's country of residence (pricing v1.1): declared by them, confirmed by the owner, changed only by the owner. */
+export const RESIDENCE_STATUSES = ['declared', 'confirmed', 'change_requested'] as const;
 /** §9: LKR bank transfer; diaspora SWIFT into a USD account, or Wise/PayPal-style with proof. */
 export const PAYMENT_CHANNELS = ['lkr_bank_transfer', 'usd_swift', 'wise', 'paypal'] as const;
 /** `held`: the owner asked the payer for more (a clearer receipt); `cancelled`: the payer stopped before sending a receipt. */

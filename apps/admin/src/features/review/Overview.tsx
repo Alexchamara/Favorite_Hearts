@@ -40,6 +40,7 @@ export function Overview({ owner, go }: { owner: boolean; go: (area: Area) => vo
   const { queues, promiseHours, problems, chain, alerts, switches } = view.data;
   const tiles: { label: string; stat: QueueStat; area: Area; promised: boolean }[] = [
     ...(queues.payments ? [{ label: 'Payment proofs', stat: queues.payments, area: 'payments' as Area, promised: true }] : []),
+    ...(queues.residence ? [{ label: 'Country changes', stat: queues.residence, area: 'payments' as Area, promised: false }] : []),
     { label: 'Identity documents', stat: queues.documents, area: 'documents', promised: true },
     { label: 'Open reports', stat: queues.reports, area: 'reports', promised: false },
     { label: 'Profiles hidden by reports', stat: queues.hiddenProfiles, area: 'reports', promised: false },

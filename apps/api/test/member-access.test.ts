@@ -23,7 +23,7 @@ const rejected = (res: Res, status: number, code: string) => {
   assert.equal(res.body?.code, code, JSON.stringify(res.body));
   return res.body;
 };
-const signUp = (email: string, extra: Record<string, unknown> = {}) => ({ name: 'Nadee Perera', email, password: PASSWORD, consent: true, ...extra });
+const signUp = (email: string, extra: Record<string, unknown> = {}) => ({ name: 'Nadee Perera', email, password: PASSWORD, residenceCountry: 'LK', consent: true, ...extra });
 const resetToken = (outbox: Outbox, to: string) => {
   const token = outbox.emails.filter((m) => m.to === to).at(-1)?.text.match(/reset-password#token=([^\s&]+)/)?.[1];
   assert.ok(token, `no reset link was sent to ${to}`);
@@ -62,7 +62,7 @@ describe('member sign-up with a password', () => {
   test('phone: an SMS code, then log in with the number and password', async () => {
     const t = await createTestApp();
     const client = t.client();
-    assert.deepEqual(ok(await client.post('/api/auth/member/sign-up', { name: 'Kasun', phoneNumber: '077 123 4567', password: PASSWORD, consent: true })), {
+    assert.deepEqual(ok(await client.post('/api/auth/member/sign-up', { name: 'Kasun', phoneNumber: '077 123 4567', password: PASSWORD, residenceCountry: 'LK', consent: true })), {
       sent: true,
       channel: 'sms',
     });
@@ -84,9 +84,9 @@ describe('member sign-up with a password', () => {
     assert.match(field(await client.post('/api/auth/member/sign-up', signUp('a@example.test', { password: 'qwertyuiop' })), 'password'), /too common/);
     assert.match(field(await client.post('/api/auth/member/sign-up', signUp('a@example.test', { password: 'nadeeperera99' })), 'password'), /name, email/);
     assert.match(field(await client.post('/api/auth/member/sign-up', signUp('kasun.lk@example.test', { password: 'kasun.lk-1990' })), 'password'), /name, email/);
-    assert.ok(field(await client.post('/api/auth/member/sign-up', signUp('a@example.test', { consent: false })), 'consent'));
+    assert.ok(field(await client.post('/api/auth/member/sign-up', signUp('a@example.test', { residenceCountry: 'LK', consent: false })), 'consent'));
     assert.ok(field(await client.post('/api/auth/member/sign-up', signUp('a@example.test', { phoneNumber: '+94771234567' })), 'email'));
-    assert.ok(field(await client.post('/api/auth/member/sign-up', { name: 'A', password: PASSWORD, consent: true }), 'email'));
+    assert.ok(field(await client.post('/api/auth/member/sign-up', { name: 'A', password: PASSWORD, residenceCountry: 'LK', consent: true }), 'email'));
     assert.equal(t.outbox.emails.length + t.outbox.sms.length, 0, 'no code was sent');
   });
 
@@ -199,7 +199,7 @@ describe('log-in lockout and password reset', () => {
   test('no reset link for an unknown address, a phone-only account or staff; the answer is the same', async () => {
     const t = await createTestApp();
     const phone = t.client();
-    ok(await phone.post('/api/auth/member/sign-up', { name: 'Kasun', phoneNumber: '+94771234567', password: PASSWORD, consent: true }));
+    ok(await phone.post('/api/auth/member/sign-up', { name: 'Kasun', phoneNumber: '+94771234567', password: PASSWORD, residenceCountry: 'LK', consent: true }));
     ok(await phone.post('/api/auth/member/sign-up/verify', { phoneNumber: '+94771234567', code: latestCode(t.outbox, '+94771234567') }));
     await staffBrowser(t, 'owner@example.test', 'owner', { enrol: false });
     const before = t.outbox.emails.length;
@@ -234,7 +234,7 @@ describe('the invited candidate signs up with a password (no second code)', () =
     ok(await t.client().post('/api/v1/invitations/code', { token }));
     return { manager, profileId: profile.id as string, token, code: latestCode(t.outbox, candidateEmail) };
   }
-  const account = (extra: Record<string, unknown> = {}) => ({ name: 'Nimali Perera', password: 'mangoes after the rain', consent: true, ...extra });
+  const account = (extra: Record<string, unknown> = {}) => ({ name: 'Nimali Perera', password: 'mangoes after the rain', residenceCountry: 'LK', consent: true, ...extra });
 
   test('the invitation code proves the address: one request makes the account, accepts and signs in', async () => {
     const t = await createTestApp();
@@ -266,7 +266,7 @@ describe('the invited candidate signs up with a password (no second code)', () =
     const t = await createTestApp();
     const { token, code, profileId } = await invitation(t, 'existing@example.test');
     rejected(await t.client().post('/api/auth/member/sign-up/invitation', { token, code, ...account({ password: 'nimali1234' }) }), 400, 'VALIDATION');
-    rejected(await t.client().post('/api/auth/member/sign-up/invitation', { token, code, ...account({ consent: false }) }), 400, 'VALIDATION');
+    rejected(await t.client().post('/api/auth/member/sign-up/invitation', { token, code, ...account({ residenceCountry: 'LK', consent: false }) }), 400, 'VALIDATION');
     const existing = await t.client().signIn('existing@example.test', 'Nimali');
     rejected(await t.client().post('/api/auth/member/sign-up/invitation', { token, code, ...account() }), 409, 'ACCOUNT_EXISTS');
     assert.equal(ok(await existing.post('/api/v1/invitations/accept', { token, code })).profileId, profileId);

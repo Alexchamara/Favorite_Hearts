@@ -120,13 +120,13 @@ async function approvedPayment(m: Member, settlementRef: string) {
   const payment = ok(
     await m.client.post(`/api/v1/profiles/${m.profileId}/payments`, {
       planId: 'starter_1m',
-      residenceCountry: 'LK',
       channel: 'lkr_bank_transfer',
       confirmRefundTerms: true,
     }),
     201,
   );
   ok(await m.client.post(`/api/v1/payments/${payment.id}/proof`, imageForm('receipt.jpg')), 201);
+  ok(await owner.post(`/api/admin/owner/members/${m.userId}/residence`, { country: 'LK', note: 'Bank in Colombo' }));
   ok(await owner.post(`/api/admin/owner/payments/${payment.id}/approve`, { settlementRef }));
   return payment.id as string;
 }
@@ -134,7 +134,7 @@ const deleteAccount = (client: Client) => client.post('/api/v1/account/delete', 
 const sendCode = (email: string, ip?: string) => {
   const visitor = t.client();
   if (ip) visitor.headers['x-forwarded-for'] = ip;
-  return visitor.post('/api/auth/member/sign-up', { name: 'Visitor', email: email, password: TEST_PASSWORD, consent: true });
+  return visitor.post('/api/auth/member/sign-up', { name: 'Visitor', email: email, password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
 };
 const outboxRow = async (eventKey: string) => (await t.db.select().from(notificationOutbox).where(eq(notificationOutbox.eventKey, eventKey)))[0];
 const photoKeys = async (profileId: string) =>
@@ -230,9 +230,9 @@ describe('rate limits (Part 2: sign-in, codes, requests, invitations, reports, u
   test('sign-up codes: 3 a minute per IP address (Better-Auth), counted in the same Postgres table', async () => {
     const visitor = visitorOf('198.51.100.7');
     for (let i = 0; i < 3; i += 1) {
-      ok(await visitor.post('/api/auth/member/sign-up', { name: 'Visitor', email: `ip-limit-${i}@example.test`, password: TEST_PASSWORD, consent: true }));
+      ok(await visitor.post('/api/auth/member/sign-up', { name: 'Visitor', email: `ip-limit-${i}@example.test`, password: TEST_PASSWORD, residenceCountry: 'LK', consent: true }));
     }
-    const fourth = await visitor.post('/api/auth/member/sign-up', { name: 'Visitor', email: 'ip-limit-3@example.test', password: TEST_PASSWORD, consent: true });
+    const fourth = await visitor.post('/api/auth/member/sign-up', { name: 'Visitor', email: 'ip-limit-3@example.test', password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
     assert.equal(fourth.status, 429, JSON.stringify(fourth.body));
     assert.ok((await codeKeys()).some((key) => key.startsWith('auth:')));
   });
@@ -240,9 +240,9 @@ describe('rate limits (Part 2: sign-in, codes, requests, invitations, reports, u
   test('sign-up codes: at most 5 an hour to one address, whatever IP addresses ask; no address is stored', async () => {
     const email = 'inbox-flood@example.test';
     for (let i = 0; i < 5; i += 1) {
-      ok(await visitorOf(`192.0.2.${i + 1}`).post('/api/auth/member/sign-up', { name: 'Visitor', email: email, password: TEST_PASSWORD, consent: true }));
+      ok(await visitorOf(`192.0.2.${i + 1}`).post('/api/auth/member/sign-up', { name: 'Visitor', email: email, password: TEST_PASSWORD, residenceCountry: 'LK', consent: true }));
     }
-    const sixth = await visitorOf('192.0.2.99').post('/api/auth/member/sign-up', { name: 'Visitor', email: email, password: TEST_PASSWORD, consent: true });
+    const sixth = await visitorOf('192.0.2.99').post('/api/auth/member/sign-up', { name: 'Visitor', email: email, password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
     assert.equal(sixth.status, 429, JSON.stringify(sixth.body));
     assert.match(sixth.body.message, /this address/);
     const keys = await codeKeys();
@@ -282,7 +282,7 @@ describe('the owner pauses sign-ups and document submissions (section 10)', () =
   test('while sign-ups are paused, members already signed up sign in, but no new account is made', async () => {
     await t.client().signIn('switch-member@example.test');
     const newcomer = t.client();
-    const attempt = await newcomer.post('/api/auth/member/sign-up', { name: 'Visitor', email: 'newcomer@example.test', password: TEST_PASSWORD, consent: true });
+    const attempt = await newcomer.post('/api/auth/member/sign-up', { name: 'Visitor', email: 'newcomer@example.test', password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
     assert.equal(attempt.status, 403, JSON.stringify(attempt.body));
     assert.match(attempt.body.message, /paused/);
     assert.equal((await t.db.select().from(user).where(eq(user.email, 'newcomer@example.test'))).length, 0);
@@ -374,7 +374,6 @@ describe('deleting an account (section 8)', () => {
     const unsent = ok(
       await ruwan.client.post(`/api/v1/profiles/${ruwan.profileId}/payments`, {
         planId: 'premium_3m',
-        residenceCountry: 'LK',
         channel: 'lkr_bank_transfer',
         confirmRefundTerms: true,
         confirmLostDays: true,
@@ -409,6 +408,7 @@ describe('deleting an account (section 8)', () => {
     );
     assert.equal((await t.db.select().from(session).where(eq(session.userId, ruwan.userId))).length, 0);
     const [account] = await t.db.select().from(memberAccount).where(eq(memberAccount.userId, ruwan.userId));
+    assert.deepEqual([account!.residenceCountry, account!.residenceStatus, account!.residenceNote, account!.residenceConfirmedAt], [null, null, null, null], 'where they lived goes too');
     assert.equal(account!.status, 'deleted');
     const [kept] = await t.db.select().from(retainedIdentity).where(eq(retainedIdentity.userId, ruwan.userId));
     assert.ok(kept!.emailHash && kept!.phoneHash && !kept!.banned);
@@ -495,7 +495,7 @@ describe('banned addresses cannot sign up again (section 8)', () => {
     const byEmail = await sendCode('fake@example.test');
     assert.equal(byEmail.status, 403, JSON.stringify(byEmail.body));
     assert.match(byEmail.body.message, /cannot be used for a new account/);
-    const byPhone = await t.client().post('/api/auth/member/sign-up', { name: 'Visitor', phoneNumber: scammerPhone, password: TEST_PASSWORD, consent: true });
+    const byPhone = await t.client().post('/api/auth/member/sign-up', { name: 'Visitor', phoneNumber: scammerPhone, password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
     assert.equal(byPhone.status, 403, JSON.stringify(byPhone.body));
 
     await t.db.update(retainedIdentity).set({ purgeAfter: new Date(Date.now() - 60_000) }).where(eq(retainedIdentity.userId, scammer.userId));
@@ -621,6 +621,7 @@ describe('the data export', () => {
     const raw = files.get('data.json')!.toString('utf8');
     const data = JSON.parse(raw);
     assert.equal(data.account.email, 'dilini@example.test');
+    assert.deepEqual([data.account.residence.country, data.account.residence.status, 'note' in data.account.residence], ['LK', 'declared', false]);
     const [mine] = data.profiles;
     assert.deepEqual([mine.yourRole, mine.details.displayName, mine.contacts[0].value], ['candidate', 'Dilini', dilini.phone]);
     const [keys] = await photoKeys(dilini.profileId);

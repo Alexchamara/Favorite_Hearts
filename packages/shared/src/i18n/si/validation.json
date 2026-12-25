@@ -14,6 +14,7 @@
   "validation.code": "ඉලක්කම් {codeLength}ක කේතය ඇතුළත් කරන්න.",
   "validation.country": "රටක් තෝරන්න.",
   "validation.residenceCountry": "ඔබ ජීවත් වන රට තෝරන්න.",
+  "validation.residenceReason": "",
   "validation.ageRange": "{minAge} සහ {maxAge} අතර වයසක් ඇතුළත් කරන්න.",
   "validation.ageOrder": "ඉහළම වයස අවම වශයෙන් අඩුම වයසට සමාන විය යුතුය.",
   "validation.heightNumber": "උස සෙන්ටිමීටරවලින් ඇතුළත් කරන්න.",

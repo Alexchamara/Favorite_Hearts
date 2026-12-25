@@ -173,7 +173,17 @@ export async function buildDataExport(c: Context<AppEnv>, tx: Tx): Promise<{ fil
       phoneNumberVerified: Boolean(user.phoneNumberVerified),
       createdAt: user.createdAt,
       language: account?.locale ?? null,
-      residenceCountry: account?.residenceCountry ?? null,
+      residence: account?.residenceCountry
+        ? {
+            country: account.residenceCountry,
+            status: account.residenceStatus,
+            confirmedAt: account.residenceConfirmedAt,
+            changeAskedFor: account.residenceRequestedCountry,
+            changeReason: account.residenceRequestReason,
+            changeAskedAt: account.residenceRequestedAt,
+            changeDeclinedBecause: account.residenceDeclineReason,
+          }
+        : null,
     },
     profiles: profileData,
     payments: payments.map((p) => ({

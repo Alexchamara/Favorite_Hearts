@@ -4,6 +4,8 @@ import type {
   OperationsFlagView,
   OwnerPaymentDetail,
   OwnerPaymentItem,
+  OwnerResidenceView,
+  ResidenceRequestItem,
   OwnerPlanView,
   OwnerProfilePlan,
   OwnerPromotionView,
@@ -36,6 +38,7 @@ export const keys = {
   staffReports: (status: string) => ['staff', 'reports', status] as const,
   ownerPlans: ['owner', 'plans'] as const,
   ownerSettings: ['owner', 'settings'] as const,
+  residenceRequests: ['owner', 'residence'] as const,
   ownerPayments: (status: string, query: string) => ['owner', 'payments', status, query] as const,
   ownerPayment: (id: string) => ['owner', 'payment', id] as const,
   ownerProfilePlan: (profileId: string) => ['owner', 'profile-plan', profileId] as const,
@@ -75,7 +78,7 @@ export type RuleChange = { key: string; at: string; reason: string | null; befor
 export type QueueStat = { count: number; oldestAt: string | null };
 export type OverviewView = {
   promiseHours: number;
-  queues: { documents: QueueStat; reports: QueueStat; hiddenProfiles: QueueStat; hiddenPhotos: QueueStat; payments?: QueueStat };
+  queues: { documents: QueueStat; reports: QueueStat; hiddenProfiles: QueueStat; hiddenPhotos: QueueStat; payments?: QueueStat; residence?: QueueStat };
   suspendedAccounts: number;
   switches: { key: string; enabled: boolean; reason: string | null; updatedAt: string | null }[];
   alerts?: { kind: string; staffName: string | null; status: string; at: string }[];
@@ -112,7 +115,8 @@ export type MemberDetail = {
     phoneVerified: boolean;
     status: 'active' | 'suspended' | 'deleted';
     locale: string;
-    residenceCountry: string | null;
+    /** The owner's alone, as payments are. */
+    residence: OwnerResidenceView | null;
     suspendedAt: string | null;
     suspensionReason: string | null;
     createdAt: string;
@@ -226,6 +230,13 @@ export function useOwnerSettings() {
   return useQuery({
     queryKey: keys.ownerSettings,
     queryFn: async () => (await api<{ settings: PaymentSettingView[] }>('/owner/payment-settings')).settings,
+  });
+}
+
+export function useResidenceRequests() {
+  return useQuery({
+    queryKey: keys.residenceRequests,
+    queryFn: async () => (await api<{ requests: ResidenceRequestItem[] }>('/owner/residence-requests')).requests,
   });
 }
 

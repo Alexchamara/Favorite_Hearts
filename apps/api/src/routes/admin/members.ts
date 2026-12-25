@@ -28,6 +28,7 @@ import { audit } from '../../lib/audit.ts';
 import { hasherFor, signInHashes } from '../../lib/identity-hash.ts';
 import { maskContact } from '../../lib/invitation-tokens.ts';
 import { log } from '../../lib/log.ts';
+import { residenceOf } from '../../lib/residence.ts';
 import { rows } from '../../lib/profile-view.ts';
 import { drainStorageDeletions } from '../../lib/storage-cleanup.ts';
 import { PHONE_ONLY_EMAIL_DOMAIN } from '../../messaging/messenger.ts';
@@ -171,7 +172,7 @@ members.get('/:userId', async (c) => {
       phoneVerified: Boolean(person.phone_number_verified),
       status: account!.status,
       locale: account!.locale,
-      residenceCountry: account!.residenceCountry,
+      residence: isOwner(c) ? await residenceOf(c, person.id) : null,
       suspendedAt: isoDate(account!.suspendedAt),
       suspensionReason: account!.suspensionReason,
       createdAt: account!.createdAt.toISOString(),

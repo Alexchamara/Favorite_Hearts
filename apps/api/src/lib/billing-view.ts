@@ -114,6 +114,16 @@ export async function paymentViews(tx: Tx, payments: PaymentRow[]): Promise<Paym
     .from(paymentProof)
     .where(inArray(paymentProof.paymentId, ids))
     .groupBy(paymentProof.paymentId);
+  const rejected = payments.filter((p) => p.status === 'rejected');
+  const again = new Set(
+    rejected.length === 0
+      ? []
+      : rows<{ id: string }>(
+          await tx.execute(sql`
+            select s.id from payment_submission s
+            where s.id in (${sql.join(rejected.map((p) => sql`${p.id}::uuid`), sql`, `)}) and app.can_resubmit_payment(s.id)`),
+        ).map((row) => row.id),
+  );
   const settings = await tx.select().from(paymentChannelSetting).where(eq(paymentChannelSetting.enabled, true));
   return payments.map((p) => ({
     id: p.id,
@@ -132,13 +142,15 @@ export async function paymentViews(tx: Tx, payments: PaymentRow[]): Promise<Paym
     changeKind: p.changeKind,
     lostDays: p.lostDaysAck,
     lostValues: p.lostValueAck ?? [],
-    message: p.decisionNote,
+    // Once approved, an earlier "we need a clearer receipt" or rejection no longer applies.
+    message: p.status === 'approved' ? null : p.decisionNote,
     refundReason: p.refundReason,
     proofCount: counts.find((c) => c.paymentId === p.id)?.count ?? 0,
     createdAt: p.createdAt,
     proofSubmittedAt: p.proofSubmittedAt,
     reviewedAt: p.reviewedAt,
-    instructions: OPEN.has(p.status) ? (settings.find((s) => s.channel === p.channel)?.instructions ?? null) : null,
+    canResubmit: again.has(p.id),
+    instructions: OPEN.has(p.status) || again.has(p.id) ? (settings.find((s) => s.channel === p.channel)?.instructions ?? null) : null,
   }));
 }
 

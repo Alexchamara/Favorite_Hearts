@@ -98,6 +98,9 @@ function notice(language: Language, subject: string, lines: string[], appUrl: st
   return { subject, text: plain, html };
 }
 
+/** A country's name in the reader's language (the code itself when it has none). */
+const countryIn = (language: Language, code: unknown) => new Intl.DisplayNames([language, 'en'], { type: 'region' }).of(String(code)) ?? String(code);
+
 /** One email per outbox template, in the recipient's language; null for an unknown template (the sender marks it failed). */
 export function notificationEmail(
   language: Language,
@@ -138,7 +141,17 @@ export function notificationEmail(
       return send('email.paymentRejected.subject', [
         say('email.paymentRejected.notConfirmed'),
         say('email.paymentRejected.reason', { reason: str(payload.reason, 'email.paymentRejected.noReason') }),
-        say('email.paymentRejected.next'),
+        say(payload.canResubmit === true ? 'email.paymentRejected.again' : 'email.paymentRejected.next'),
+      ]);
+    case 'residence_confirmed':
+      return send('email.residenceConfirmed.subject', [
+        say('email.residenceConfirmed.country', { country: countryIn(language, payload.country) }),
+        say('email.residenceConfirmed.currency', { currency: payload.country === 'LK' ? 'LKR' : 'USD' }),
+      ]);
+    case 'residence_declined':
+      return send('email.residenceDeclined.subject', [
+        say('email.residenceDeclined.stays', { country: countryIn(language, payload.country), requested: countryIn(language, payload.requested) }),
+        say('email.paymentRejected.reason', { reason: str(payload.reason, 'email.paymentRejected.noReason') }),
       ]);
     case 'payment_held':
       return send('email.paymentHeld.subject', [

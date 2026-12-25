@@ -113,7 +113,13 @@ before(async () => {
   await db.insert(s.memberAccount).values(
     Object.entries(u)
       .filter(([name]) => name !== 'newbie')
-      .map(([name, userId]) => ({ userId, status: name === 'sam' ? ('suspended' as const) : ('active' as const) })),
+      .map(([name, userId]) => ({
+        userId,
+        status: name === 'sam' ? ('suspended' as const) : ('active' as const),
+        residenceCountry: 'LK',
+        residenceStatus: 'confirmed' as const,
+        residenceConfirmedAt: new Date(),
+      })),
   );
   await db.insert(s.staffMember).values([
     { userId: u.vic, role: 'backup_reviewer' },
@@ -594,7 +600,7 @@ describe('staff (sections 9, 10)', () => {
       // The same statement line cannot pay for a second payment.
       await enableBankTransfer(as);
       const second = await as(bob, (tx) =>
-        call<string>(tx, sql`select app.start_payment(${P.B}, 'premium_3m', 'LK', 'lkr_bank_transfer', 'refund-v1', true) as result`),
+        call<string>(tx, sql`select app.start_payment(${P.B}, 'premium_3m', 'lkr_bank_transfer', 'refund-v1', true) as result`),
       );
       await as(bob, (tx) => tx.execute(sql`select app.attach_payment_proof(${second}, 'payment-proofs/test/b1')`));
       await denied(approve(second, 'boc 2026-10-28 001'), /payment_settlement_used/);
@@ -616,7 +622,7 @@ describe('staff (sections 9, 10)', () => {
       await denied(as(alice, (tx) => tx.insert(s.paymentSubmission).values(newPayment({ amountMinor: 100 }))), RLS);
       await enableBankTransfer(as);
       const id = await as(carol, (tx) =>
-        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'LK', 'lkr_bank_transfer', 'refund-v1', false) as result`),
+        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'lkr_bank_transfer', 'refund-v1', false) as result`),
       );
       const [row] = await as(carol, (tx) => tx.select().from(s.paymentSubmission).where(eq(s.paymentSubmission.id, id)));
       assert.equal(row?.priceVersionId, starterLocal.id);
@@ -624,7 +630,7 @@ describe('staff (sections 9, 10)', () => {
       assert.match(row?.reference ?? '', /^FH[2-9A-HJKMNP-Z]{6}$/);
       assert.equal((await as(bob, (tx) => tx.select().from(s.paymentSubmission).where(eq(s.paymentSubmission.id, id)))).length, 0);
       await denied(
-        as(carol, (tx) => tx.execute(sql`select app.start_payment(${P.B}, 'starter_1m', 'LK', 'lkr_bank_transfer', 'refund-v1', false)`)),
+        as(carol, (tx) => tx.execute(sql`select app.start_payment(${P.B}, 'starter_1m', 'lkr_bank_transfer', 'refund-v1', false)`)),
         /payment_not_allowed/,
       );
     }));
@@ -633,7 +639,7 @@ describe('staff (sections 9, 10)', () => {
     scenario(async (as) => {
       await enableBankTransfer(as);
       const id = await as(carol, (tx) =>
-        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'LK', 'lkr_bank_transfer', 'refund-v1', false) as result`),
+        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'lkr_bank_transfer', 'refund-v1', false) as result`),
       );
       const direct = await as(carol, (tx) =>
         tx.update(s.paymentSubmission).set({ status: 'pending_review', proofKey: 'payment-proofs/c1' }).where(eq(s.paymentSubmission.id, id)).returning(),
@@ -747,6 +753,25 @@ describe('invariants', () => {
       await denied(as(alice, (tx) => tx.update(s.memberAccount).set({ status: 'active', maxManagedProfiles: 9 }).where(mine)), /only the owner/);
       await denied(as(alice, (tx) => tx.update(s.memberAccount).set({ status: 'deleted' }).where(mine)), /only staff/);
       await as(alice, (tx) => tx.update(s.memberAccount).set({ locale: 'si' }).where(mine));
+    }));
+
+  test('a country of residence is declared once and otherwise changed only by the owner (pricing v1.1)', () =>
+    scenario(async (as) => {
+      const mine = eq(s.memberAccount.userId, u.alice);
+      for (const change of [{ residenceCountry: 'GB' }, { residenceStatus: 'declared' as const }, { residenceNote: 'x' }]) {
+        await denied(as(alice, (tx) => tx.update(s.memberAccount).set(change).where(mine)), /country of residence is reviewed/);
+        await denied(as(olga, (tx) => tx.update(s.memberAccount).set(change).where(mine)), /country of residence is reviewed/);
+      }
+      await denied(as(alice, (tx) => tx.execute(sql`select app.declare_residence('GB')`)), /residence_already_declared/);
+      for (const caller of [alice, vic, otto]) {
+        await denied(as(caller, (tx) => tx.execute(sql`select app.confirm_residence(${u.alice}, 'GB', null)`)), /payment_owner_only/);
+        await denied(as(caller, (tx) => tx.execute(sql`select app.decline_residence_change(${u.alice}, 'No reason')`)), /payment_owner_only/);
+      }
+      // A new account may declare a country, never a confirmed one.
+      await denied(
+        as(newbie, (tx) => tx.insert(s.memberAccount).values({ userId: u.newbie, residenceCountry: 'LK', residenceStatus: 'confirmed', residenceConfirmedAt: new Date() })),
+        RLS,
+      );
     }));
 
   test('members can finish a profile’s setup but not undo it, nor publish through the waiting-profiles function', () =>

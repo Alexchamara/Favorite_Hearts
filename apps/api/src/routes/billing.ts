@@ -12,12 +12,15 @@ import {
   MAX_PAYMENT_PROOFS,
   PAYMENT_CHANNELS,
   REFUND_TERMS_VERSION,
+  declareResidenceSchema,
+  residenceChangeSchema,
   startBoostSchema,
   startPaymentSchema,
   type BillingOverview,
   type BoostOverview,
   type OwnershipOverview,
   type PaymentView,
+  type ResidenceView,
 } from '@fh/shared';
 import { memberAccount } from '../db/schema/members.ts';
 import { ownershipRequest, paymentChannelSetting, paymentSubmission, productPriceVersion, profilePromotion } from '../db/schema/billing.ts';
@@ -29,6 +32,17 @@ import { InvalidImageError, processReceipt } from '../storage/images.ts';
 import { newObjectKey } from '../storage/storage.ts';
 
 const idParam = (value: string | undefined) => parse(z.uuid({ error: 'api.notFound' }), value);
+
+const residenceView = (account: typeof memberAccount.$inferSelect | undefined): ResidenceView | null =>
+  account?.residenceCountry && account.residenceStatus
+    ? {
+        country: account.residenceCountry,
+        status: account.residenceStatus,
+        requestedCountry: account.residenceRequestedCountry,
+        requestedAt: account.residenceRequestedAt,
+        declineReason: account.residenceDeclineReason,
+      }
+    : null;
 
 /** Public: the plans on sale with their current prices (the pricing page reads the same values). */
 export const plans = new Hono<AppEnv>();
@@ -65,7 +79,7 @@ profileBilling.get('/:id/billing', async (c) => {
     // Row-level security shows members only the channels the owner has switched on.
     const enabled = await tx.select({ channel: paymentChannelSetting.channel }).from(paymentChannelSetting);
     const [account] = await tx
-      .select({ residenceCountry: memberAccount.residenceCountry })
+      .select()
       .from(memberAccount)
       .where(eq(memberAccount.userId, userId));
     const open = (product: string) => history.find((p) => p.product === product && OPEN_STATUSES.includes(p.status)) ?? null;
@@ -80,7 +94,7 @@ profileBilling.get('/:id/billing', async (c) => {
         available: enabled.some((s) => s.channel === channel),
       })),
       history,
-      residenceCountry: account?.residenceCountry ?? null,
+      residence: residenceView(account),
       refundTermsVersion: REFUND_TERMS_VERSION,
       boost: await boostOverview(tx, id, open('boost')),
       ownership: await ownershipOverview(tx, id, open('ownership')),
@@ -141,8 +155,7 @@ profileBilling.post('/:id/ownership-payments', async (c) => {
     await operatedProfile(tx, id);
     const [row] = rows<{ id: string }>(
       await tx.execute(sql`
-        select app.start_product_payment(${id}, 'ownership'::payment_product, ${input.residenceCountry},
-          ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
+        select app.start_product_payment(${id}, 'ownership'::payment_product, ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
     );
     return ownPayment(tx, row!.id);
   });
@@ -157,8 +170,7 @@ profileBilling.post('/:id/boosts', async (c) => {
     await operatedProfile(tx, id);
     const [row] = rows<{ id: string }>(
       await tx.execute(sql`
-        select app.start_product_payment(${id}, 'boost'::payment_product, ${input.residenceCountry},
-          ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
+        select app.start_product_payment(${id}, 'boost'::payment_product, ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
     );
     return ownPayment(tx, row!.id);
   });
@@ -178,7 +190,7 @@ profileBilling.post('/:id/payments', async (c) => {
     }
     const [row] = rows<{ id: string }>(
       await tx.execute(sql`
-        select app.start_payment(${id}, ${input.planId}, ${input.residenceCountry}, ${input.channel}::payment_channel,
+        select app.start_payment(${id}, ${input.planId}, ${input.channel}::payment_channel,
           ${REFUND_TERMS_VERSION}, ${input.confirmLostDays ?? false}) as id`),
     );
     return ownPayment(tx, row!.id);
@@ -191,6 +203,31 @@ async function ownPayment(tx: Tx, id: string): Promise<PaymentView> {
   const [row] = await tx.select().from(paymentSubmission).where(eq(paymentSubmission.id, id));
   if (!row) fail(404, 'NOT_FOUND', 'api.payment.notFound');
   return (await paymentViews(tx, [row]))[0]!;
+}
+
+/** The payer's country of residence: declared once here, unless it was at registration. The owner confirms it (routes/owner.ts). */
+export const residence = new Hono<AppEnv>().use(requireMember);
+
+residence.put('/', async (c) => {
+  const { country } = parse(declareResidenceSchema, await readJson(c));
+  return c.json(await withActor(c, async (tx) => {
+    await tx.execute(sql`select app.declare_residence(${country})`);
+    return ownResidence(tx, c.var.user!.id);
+  }));
+});
+
+/** Another country is only ever asked for: the stored one stays until the owner decides. */
+residence.post('/change', async (c) => {
+  const { country, reason } = parse(residenceChangeSchema, await readJson(c));
+  return c.json(await withActor(c, async (tx) => {
+    await tx.execute(sql`select app.request_residence_change(${country}, ${reason})`);
+    return ownResidence(tx, c.var.user!.id);
+  }), 201);
+});
+
+async function ownResidence(tx: Tx, userId: string): Promise<ResidenceView | null> {
+  const [account] = await tx.select().from(memberAccount).where(eq(memberAccount.userId, userId));
+  return residenceView(account);
 }
 
 export const payments = new Hono<AppEnv>().use(requireMember);
@@ -211,7 +248,7 @@ payments.post('/:id/proof', async (c) => {
   // Friendly answers before the upload; app.attach_payment_proof checks all of it again.
   await withActor(c, async (tx) => {
     const payment = await ownPayment(tx, id);
-    if (!['awaiting_proof', 'pending_review', 'held'].includes(payment.status)) {
+    if (!OPEN_STATUSES.includes(payment.status) && !payment.canResubmit) {
       fail(409, 'PAYMENT_CLOSED', 'api.payment.closed');
     }
     if (payment.proofCount >= MAX_PAYMENT_PROOFS) {

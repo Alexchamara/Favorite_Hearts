@@ -47,6 +47,7 @@ import {
   PROFILE_STATUSES,
   RELIGIONS,
   RELOCATION_PREFERENCES,
+  RESIDENCE_STATUSES,
   SOCIAL_PLATFORMS,
   TIMELINES,
 } from '@fh/shared';
@@ -54,6 +55,7 @@ import { user } from './auth.ts';
 import { at, createdAt, updatedAt } from './columns.ts';
 
 export const accountStatus = pgEnum('account_status', ACCOUNT_STATUSES);
+export const residenceStatus = pgEnum('residence_status', RESIDENCE_STATUSES);
 export const locale = pgEnum('locale', LOCALES);
 export const profileStatus = pgEnum('profile_status', PROFILE_STATUSES);
 export const profileManagement = pgEnum('profile_management', PROFILE_MANAGEMENT);
@@ -91,6 +93,18 @@ export const memberAccount = pgTable(
     locale: locale('locale').notNull().default('en'),
     /** §2: the member's declared country of residence decides the price band (staff check it). */
     residenceCountry: countryCode('residence_country'),
+    /** Pricing v1.1 (drizzle/0047): declared once by the member, confirmed by the owner, changed only by the owner. */
+    residenceStatus: residenceStatus('residence_status'),
+    residenceConfirmedAt: at('residence_confirmed_at'),
+    residenceConfirmedByUserId: text('residence_confirmed_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    /** The owner's short note on what the check showed; never shown to the member. */
+    residenceNote: text('residence_note'),
+    /** A change the member asked for, until the owner decides. */
+    residenceRequestedCountry: countryCode('residence_requested_country'),
+    residenceRequestReason: text('residence_request_reason'),
+    residenceRequestedAt: at('residence_requested_at'),
+    /** Why the last request was declined, shown to the member until they ask again. */
+    residenceDeclineReason: text('residence_decline_reason'),
     /** §5: 3 by default; only the owner may raise it. */
     maxManagedProfiles: smallint('max_managed_profiles').notNull().default(DEFAULT_MANAGER_CAPACITY),
     /** §8: when the member deleted the account; the retention sweep removes what is left 6 months later. */
@@ -105,6 +119,14 @@ export const memberAccount = pgTable(
   },
   (t) => [
     check('member_account_residence_country_iso', sql`${t.residenceCountry} ~ '^[A-Z]{2}$'`),
+    check('member_account_residence_status', sql`(${t.residenceCountry} is null) = (${t.residenceStatus} is null)`),
+    check('member_account_residence_confirmed', sql`${t.residenceStatus} <> 'confirmed' or ${t.residenceConfirmedAt} is not null`),
+    check('member_account_residence_requested_iso', sql`${t.residenceRequestedCountry} ~ '^[A-Z]{2}$'`),
+    check(
+      'member_account_residence_request',
+      sql`(${t.residenceStatus} is not distinct from 'change_requested') = (${t.residenceRequestedCountry} is not null)
+          and (${t.residenceRequestedCountry} is null) = (${t.residenceRequestedAt} is null)`,
+    ),
     check('member_account_max_managed_positive', sql`${t.maxManagedProfiles} >= 1`),
     check('member_account_deleted_at', sql`(${t.status} = 'deleted') = (${t.deletedAt} is not null)`),
   ],

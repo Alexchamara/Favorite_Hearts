@@ -9,7 +9,7 @@ import { Rocket } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 import type { BillingOverview, PaymentView, ProfileView } from '@fh/shared';
-import { CheckboxField, SelectField } from '@/components/form/fields';
+import { CheckboxField } from '@/components/form/fields';
 import { Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,8 +17,8 @@ import { errorMessage, post } from '@/lib/api';
 import { formatMoney, formatWhen } from '@/lib/format';
 import { say, useI18n } from '@/lib/i18n';
 import { refreshBilling } from '@/lib/queries';
-import { useCountries } from '@/features/profile/options';
 import { ChannelChoice, OpenPayment, RefundTermsBox } from './PlanPanel';
+import { ResidenceQuestion, ResidenceSummary, shownCurrency } from './Residence';
 import type { PaymentChannel } from './labels';
 
 export function BoostCard({ profile, overview }: { profile: ProfileView; overview: BillingOverview }) {
@@ -26,7 +26,8 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
   const { hash } = useLocation();
   const [open, setOpen] = useState(false);
   const { boost } = overview;
-  const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
+  const currency = shownCurrency(overview, profile);
+  const again = overview.history.find((payment) => payment.product === 'boost' && payment.canResubmit);
   const price = boost.prices.find((p) => p.currency === currency) ?? null;
   const running = boost.promotions[0] ?? null;
   const waiting = boost.promotions[1] ?? (running && new Date(running.startsAt) > new Date() ? running : null);
@@ -70,10 +71,13 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
       {boost.openPayment ? (
         <OpenPayment payment={boost.openPayment} anchor="open-boost-payment" />
       ) : (
-        <Button className="mt-2 h-11 self-start" disabled={Boolean(boost.blocked) || !price} onClick={() => setOpen(true)}>
-          <Rocket aria-hidden="true" />
-          {t('boost.buy')}
-        </Button>
+        <>
+          {again && <OpenPayment payment={again} anchor="open-boost-payment" />}
+          <Button className="mt-2 h-11 self-start" disabled={Boolean(boost.blocked) || !price} onClick={() => setOpen(true)}>
+            <Rocket aria-hidden="true" />
+            {t('boost.buy')}
+          </Button>
+        </>
       )}
       <ProductCheckout
         open={open}
@@ -90,7 +94,7 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
   );
 }
 
-/** A Boost's or the ownership fee's checkout: where you live (the currency), how you pay, and the refund terms. */
+/** A Boost's or the ownership fee's checkout: where you live (asked once; it decides the currency), how you pay, and the refund terms. */
 export function ProductCheckout({
   open,
   onClose,
@@ -113,12 +117,10 @@ export function ProductCheckout({
   anchor: string;
 }) {
   const { t, rich } = useI18n();
-  const countries = useCountries();
-  const [country, setCountry] = useState(overview.residenceCountry ?? profile.fields.countryCode ?? 'LK');
   const [channel, setChannel] = useState<PaymentChannel | ''>('');
   const [termsRead, setTermsRead] = useState(false);
   const start = useMutation({
-    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/${path}`, { residenceCountry: country, channel, confirmRefundTerms: true }),
+    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/${path}`, { channel, confirmRefundTerms: true }),
     onSuccess: async () => {
       await refreshBilling();
       toast.success(say('checkout.ready'));
@@ -132,10 +134,11 @@ export function ProductCheckout({
     setTermsRead(false);
     start.reset();
   }
-  const currency = country === 'LK' ? 'LKR' : 'USD';
+  const { residence } = overview;
+  const currency = shownCurrency(overview, profile);
   const price = prices.find((p) => p.currency === currency) ?? null;
   const methods = overview.channels.filter((c) => c.currency === currency);
-  const ready = Boolean(price && channel && termsRead);
+  const ready = Boolean(price && channel && termsRead && residence && residence.status !== 'change_requested');
   function submit(event: FormEvent) {
     event.preventDefault();
     if (ready) start.mutate();
@@ -158,39 +161,38 @@ export function ProductCheckout({
             ))}
           </div>
           {start.isError && <Notice tone="error">{errorMessage(start.error)}</Notice>}
-          <SelectField
-            label={t('checkout.country')}
-            hint={t('checkout.country.hint')}
-            value={country}
-            onChange={(value) => {
-              setCountry(value || 'LK');
-              setChannel('');
-            }}
-            options={countries.map((c) => ({ value: c.code, label: c.name }))}
-          />
-          {price ? (
-            <p className="text-sm">
-              {price.durationHours
-                ? rich(
-                    'boost.checkout.price',
-                    { strong: (words) => <strong>{words}</strong> },
-                    { price: formatMoney(price.amountMinor, price.currency), duration: t('boost.hours', { count: price.durationHours }) },
-                  )
-                : rich('ownership.price', { strong: (words) => <strong>{words}</strong> }, { price: formatMoney(price.amountMinor, price.currency) })}
-            </p>
+          {!residence ? (
+            <ResidenceQuestion />
           ) : (
-            <Notice>{t(path === 'boosts' ? 'boost.noPrice' : 'ownership.noPrice', { currency })}</Notice>
+            <>
+              <ResidenceSummary residence={residence} />
+              {price ? (
+                <p className="text-sm">
+                  {price.durationHours
+                    ? rich(
+                        'boost.checkout.price',
+                        { strong: (words) => <strong>{words}</strong> },
+                        { price: formatMoney(price.amountMinor, price.currency), duration: t('boost.hours', { count: price.durationHours }) },
+                      )
+                    : rich('ownership.price', { strong: (words) => <strong>{words}</strong> }, { price: formatMoney(price.amountMinor, price.currency) })}
+                </p>
+              ) : (
+                <Notice>{t(path === 'boosts' ? 'boost.noPrice' : 'ownership.noPrice', { currency })}</Notice>
+              )}
+              <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
+              <RefundTermsBox />
+              <CheckboxField checked={termsRead} onChange={setTermsRead} label={t('checkout.termsRead')} />
+            </>
           )}
-          <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
-          <RefundTermsBox />
-          <CheckboxField checked={termsRead} onChange={setTermsRead} label={t('checkout.termsRead')} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={!ready || start.isPending}>
-              {start.isPending ? t('checkout.preparing') : t('checkout.submit')}
-            </Button>
+            {residence && (
+              <Button type="submit" disabled={!ready || start.isPending}>
+                {start.isPending ? t('checkout.preparing') : t('checkout.submit')}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

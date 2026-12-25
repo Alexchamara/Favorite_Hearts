@@ -20,6 +20,7 @@ import { formatMoney, formatWhen, waitedFor } from '@/lib/format';
 import { useOwnerPayment, useOwnerPayments, useOwnerPlans, useOwnerProfilePlan } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { Empty } from './Empty';
+import { ResidenceRequests, ResidenceReview, residenceProblem, wrongCurrency } from './Residence';
 import { ENGLISH_BILLING, type PaymentStatus, type RefundReason } from '@/features/billing/labels';
 
 const { channelLabels, countryName, refundReasonLabels, termText } = ENGLISH_BILLING;
@@ -124,6 +125,7 @@ export function PaymentsQueue() {
   }
   return (
     <div className="m-surface">
+      <ResidenceRequests />
       <h3>Payment proof queue</h3>
       <p>
         Approve a payment only after you find the transfer in the real bank, Wise or PayPal statement. A receipt image
@@ -183,7 +185,7 @@ export function PaymentsQueue() {
                   <TableCell>
                     <span className="m-tag">{statusLabels[item.status]}</span>
                     {(item.status === 'pending_review' || item.status === 'held') && item.proofSubmittedAt && <p>waiting {waitedFor(item.proofSubmittedAt)}</p>}
-                    {item.residenceFlags.length > 0 && <p><strong>Check residence</strong></p>}
+                    {(item.status === 'pending_review' || item.status === 'held') && residenceProblem(item) && <p><strong>Check residence</strong></p>}
                   </TableCell>
                   <TableCell>
                     <button type="button" className="m-text" onClick={() => setSelected(item)}>
@@ -261,7 +263,7 @@ function PaymentDetail({ id }: { id: string }) {
             {item.profile.displayName ?? 'Deleted profile'}
             {item.profile.countryCode && ` (lives in ${countryName(item.profile.countryCode)})`}
           </Row>
-          <Row label="Declared residence">{countryName(item.residenceCountry)}</Row>
+          <Row label="Country when it started">{countryName(item.residenceCountry)}</Row>
           <Row label="Started">{formatWhen(item.createdAt)}</Row>
           {item.proofSubmittedAt && <Row label="First receipt">{formatWhen(item.proofSubmittedAt)}</Row>}
           {item.settlementRef && <Row label="Statement line">{item.settlementRef}</Row>}
@@ -278,7 +280,7 @@ function PaymentDetail({ id }: { id: string }) {
               </ul>
               <p className="mt-2">
                 This is for you to judge, not a reason to reject on its own: a Sri Lankan NIC does not show where someone
-                lives. Compare it with the payment source.
+                lives. Compare it with the payment source when you confirm the country below.
               </p>
             </Notice>
           </div>
@@ -297,6 +299,14 @@ function PaymentDetail({ id }: { id: string }) {
       </Card>
 
       <Receipts item={item} />
+      {item.residence && item.payer.userId && (
+        <Card>
+          <h3 className="font-serif text-xl">Where the payer lives</h3>
+          <div className="mt-3">
+            <ResidenceReview userId={item.payer.userId} residence={item.residence} />
+          </div>
+        </Card>
+      )}
       <Decisions item={item} />
       <OwnerNote item={item} />
 
@@ -402,7 +412,8 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
       await refresh();
     },
   });
-  const blocked = item.changeNow?.kind === 'blocked';
+  const problem = residenceProblem(item);
+  const blocked = item.changeNow?.kind === 'blocked' || problem !== null;
   return (
     <Card>
       <h3 className="font-serif text-xl">Approve</h3>
@@ -413,6 +424,7 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
         }}
         className="mt-3 flex flex-col gap-4"
       >
+        {problem && <Notice tone="warning" title="Not yet">{problem}</Notice>}
         {approve.isError && <Notice tone="error">{errorMessage(approve.error)}</Notice>}
         <TextField
           label="Statement line or transaction ID"
@@ -426,7 +438,7 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
           onChange={setFound}
           label="I found this transfer in the real bank, Wise or PayPal statement, with the right amount and reference."
         />
-        {item.changeNow && item.changeNow.kind !== 'blocked' && (
+        {item.changeNow && !blocked && (
           <p className="text-sm text-muted-foreground">
             {changeEffect(item.changeNow)}
           </p>
@@ -464,7 +476,11 @@ function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
   const reject = useMutation({
     mutationFn: () => post(`/owner/payments/${item.id}/reject`, { reason: message }),
     onSuccess: async () => {
-      toast.success('Rejected. The member sees your reason and can start a new payment.');
+      toast.success(
+        wrongCurrency(item)
+          ? 'Rejected. The member sees your reason and can start a new payment.'
+          : 'Rejected. The member sees your reason and can send a new receipt or start a new payment.',
+      );
       setMessage('');
       await refresh();
     },
@@ -499,7 +515,8 @@ function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
               </Button>
             }
           >
-            <p>The payment closes and the member sees your reason.{item.product === 'plan' && ' Any renewal grace it gave ends now.'}</p>
+            <p>The member sees your reason. {wrongCurrency(item) ? 'They can start a new payment in the right currency.' : 'They can send a new receipt for the same reference, or start a new payment.'}</p>
+            <p>Until then this payment is closed.{item.product === 'plan' && ' Any renewal grace it gave ends now.'}</p>
             <p>If you received the money and must return it, refund it instead.</p>
           </Confirm>
         </div>

@@ -58,6 +58,11 @@ export const ADMIN_ROUTES: RoutePolicy[] = [
   { method: 'POST', path: r('/owner/payments/:id/settlement'), permission: 'payments.manage', stepUp: true },
   { method: 'DELETE', path: r('/owner/payments/:id'), permission: 'payments.manage', stepUp: true },
 
+  // Where the payer lives, which decides the currency (pricing v1.1).
+  { method: 'GET', path: r('/owner/residence-requests'), permission: 'payments.manage' },
+  { method: 'POST', path: r('/owner/members/:id/residence'), permission: 'payments.manage', stepUp: true },
+  { method: 'POST', path: r('/owner/members/:id/residence/decline'), permission: 'payments.manage' },
+
   // A profile's plan.
   { method: 'GET', path: r('/owner/profiles/:id/plan'), permission: 'entitlements.manage', viewed: { action: 'plan.viewed', entityType: 'profile' } },
   { method: 'POST', path: r('/owner/profiles/:id/plan/grant'), permission: 'entitlements.manage', stepUp: true },

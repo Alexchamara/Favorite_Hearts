@@ -194,8 +194,8 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | pr-0 | Fix payment approval | **Done** (25 Dec 2026) |
 | pr-1 | Catalogue, exact terms, shortlist | Done 25 Dec 2026 |
 | pr-2 | Renewals, upgrades, grace | Done 25 Dec 2026 |
-| pr-3 | Orders and residence | Next |
-| pr-4 | Privacy, scores, social switch | |
+| pr-3 | Orders and residence | Done 25 Dec 2026 |
+| pr-4 | Privacy, scores, social switch | Next |
 | pr-5 | Boosts | |
 | pr-6 | Free takeover | |
 | pr-7 | Words, website and terms | |
@@ -280,6 +280,20 @@ As built (25 Dec 2026, migrations 0044 and 0045, not applied to Neon):
   recorded.
 - **Done when:** no order can be approved with an unconfirmed residence or the wrong currency, and no request can choose a
   currency, even by calling the API directly.
+
+As built (25 Dec 2026, migrations 0046 and 0047, not applied to Neon):
+
+- The country sits on the account that pays (`member_account`). `app.declare_residence` answers it once; after that only
+  `app.confirm_residence` changes it. Correcting even an unconfirmed country needs the owner.
+- A country given at an earlier checkout counts as declared, so nobody answers twice. It still has to be confirmed.
+- `app.start_payment` and `app.start_product_payment` take no country. The API refuses a request that sends one.
+- No new payment starts while a change waits for the owner. A running plan stays when the country changes.
+- A rejected order keeps its reference and price with no time limit, unless another order is open or was approved since,
+  the plan change is no longer allowed, or the payer's country needs the other currency (`app.can_resubmit_payment`). At
+  most 5 receipts.
+- The owner alone sees and decides countries; the backup reviewer does not.
+- An order whose payer deleted their account cannot be approved. It can still be refunded.
+- Migration 0046 switches PayPal off until the owner confirms the account. Changing its details needs a new confirmation.
 
 ### pr-4: Privacy, scores and social links
 

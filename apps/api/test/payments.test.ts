@@ -11,7 +11,7 @@ import { before, describe, test } from 'node:test';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { user } from '../src/db/schema/auth.ts';
-import { entitlementEvent, paymentSubmission, productPriceVersion } from '../src/db/schema/billing.ts';
+import { entitlementEvent, paymentChannelSetting, paymentSubmission, productPriceVersion } from '../src/db/schema/billing.ts';
 import { auditEvent, notificationOutbox } from '../src/db/schema/operations.ts';
 import { sendNotifications } from '../src/jobs/notifications.ts';
 import { queueExpiryWarnings } from '../src/jobs/plan-expiry.ts';
@@ -92,7 +92,6 @@ function receiptForm(bytes: Buffer = image, name = 'receipt.jpg', type = 'image/
 const start = (m: Member, planId: string, extra: Record<string, unknown> = {}) =>
   m.client.post(`/api/v1/profiles/${m.profileId}/payments`, {
     planId,
-    residenceCountry: 'LK',
     channel: 'lkr_bank_transfer',
     confirmRefundTerms: true,
     ...extra,
@@ -105,13 +104,24 @@ async function paid(m: Member, planId: string, extra: Record<string, unknown> = 
   ok(await uploadReceipt(m, payment.id), 201);
   return payment as { id: string; reference: string };
 }
-const approve = (paymentId: string, settlementRef: string) =>
+/** The owner's review: where the payer lives is confirmed as declared first (pricing v1.1), then the payment is approved. */
+async function approve(paymentId: string, settlementRef: string) {
+  const { payer, residence } = ok(await owner.get(`/api/admin/owner/payments/${paymentId}`));
+  if (residence.status === 'declared') ok(await owner.post(`/api/admin/owner/members/${payer.userId}/residence`, { country: residence.country }));
+  return approveOnly(paymentId, settlementRef);
+}
+const approveOnly = (paymentId: string, settlementRef: string) =>
   owner.post(`/api/admin/owner/payments/${paymentId}/approve`, { settlementRef });
+const userIdOf = (m: Member) => scalar<string>(sql`select created_by_user_id as v from profile where id = ${m.profileId}`);
+/** As if the member had given this country at registration (`null`: an account made before it was asked). */
+const livesIn = async (m: Member, country: string | null) =>
+  t.db.execute(sql`update member_account set residence_country = ${country}, residence_confirmed_at = null,
+                     residence_status = ${country && 'declared'}::residence_status where user_id = ${await userIdOf(m)}`);
 const usage = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/plan`));
 const billing = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/billing`));
 const option = (overview: { options: { id: string; change: unknown }[] }, planId: string) =>
   overview.options.find((o) => o.id === planId)!.change as { kind: string; reason: string | null; lostDays: number; lostValues: { currency: string; amountMinor: number }[]; renewalOpensAt: string | null; startsAt: string | null };
-const ownershipBody = { residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true };
+const ownershipBody = { channel: 'lkr_bank_transfer', confirmRefundTerms: true };
 const sendRequest = (from: Member, to: Member) =>
   from.client.post(`/api/v1/profiles/${from.profileId}/interests`, { receiverProfileId: to.profileId, confirmSharing: true });
 /** What was done to `entityId`, in order. Opening its detail page is audited too (admin/policy.ts) but left out here. */
@@ -316,20 +326,22 @@ describe('the owner manages plans (owner decision, 29 Oct 2026: full control)', 
 describe('starting a payment (sections 2, 3, 9)', () => {
   test('the price follows the declared residence, and the channel must carry that currency', async () => {
     rejected(await start(chathu, 'starter_1m', { confirmRefundTerms: false }), 400, 'VALIDATION');
-    rejected(await start(chathu, 'starter_1m', { residenceCountry: 'GB' }), 400, 'CHANNEL_CURRENCY');
-    rejected(await start(chathu, 'starter_1m', { residenceCountry: 'GB', channel: 'usd_swift' }), 409, 'CHANNEL_UNAVAILABLE');
-    const abroad = ok(await start(chathu, 'starter_1m', { residenceCountry: 'gb', channel: 'wise' }), 201);
+    await livesIn(chathu, 'GB');
+    rejected(await start(chathu, 'starter_1m'), 400, 'CHANNEL_CURRENCY');
+    rejected(await start(chathu, 'starter_1m', { channel: 'usd_swift' }), 409, 'CHANNEL_UNAVAILABLE');
+    const abroad = ok(await start(chathu, 'starter_1m', { channel: 'wise' }), 201);
     assert.deepEqual([abroad.currency, abroad.amountMinor, abroad.status], ['USD', 1500, 'awaiting_proof']);
     assert.match(abroad.reference, /^FH[2-9A-HJKMNP-Z]{6}$/);
     assert.match(abroad.instructions, /Wise account/);
-    assert.equal((await billing(chathu)).residenceCountry, 'GB');
+    assert.equal((await billing(chathu)).residence.country, 'GB');
 
     // One open payment per profile: the same choice returns it; another plan must wait.
-    assert.equal(ok(await start(chathu, 'starter_1m', { residenceCountry: 'GB', channel: 'wise' }), 201).id, abroad.id);
-    rejected(await start(chathu, 'premium_3m', { residenceCountry: 'GB', channel: 'wise' }), 409, 'PAYMENT_OPEN');
+    assert.equal(ok(await start(chathu, 'starter_1m', { channel: 'wise' }), 201).id, abroad.id);
+    rejected(await start(chathu, 'premium_3m', { channel: 'wise' }), 409, 'PAYMENT_OPEN');
     assert.equal(ok(await chathu.client.post(`/api/v1/payments/${abroad.id}/cancel`)).status, 'cancelled');
     rejected(await chathu.client.post(`/api/v1/payments/${abroad.id}/cancel`), 409, 'PAYMENT_NOT_CANCELLABLE');
 
+    await livesIn(chathu, 'LK');
     const local = ok(await start(chathu, 'starter_1m'), 201);
     assert.deepEqual([local.currency, local.amountMinor, local.termDays], ['LKR', 199000, 30]);
     assert.notEqual(local.reference, abroad.reference);
@@ -342,11 +354,11 @@ describe('starting a payment (sections 2, 3, 9)', () => {
     const dilan = await t.client().signIn('dilan@example.test', 'Dilan');
     const draft = ok(await dilan.post('/api/v1/profiles', { management: 'self', adultDeclared: true }), 201);
     rejected(
-      await dilan.post(`/api/v1/profiles/${draft.id}/payments`, { planId: 'starter_1m', residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true }),
+      await dilan.post(`/api/v1/profiles/${draft.id}/payments`, { planId: 'starter_1m', channel: 'lkr_bank_transfer', confirmRefundTerms: true }),
       409,
       'PROFILE_NOT_PUBLISHED',
     );
-    rejected(await amal.client.post(`/api/v1/profiles/${chathu.profileId}/payments`, { planId: 'starter_1m', residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true }), 404, 'NOT_FOUND');
+    rejected(await amal.client.post(`/api/v1/profiles/${chathu.profileId}/payments`, { planId: 'starter_1m', channel: 'lkr_bank_transfer', confirmRefundTerms: true }), 404, 'NOT_FOUND');
     const { openPayment } = await billing(chathu);
     rejected(await amal.client.get(`/api/v1/payments/${openPayment.id}`), 404, 'NOT_FOUND');
     rejected(await uploadReceipt(amal, openPayment.id), 404, 'NOT_FOUND');
@@ -840,15 +852,175 @@ describe('hold, correction and rejection (spec 9.3, M06)', () => {
     assert.ok(keys.includes(`payment.held:${openPayment.id}:1`) && keys.includes(`payment.approved:${openPayment.id}`));
   });
 
-  test('a rejection is final and tells the member why; they can start again', async () => {
+  test('a rejection tells the member why; it cannot be approved, and they may start again instead', async () => {
     const payment = await paid(lahi, 'starter_1m');
     ok(await owner.post(`/api/admin/owner/payments/${payment.id}/reject`, { reason: 'The amount received was LKR 2,000, not LKR 3,000.' }));
     const seen = ok(await lahi.client.get(`/api/v1/payments/${payment.id}`));
-    assert.deepEqual([seen.status, seen.message, seen.instructions], ['rejected', 'The amount received was LKR 2,000, not LKR 3,000.', null]);
-    rejected(await uploadReceipt(lahi, payment.id), 409, 'PAYMENT_CLOSED');
+    assert.deepEqual([seen.status, seen.message, seen.canResubmit], ['rejected', 'The amount received was LKR 2,000, not LKR 3,000.', true]);
+    assert.match(seen.instructions, /TEST ONLY/, 'the account details stay while a new receipt is accepted');
     rejected(await approve(payment.id, 'BOC 2026-10-29 FT5005'), 409, 'ALREADY_DECIDED');
     const again = ok(await start(lahi, 'starter_1m'), 201);
     assert.notEqual(again.reference, payment.reference);
+    // The newer order is the one that counts now.
+    assert.deepEqual([(await seenPayment(lahi, payment.id)).canResubmit, (await seenPayment(lahi, payment.id)).instructions], [false, null]);
+    rejected(await uploadReceipt(lahi, payment.id), 409, 'PAYMENT_CLOSED');
+  });
+});
+
+const seenPayment = async (m: Member, id: string) => ok(await m.client.get(`/api/v1/payments/${id}`));
+const reject = async (id: string) =>
+  ok(await owner.post(`/api/admin/owner/payments/${id}/reject`, { reason: 'We could not find this transfer in our statement.' }));
+const mailsLike = (key: string) => scalar<number>(sql`select count(*)::int as v from notification_outbox where event_key like ${key}`);
+
+describe('a rejected order can be sent again (pricing v1.1)', () => {
+  test('the same reference and price, even after a price change; each rejection tells the member', async () => {
+    const m = await publishedMember('again@example.test', 'Again');
+    const payment = await paid(m, 'premium_3m');
+    const quoted = await seenPayment(m, payment.id);
+    await reject(payment.id);
+    ok(await owner.post('/api/admin/owner/plans/premium_3m/prices', { currency: 'LKR', amountMinor: 555000 }));
+    const back = ok(await uploadReceipt(m, payment.id), 201);
+    assert.deepEqual([back.status, back.reference, back.amountMinor, back.proofCount], ['pending_review', quoted.reference, quoted.amountMinor, 2]);
+    ok(await owner.post('/api/admin/owner/plans/premium_3m/prices', { currency: 'LKR', amountMinor: 499000 }));
+    await reject(payment.id);
+    assert.equal(await mailsLike(`payment.rejected:${payment.id}%`), 2, 'a second rejection sends its own email');
+    ok(await uploadReceipt(m, payment.id), 201);
+    assert.equal(ok(await approve(payment.id, 'BOC AGAIN-1')).status, 'approved');
+    assert.equal((await seenPayment(m, payment.id)).message, null, 'the old rejection note goes with the approval');
+    assert.equal((await usage(m)).active, true);
+  });
+
+  test('only the payer can, and not once another order for it was approved', async () => {
+    const m = await publishedMember('later@example.test', 'Later');
+    const old = await paid(m, 'starter_1m');
+    await reject(old.id);
+    rejected(await uploadReceipt(amal, old.id), 404, 'NOT_FOUND');
+    const next = await paid(m, 'starter_1m');
+    ok(await approve(next.id, 'BOC AGAIN-2'));
+    assert.equal((await seenPayment(m, old.id)).canResubmit, false);
+    rejected(await uploadReceipt(m, old.id), 409, 'PAYMENT_CLOSED');
+  });
+
+  test('a renewal sent again after the plan ended does not bring the 72 hours back', async () => {
+    const m = await publishedMember('nograce@example.test', 'Nograce');
+    const endsAt = days(-1);
+    await planEnding(m.profileId, endsAt);
+    const payment = await paid(m, 'starter_1m');
+    await t.db.update(paymentSubmission).set({ changeKind: 'renewal', proofSubmittedAt: new Date(endsAt.getTime() - 3_600_000) }).where(eq(paymentSubmission.id, payment.id));
+    assert.deepEqual([(await usage(m)).active, (await usage(m)).inGrace], [true, true]);
+    await reject(payment.id);
+    assert.equal((await usage(m)).active, false);
+    ok(await uploadReceipt(m, payment.id), 201);
+    assert.equal((await usage(m)).active, false, 'the receipt counts from now, after the end');
+    const [row] = await t.db.select().from(paymentSubmission).where(eq(paymentSubmission.id, payment.id));
+    assert.ok(row!.proofSubmittedAt! > endsAt);
+    assert.ok(Math.abs(new Date(ok(await approve(payment.id, 'BOC AGAIN-3')).startsAt).getTime() - Date.now()) < 60_000);
+  });
+
+  test('a rejected Boost can be sent again too', async () => {
+    const m = await publishedMember('boostagain@example.test', 'Boostagain');
+    const payment = ok(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true }), 201);
+    ok(await uploadReceipt(m, payment.id), 201);
+    await reject(payment.id);
+    assert.equal(ok(await uploadReceipt(m, payment.id), 201).status, 'pending_review');
+    assert.equal(ok(await approve(payment.id, 'BOC AGAIN-4')).status, 'approved');
+  });
+});
+
+describe('country of residence (owner, 25 Dec 2026: declared, then confirmed at the first payment review)', () => {
+  const confirm = async (m: Member, country: string, note?: string) =>
+    owner.post(`/api/admin/owner/members/${await userIdOf(m)}/residence`, { country, ...(note ? { note } : {}) });
+  const change = (m: Member, country: string) => m.client.post('/api/v1/residence/change', { country, reason: 'I moved for work.' });
+
+  test('no request can choose a country or a currency', async () => {
+    const m = await publishedMember('nochoice@example.test', 'Nochoice');
+    for (const extra of [{ residenceCountry: 'GB' }, { country: 'GB' }, { currency: 'USD' }, { residenceCountry: 'GB', channel: 'wise' }]) {
+      rejected(await start(m, 'starter_1m', extra), 400, 'VALIDATION');
+      rejected(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, ...extra }), 400, 'VALIDATION');
+    }
+    rejected(await start(m, 'starter_1m', { channel: 'wise' }), 400, 'CHANNEL_CURRENCY');
+    assert.equal(ok(await start(m, 'starter_1m'), 201).currency, 'LKR');
+  });
+
+  test('an account from before the question answers it once, before its next payment', async () => {
+    const m = await publishedMember('askonce@example.test', 'Askonce');
+    await livesIn(m, null);
+    assert.equal((await billing(m)).residence, null);
+    rejected(await start(m, 'starter_1m'), 409, 'RESIDENCE_NEEDED');
+    rejected(await change(m, 'GB'), 409, 'RESIDENCE_NEEDED');
+    rejected(await m.client.put('/api/v1/residence', { country: 'Sri Lanka' }), 400, 'VALIDATION');
+    assert.deepEqual(ok(await m.client.put('/api/v1/residence', { country: 'GB' })), { country: 'GB', status: 'declared', requestedCountry: null, requestedAt: null, declineReason: null });
+    rejected(await m.client.put('/api/v1/residence', { country: 'LK' }), 409, 'RESIDENCE_DECLARED');
+    assert.equal(ok(await start(m, 'starter_1m', { channel: 'wise' }), 201).currency, 'USD');
+  });
+
+  test('no approval before the country is confirmed, or in the wrong currency', async () => {
+    const m = await publishedMember('confirmme@example.test', 'Confirmme');
+    const payment = await paid(m, 'starter_1m');
+    rejected(await approveOnly(payment.id, 'BOC RES-1'), 409, 'RESIDENCE_UNCONFIRMED');
+    rejected(await reviewer.post(`/api/admin/owner/members/${await userIdOf(m)}/residence`, { country: 'LK' }), 403, 'FORBIDDEN');
+
+    // The owner finds they live in the UK: this LKR order can never be approved, nor sent again.
+    const saved = ok(await confirm(m, 'GB', 'Transfer came from a UK bank'));
+    assert.deepEqual([saved.country, saved.status, saved.note, saved.confirmedBy !== null], ['GB', 'confirmed', 'Transfer came from a UK bank', true]);
+    rejected(await approveOnly(payment.id, 'BOC RES-1'), 409, 'RESIDENCE_CURRENCY');
+    await reject(payment.id);
+    assert.equal((await seenPayment(m, payment.id)).canResubmit, false);
+    rejected(await uploadReceipt(m, payment.id), 409, 'PAYMENT_CLOSED');
+    assert.equal((await usage(m)).active, false);
+
+    const right = await paid(m, 'starter_1m', { channel: 'wise' });
+    assert.equal(ok(await approveOnly(right.id, 'WISE RES-1')).status, 'approved', 'confirmed once, for later payments too');
+    assert.equal(await mailsLike(`residence.confirmed:${await userIdOf(m)}:%`), 1, 'the member hears that it changed');
+    assert.deepEqual((await billing(m)).residence, { country: 'GB', status: 'confirmed', requestedCountry: null, requestedAt: null, declineReason: null }, 'the note is the owner’s own');
+    assert.deepEqual(await auditActions(await userIdOf(m)).then((a) => a.filter((x) => x.startsWith('residence'))), ['residence.confirmed']);
+  });
+
+  test('a change is asked for with a reason, stops payments while it waits, and the owner decides', async () => {
+    const m = await publishedMember('mover@example.test', 'Mover');
+    const payment = await paid(m, 'starter_1m');
+    ok(await confirm(m, 'LK'));
+    rejected(await m.client.post('/api/v1/residence/change', { country: 'GB', reason: 'no' }), 400, 'VALIDATION');
+    rejected(await change(m, 'LK'), 400, 'RESIDENCE_SAME');
+    const asked = ok(await change(m, 'GB'), 201);
+    assert.deepEqual([asked.country, asked.status, asked.requestedCountry], ['LK', 'change_requested', 'GB'], 'the stored country stays');
+    rejected(await change(m, 'FR'), 409, 'RESIDENCE_CHANGE_WAITING');
+    rejected(await approveOnly(payment.id, 'BOC RES-2'), 409, 'RESIDENCE_UNCONFIRMED');
+    rejected(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true }), 409, 'RESIDENCE_CHANGE_WAITING');
+
+    const { requests } = ok(await owner.get('/api/admin/owner/residence-requests'));
+    const userId = await userIdOf(m);
+    assert.equal(requests.find((r: { userId: string }) => r.userId === userId).residence.requestReason, 'I moved for work.');
+    rejected(await reviewer.get('/api/admin/owner/residence-requests'), 403, 'FORBIDDEN');
+    const declined = ok(await owner.post(`/api/admin/owner/members/${userId}/residence/decline`, { reason: 'Your transfers still come from Colombo.' }));
+    assert.deepEqual([declined.country, declined.status], ['LK', 'confirmed']);
+    assert.equal((await billing(m)).residence.declineReason, 'Your transfers still come from Colombo.');
+    rejected(await owner.post(`/api/admin/owner/members/${userId}/residence/decline`, { reason: 'Again and again' }), 409, 'NO_REQUEST');
+    assert.equal(ok(await approveOnly(payment.id, 'BOC RES-2')).status, 'approved');
+
+    ok(await change(m, 'GB'), 201);
+    ok(await confirm(m, 'GB'));
+    const { residence, currentPlan } = await billing(m);
+    assert.deepEqual([residence.country, residence.status, residence.declineReason], ['GB', 'confirmed', null]);
+    assert.equal((await usage(m)).active, true, `a running plan stays (${currentPlan})`);
+    assert.deepEqual([await mailsLike(`residence.declined:${userId}:%`), await mailsLike(`residence.confirmed:${userId}:%`)], [1, 1]);
+    const sent = await t.db.select().from(notificationOutbox).where(and(eq(notificationOutbox.recipientUserId, userId), inArray(notificationOutbox.template, ['residence_confirmed', 'residence_declined', 'payment_rejected'])));
+    assert.equal(sent.length, 2);
+  });
+
+  test('PayPal is switched on only after the owner confirms the account; new details need it again', async () => {
+    const path = '/api/admin/owner/payment-settings/paypal';
+    const details = { enabled: true, instructions: 'TEST ONLY - PayPal test@example.test' };
+    rejected(await owner.put(path, details), 409, 'PAYPAL_UNCONFIRMED');
+    rejected(await owner.put(path, { ...details, accountConfirmed: { note: 'ok' } }), 400, 'VALIDATION');
+    const on = ok(await owner.put(path, { ...details, accountConfirmed: { note: 'Business account, terms read' } }));
+    assert.deepEqual([on.enabled, on.accountConfirmedNote, on.accountConfirmedAt !== null], [true, 'Business account, terms read', true]);
+    const [row] = await t.db.select().from(paymentChannelSetting).where(eq(paymentChannelSetting.channel, 'paypal'));
+    assert.ok(row!.accountConfirmedByUserId, 'who confirmed it is kept');
+    rejected(await owner.put(path, { ...details, instructions: 'TEST ONLY - PayPal other@example.test' }), 409, 'PAYPAL_UNCONFIRMED');
+    assert.equal(ok(await owner.put(path, { ...details, enabled: false })).enabled, false);
+    assert.equal(ok(await owner.put(path, details)).enabled, true, 'the same details keep their confirmation');
+    ok(await owner.put(path, { ...details, enabled: false }));
   });
 });
 
@@ -1097,7 +1269,7 @@ describe('Turnstile bot check on the server (D7)', () => {
     const checked: string[] = [];
     const guarded = await createTestApp({ turnstile: { verify: async (token) => (checked.push(token), token === 'valid-token') } });
     const client = guarded.client();
-    const sendCode = () => client.post('/api/auth/member/sign-up', { name: 'Tina', email: 'tina@example.test', password: TEST_PASSWORD, consent: true });
+    const sendCode = () => client.post('/api/auth/member/sign-up', { name: 'Tina', email: 'tina@example.test', password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
     rejected(await sendCode(), 403, 'CAPTCHA_REQUIRED');
     client.headers['x-captcha-response'] = 'forged';
     rejected(await sendCode(), 403, 'CAPTCHA_FAILED');
@@ -1118,7 +1290,7 @@ describe('Turnstile bot check on the server (D7)', () => {
 
 describe('Boost and Featured (owner, 2 Dec 2026)', () => {
   const boost = (m: Member, extra: Record<string, unknown> = {}) =>
-    m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true, ...extra });
+    m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, ...extra });
 
   test('a Boost is paid like a plan, approved once by the owner, and runs for the hours quoted', async () => {
     const m = await publishedMember('boost@example.test', 'Boosty');
@@ -1163,7 +1335,6 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
 
     ok(await m.client.post(`/api/v1/profiles/${m.profileId}/pause`));
     rejected(await boost(m), 409, 'BOOST_NOT_PUBLISHED');
-    rejected(await boost(m, { residenceCountry: 'GB', channel: 'wise' }), 409, 'BOOST_NOT_PUBLISHED');
   });
 
   test('the owner sets prices, features a profile for 7 days and can end it; the backup reviewer cannot', async () => {
@@ -1187,7 +1358,8 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
         .where(and(eq(productPriceVersion.product, 'boost'), eq(productPriceVersion.currency, 'USD')))
         .orderBy(productPriceVersion.effectiveFrom);
     const buyer = await publishedMember('quoted-boost@example.test', 'Quoted');
-    const quoted = ok(await boost(buyer, { residenceCountry: 'GB', channel: 'wise' }), 201);
+    await livesIn(buyer, 'GB');
+    const quoted = ok(await boost(buyer, { channel: 'wise' }), 201);
     const earlier = await usd();
     ok(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 500, durationHours: 168 }), 204);
     assert.equal((await usd()).length, earlier.length, 'the same price adds no version');
@@ -1219,7 +1391,7 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
     const boosted = await publishedMember('boost6@example.test', 'Boostie', { values: ['family', 'honesty'] });
     const featured = await publishedMember('feat6@example.test', 'Feata');
     const payment = ok(
-      await boosted.client.post(`/api/v1/profiles/${boosted.profileId}/boosts`, { residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true }),
+      await boosted.client.post(`/api/v1/profiles/${boosted.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true }),
       201,
     );
     ok(await uploadReceipt(boosted, payment.id), 201);

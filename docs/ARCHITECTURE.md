@@ -322,11 +322,16 @@ Server side (4a). The rules live in `drizzle/0009_payment_rules.sql`; the routes
 - **Plans the owner manages.** Each plan has a name, a level, a length in months and request limits. Prices are
   versioned rows in minor units: a new price closes the current version, so a payment already started keeps its quote.
   A plan anyone ever bought or was granted is retired, never deleted. `GET /api/v1/plans` is public.
-- **Which price (section 2).** The payer declares their country of residence. Sri Lanka pays the local LKR price,
-  anywhere else the diaspora USD price. LKR arrives by local bank transfer; USD by SWIFT, Wise or PayPal.
+- **Which price (section 2).** It comes from the payer's stored country of residence, never from a request. Sri Lanka
+  pays the local LKR price, anywhere else the diaspora USD price. LKR arrives by local bank transfer; USD by SWIFT, Wise or PayPal.
+- **Residence (pricing v1.1, Dec 2026).** Stored on the paying account with a status. Members declare it once, at sign-up
+  or before their next payment. The owner confirms it at the first payment review, from what is already on file; only the
+  result, who, when and a short note are kept. `approve_payment` refuses an unconfirmed country or the wrong currency.
+  Later changes are requests the owner decides, and no payment starts while one waits.
 - **Payment details (section 9).** Only the owner enters them, per method, in `payment_channel_setting`. Every method
   starts off and empty. Members see a method's details only once the owner has switched it on. Each change is audited
-  with the details before and after.
+  with the details before and after. PayPal also needs the owner's recorded confirmation of its terms and receiving
+  route, again after each change of its details.
 - **A payment's life.**
   1. The member starts it (`start_payment`). They confirm the refund terms (`refund-v1`) and, for an upgrade or a
      renewal, the days they lose. They get a unique reference: `FH` and 6 characters, without 0/O or 1/I/L.
@@ -335,7 +340,8 @@ Server side (4a). The rules live in `drizzle/0009_payment_rules.sql`; the routes
   3. The owner finds the transfer in the real statement and approves it with that statement line
      (`approve_payment`). One payment per profile can be open at a time; before a receipt the member can cancel.
   - The owner can also hold a payment for more (the member's next receipt puts it back in review), reject it (the
-    reason is shown to the member), or refund it.
+    reason is shown to the member), or refund it. After a rejection the member can send a new receipt on the same
+    reference and price; its first-receipt time starts again, so it cannot revive the renewal grace.
 - **Approval, exactly once.** In one transaction it locks the payment and the profile, re-checks the plan rules (time
   may have passed), adds one grant, replacement or renewal, and queues the payer's email. A repeat with the
   same statement line returns the first result. A statement line (compared without case or extra spaces) can be used

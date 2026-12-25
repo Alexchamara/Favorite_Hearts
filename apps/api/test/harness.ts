@@ -221,7 +221,7 @@ export class Client {
       assert.equal(loggedIn.status, 401, JSON.stringify(loggedIn.body));
       accounts.delete(email);
     }
-    const sent = await this.post('/api/auth/member/sign-up', { name: name ?? 'Unnamed', email, password: TEST_PASSWORD, consent: true });
+    const sent = await this.post('/api/auth/member/sign-up', { name: name ?? 'Unnamed', email, password: TEST_PASSWORD, residenceCountry: 'LK', consent: true });
     assert.equal(sent.status, 200, JSON.stringify(sent.body));
     const created = await this.post('/api/auth/member/sign-up/verify', { email, code: latestCode(this.outbox, email) });
     assert.equal(created.status, 200, JSON.stringify(created.body));

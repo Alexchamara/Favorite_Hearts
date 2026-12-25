@@ -34,7 +34,8 @@ export const bandForCountry = (country: string) => (country === 'LK' ? 'local' :
 const text = (min: number, max: number, message: string) => z.string().trim().min(min, message).max(max, message);
 const optionalNote = z.string().trim().max(1000).optional();
 const whole = (min: number, max: number, message: string) => z.number({ error: message }).int(message).min(min, message).max(max, message);
-const country = z
+/** An ISO country code: where the payer lives. */
+export const residenceCountrySchema = z
   .string({ error: 'validation.residenceCountry' })
   .trim()
   .toUpperCase()
@@ -43,12 +44,23 @@ const country = z
 const amountMinor = whole(1, 1_000_000_000, 'validation.staff.priceMinor');
 const settlementRef = text(3, 100, 'validation.staff.statementLine');
 
+// --- The country of residence (pricing v1.1) --------------------------------------------------------------
+
+export const declareResidenceSchema = z.object({ country: residenceCountrySchema }).strict();
+export const residenceChangeSchema = z
+  .object({ country: residenceCountrySchema, reason: text(5, 500, 'validation.residenceReason') })
+  .strict();
+/** The owner: confirm, correct, or accept a change. The note says what was compared, never the evidence itself. */
+export const confirmResidenceSchema = z
+  .object({ country: residenceCountrySchema, note: z.string().trim().max(300).optional() })
+  .strict();
+export const declineResidenceSchema = z.object({ reason: text(5, 500, 'validation.staff.residenceDecline') }).strict();
+
 // --- Members --------------------------------------------------------------------------------------------
 
 export const startPaymentSchema = z
   .object({
     planId: z.string().min(1, 'validation.choosePlan'),
-    residenceCountry: country,
     channel: z.enum(PAYMENT_CHANNELS, { error: 'validation.paymentChannel' }),
     /** §9: no refunds once a plan is active, except duplicate or mistaken payments and failures on our side. */
     confirmRefundTerms: z.literal(true, { error: 'validation.confirmRefundTerms' }),
@@ -62,7 +74,6 @@ export const startPaymentSchema = z
 /** Paying for a Boost (owner, 2 Dec 2026): the same transfer, receipt and owner check as a plan. */
 export const startBoostSchema = z
   .object({
-    residenceCountry: country,
     channel: z.enum(PAYMENT_CHANNELS, { error: 'validation.paymentChannel' }),
     confirmRefundTerms: z.literal(true, { error: 'validation.confirmRefundTerms' }),
   })
@@ -133,6 +144,8 @@ export const paymentSettingSchema = z
   .object({
     enabled: z.boolean(),
     instructions: z.string().trim().max(1500).nullable(),
+    /** PayPal: the owner ticked that the account's terms and receiving route are checked, and says how. */
+    accountConfirmed: z.object({ note: text(5, 300, 'validation.staff.paypalNote') }).strict().optional(),
   })
   .strict()
   .refine((s) => !s.enabled || (s.instructions !== null && s.instructions.length >= 10), {

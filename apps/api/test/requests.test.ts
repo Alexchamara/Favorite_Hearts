@@ -119,7 +119,7 @@ before(async () => {
     gender: 'woman',
     birthDate: '1990-01-15',
     heightCm: 165,
-    caste: { value: 'Govigama', consent: true },
+    caste: { value: 'Govigama', residenceCountry: 'LK', consent: true },
   });
   esha = await publishedMember('esha@example.test', 'Esha', { gender: 'woman', birthDate: '1998-11-30', heightCm: 158 });
   fara = await publishedMember('fara@example.test', 'Fara', { gender: 'woman', birthDate: '1997-02-02', heightCm: 162 });

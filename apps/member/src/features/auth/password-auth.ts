@@ -85,11 +85,11 @@ export const identityText = (identity: Identity) => ('email' in identity ? ident
 
 type Headers = Record<string, string> | undefined;
 
-export async function startSignUp(input: { name: string; identity: Identity; password: string; consent: boolean }, headers: Headers) {
+export async function startSignUp(input: { name: string; identity: Identity; password: string; residenceCountry: string; consent: boolean }, headers: Headers) {
   return unwrap<{ sent: true; channel: 'email' | 'sms' }>(
     await authClient.$fetch('/member/sign-up', {
       method: 'POST',
-      body: { name: input.name, ...input.identity, password: input.password, consent: input.consent },
+      body: { name: input.name, ...input.identity, password: input.password, residenceCountry: input.residenceCountry, consent: input.consent },
       headers,
     }),
   );
@@ -115,6 +115,6 @@ export async function resetPassword(token: string, newPassword: string) {
 }
 
 /** The invited candidate's account at the invited address, accepted in the same request (the invitation's code proves the address). */
-export async function joinByInvitation(input: { token: string; code: string; name: string; password: string; consent: boolean }, headers: Headers) {
+export async function joinByInvitation(input: { token: string; code: string; name: string; password: string; residenceCountry: string; consent: boolean }, headers: Headers) {
   return unwrap<{ profileId: string }>(await authClient.$fetch('/member/sign-up/invitation', { method: 'POST', body: input, headers }));
 }

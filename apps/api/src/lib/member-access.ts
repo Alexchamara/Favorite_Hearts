@@ -31,6 +31,7 @@ import {
   issueText,
   memberSignUpCodeSchema,
   memberSignUpSchema,
+  residenceCountrySchema,
   passwordProblem,
   type OfferedLanguage,
   type TextRef,
@@ -56,6 +57,7 @@ const PENDING = 'member-sign-up:';
 const invitationSignUpSchema = invitationCodeSchema.extend({
   name: z.string().trim().min(1).max(80),
   password: z.string().min(1),
+  residenceCountry: residenceCountrySchema,
   consent: z.literal(true, { error: 'validation.signUpConsent' }),
 });
 /** What app.invitation_accept answers (drizzle/0005), in the words routes/invitations.ts uses. */
@@ -66,7 +68,7 @@ const INVITATION_PROBLEMS: Record<string, [status: 'BAD_REQUEST' | 'NOT_FOUND', 
 /** Wrong codes for one address while its code lasts; then a new code is needed. */
 export const SIGN_UP_CODE_TRIES = 5;
 
-type Pending = { name: string; passwordHash: string; codeHash: string };
+type Pending = { name: string; residenceCountry?: string; passwordHash: string; codeHash: string };
 
 /** The placeholder email of a phone-only account (never emailed: the .invalid domain cannot receive mail). */
 export const phoneOnlyEmail = (phone: string) => `${phone.replace(/\D/g, '')}@${PHONE_ONLY_EMAIL_DOMAIN}`;
@@ -111,6 +113,15 @@ export function memberAccess({ db, config, messenger, hash }: { db: Db; config: 
     return Boolean(flag?.enabled);
   }
 
+  /** The member account, with the country of residence declared at registration (pricing v1.1). */
+  const openAccount = (userId: string, locale: OfferedLanguage, residenceCountry?: string) =>
+    runAsActor(db, { userId, role: 'member' }, (tx) =>
+      tx
+        .insert(memberAccount)
+        .values({ userId, locale, ...(residenceCountry ? { residenceCountry, residenceStatus: 'declared' as const } : {}) })
+        .onConflictDoNothing(),
+    );
+
   return {
     id: 'member-access',
     endpoints: {
@@ -135,7 +146,7 @@ export function memberAccess({ db, config, messenger, hash }: { db: Db; config: 
         }
 
         const code = String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
-        const pending: Pending = { name: input.name, passwordHash, codeHash: codeHash(address, code) };
+        const pending: Pending = { name: input.name, residenceCountry: input.residenceCountry, passwordHash, codeHash: codeHash(address, code) };
         // A new code replaces the old one and starts with fresh tries (codes per address are limited in auth.ts, so
         // at most CODES_PER_ADDRESS × SIGN_UP_CODE_TRIES guesses an hour).
         await ctx.context.internalAdapter.deleteVerificationByIdentifier(PENDING + address);
@@ -188,6 +199,7 @@ export function memberAccess({ db, config, messenger, hash }: { db: Db; config: 
           accountId: created.id,
           password: pending.passwordHash,
         });
+        await openAccount(created.id, language, pending.residenceCountry);
         const session = await ctx.context.internalAdapter.createSession(created.id);
         await setSessionCookie(ctx, { session, user: created });
         return ctx.json({ user: { id: created.id, name: created.name } });
@@ -240,7 +252,7 @@ export function memberAccess({ db, config, messenger, hash }: { db: Db; config: 
           accountId: created.id,
           password: await ctx.context.password.hash(input.password),
         });
-        await runAsActor(db, actor, (tx) => tx.insert(memberAccount).values({ userId: created.id, locale: language }).onConflictDoNothing());
+        await openAccount(created.id, language, input.residenceCountry);
         const session = await ctx.context.internalAdapter.createSession(created.id);
         await setSessionCookie(ctx, { session, user: created });
         return ctx.json({ profileId: result.profileId });

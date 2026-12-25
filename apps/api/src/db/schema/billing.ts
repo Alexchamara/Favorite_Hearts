@@ -220,11 +220,16 @@ export const paymentChannelSetting = pgTable(
     channel: paymentChannel('channel').primaryKey(),
     enabled: boolean('enabled').notNull().default(false),
     instructions: text('instructions'),
+    /** PayPal only (pricing v1.1): the owner has checked the account's terms and the route money arrives by. */
+    accountConfirmedAt: at('account_confirmed_at'),
+    accountConfirmedByUserId: text('account_confirmed_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    accountConfirmedNote: text('account_confirmed_note'),
     updatedByUserId: text('updated_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     updatedAt: at('updated_at'),
   },
   (t) => [
     check('payment_channel_setting_ready', sql`not ${t.enabled} or char_length(${t.instructions}) >= 10`),
+    check('payment_channel_setting_paypal', sql`not ${t.enabled} or ${t.channel} <> 'paypal' or ${t.accountConfirmedAt} is not null`),
     check('payment_channel_setting_length', sql`char_length(${t.instructions}) <= 1500`),
   ],
 );

@@ -12,9 +12,10 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useNavigate } from 'react-router';
 import { passwordProblem, type PasswordProblem } from '@fh/shared';
 import { CODE_LENGTH, CodeInput, useCodeCheck } from '@/components/form/code-input';
-import { CheckboxField, IdentityField, TextField } from '@/components/form/fields';
+import { CheckboxField, IdentityField, SelectField, TextField } from '@/components/form/fields';
 import { kickerClass, Notice } from '@/components/layout';
 import { useBotCheck } from '@/components/turnstile';
+import { useCountries } from '@/features/profile/options';
 import { env } from '@/lib/env';
 import { useI18n, type AppTextKey } from '@/lib/i18n';
 import { resetSession, useServiceStatus } from '@/lib/queries';
@@ -33,7 +34,7 @@ import {
 
 type Mode = 'signup' | 'login' | 'recover';
 type Phase = { kind: 'form' } | { kind: 'confirm'; identity: Identity } | { kind: 'sent'; email: string };
-type Errors = Partial<Record<'name' | 'identity' | 'password' | 'confirm' | 'consent', string>>;
+type Errors = Partial<Record<'name' | 'identity' | 'password' | 'confirm' | 'residence' | 'consent', string>>;
 
 const PASSWORD_TEXT: Record<PasswordProblem, AppTextKey> = {
   tooShort: 'validation.password.tooShort',
@@ -58,6 +59,9 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
   const [dialCountry, setDialCountry] = useState(country);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  /** Starts from the country chosen on the first step; the member sees it here and can correct it. */
+  const [residence, setResidence] = useState(readPreferences().country ?? '');
+  const countries = useCountries();
   const [consent, setConsent] = useState(false);
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -99,6 +103,7 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
       const problem = passwordProblem(password, { name, ...(target && 'email' in target ? { email: target.email } : { phone: target?.phoneNumber }) });
       if (problem) next.password = t(PASSWORD_TEXT[problem]);
       if (!next.password && confirm !== password) next.confirm = t('auth.mismatch');
+      if (!residence) next.residence = t('validation.residenceCountry');
       if (!consent) next.consent = t('validation.signUpConsent');
     } else if (mode === 'login' && !password) {
       next.password = t('validation.required');
@@ -117,7 +122,7 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
     setBusy(true);
     try {
       if (mode === 'signup') {
-        await startSignUp({ name: name.trim(), identity: checked.target, password, consent }, bot.headers);
+        await startSignUp({ name: name.trim(), identity: checked.target, password, residenceCountry: residence, consent }, bot.headers);
         setPhase({ kind: 'confirm', identity: checked.target });
       } else if (mode === 'login') {
         const result = (await logIn(checked.target, password, bot.headers)) as { twoFactorRedirect?: boolean } | null;
@@ -139,6 +144,7 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
           name: fields.name,
           identity: fields.email ?? fields.phoneNumber,
           password: fields.password,
+          residence: fields.residenceCountry,
           consent: fields.consent,
         });
       }
@@ -166,7 +172,7 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
     setError(null);
     setBusy(true);
     try {
-      await startSignUp({ name: name.trim(), identity: phase.identity, password, consent }, bot.headers);
+      await startSignUp({ name: name.trim(), identity: phase.identity, password, residenceCountry: residence, consent }, bot.headers);
       entry.reset();
       setError(null);
     } catch (err) {
@@ -302,6 +308,14 @@ export function AccountPanel({ initialMode = 'signup' }: { initialMode?: 'signup
               value={confirm}
               onChange={setConfirm}
               error={errors.confirm}
+            />
+            <SelectField
+              label={t('residence.question')}
+              hint={t('residence.hint')}
+              value={residence}
+              onChange={setResidence}
+              error={errors.residence}
+              options={countries.map((c) => ({ value: c.code, label: c.name }))}
             />
             <CheckboxField
               checked={consent}

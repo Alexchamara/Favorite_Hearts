@@ -49,6 +49,8 @@ overview.get('/', async (c) => {
            where r.status = 'open' and ph.moderation_status = 'hidden' and ph.staff_hidden_at is null) as hidden_photos_oldest,
         (select count(*)::int from payment_submission where status in ('pending_review', 'held')) as payments,
         (select min(proof_submitted_at) from payment_submission where status in ('pending_review', 'held')) as payments_oldest,
+        (select count(*)::int from member_account where residence_status = 'change_requested' and status = 'active') as residence,
+        (select min(residence_requested_at) from member_account where residence_status = 'change_requested' and status = 'active') as residence_oldest,
         (select count(*)::int from member_account where status = 'suspended') as suspended_accounts`),
   );
   const queue = (count: string, oldest: string) => ({ count: Number(q![count]), oldestAt: isoDate(q![oldest] as string | Date | null) });
@@ -60,7 +62,7 @@ overview.get('/', async (c) => {
       reports: queue('reports', 'reports_oldest'),
       hiddenProfiles: queue('hidden_profiles', 'hidden_profiles_oldest'),
       hiddenPhotos: queue('hidden_photos', 'hidden_photos_oldest'),
-      ...(isOwner(c) ? { payments: queue('payments', 'payments_oldest') } : {}),
+      ...(isOwner(c) ? { payments: queue('payments', 'payments_oldest'), residence: queue('residence', 'residence_oldest') } : {}),
     },
     suspendedAccounts: Number(q!.suspended_accounts),
     // Every switch, set or not (a switch never touched has no row and is off).
