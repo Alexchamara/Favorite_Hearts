@@ -47,6 +47,11 @@ before(async () => {
         from price_version where plan_id = 'premium_3m' and residence_band = 'local' and effective_to is null;
     insert into payment_submission (profile_id, payer_user_id, product, currency, amount_minor, reference, channel, duration_hours)
       values ('${profileId}', 'payer', 'boost', 'LKR', 70000, 'FHOLDBOOST', 'lkr_bank_transfer', 24);
+    insert into payment_submission (profile_id, payer_user_id, product, currency, amount_minor, reference, channel, duration_hours, status, proof_key, settlement_ref, reviewed_at)
+      values ('${profileId}', 'payer', 'boost', 'LKR', 70000, 'FHPAIDBOOST', 'lkr_bank_transfer', 24, 'approved', 'k', 'OLD-1', now());
+    insert into profile_promotion (profile_id, kind, starts_at, ends_at, payment_submission_id)
+      select profile_id, 'boost', now(), now() + interval '24 hours', id from payment_submission where reference = 'FHPAIDBOOST';
+    insert into profile_promotion (profile_id, kind, starts_at, ends_at) values ('${profileId}', 'featured', now(), now() + interval '7 days');
   `);
   // Two connected profiles from before phase pr-4, one of which had agreed to show the other its social links.
   await client.exec(`
@@ -107,7 +112,7 @@ describe('moving a database in use to pricing v1.1', () => {
   test('payments already open keep their price and length', async () => {
     assert.deepEqual(
       (await rows('select reference, amount_minor, term_months, term_days, duration_hours, product_price_version_id from payment_submission order by reference')).map((r) => Object.values(r)),
-      [['FHOLDBOOST', 70000, null, null, 24, null], ['FHOLDPLAN', 850000, 3, null, null, null]],
+      [['FHOLDBOOST', 70000, null, null, 24, null], ['FHOLDPLAN', 850000, 3, null, null, null], ['FHPAIDBOOST', 70000, null, null, 24, null]],
     );
   });
 
@@ -118,5 +123,13 @@ describe('moving a database in use to pricing v1.1', () => {
       { subject: lowId, recipient: highId, conn: connectionId, action: 'revoked', cats: ['candidate_social'] },
     ]);
     assert.deepEqual(await rows('select count(*)::int as n from private_contact where not share_with_connections'), [{ n: 0 }]);
+  });
+
+  test('pr-5: a Boost that runs says it was paid for and keeps its hours; Featured has no source; Boosts are on sale', async () => {
+    assert.deepEqual(
+      (await rows(`select kind, source, extract(epoch from ends_at - starts_at)::int / 3600 as hours, end_reason from profile_promotion order by kind`)).map((r) => Object.values(r)),
+      [['boost', 'paid', 24, null], ['featured', null, 168, null]],
+    );
+    assert.deepEqual(await rows(`select value from platform_setting where key = 'boost_enabled'`), [{ value: 1 }]);
   });
 });

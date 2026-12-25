@@ -165,7 +165,7 @@ function AccountCard({ detail, owner, refresh, onGone }: { detail: MemberDetail;
           <ReasonAction
             label="Lift the suspension"
             title="Lift the suspension?"
-            explain="The member can use the app again, their own profiles come back as they were, and plan time that stopped continues."
+            explain="The member can use the app again, their own profiles come back as they were, and plan and Boost time that stopped continues."
             run={(reason) => post<{ profiles: number }>(`${path}/unsuspend`, { reason })}
             done={async (result) => {
               toast.success(`Suspension lifted; ${result.profiles} profile${result.profiles === 1 ? '' : 's'} back.`);
@@ -244,7 +244,7 @@ function ProfilesCard({ detail, owner, refresh }: { detail: MemberDetail; owner:
                 <ReasonAction
                   label="Restore"
                   title="Show this profile again?"
-                  explain="Its open reports are dismissed with your note and it shows again, unless a report about it was upheld."
+                  explain="Its open reports are dismissed with your note and it shows again, unless a report about it was upheld. A Boost gets back the time it was hidden."
                   reasonLabel="Note (the reporters' reports are dismissed with it)"
                   run={(note) => post<{ dismissed: number; hidden: boolean }>(`/moderation/profiles/${p.id}/restore`, { note })}
                   done={async (result) => {
@@ -257,7 +257,7 @@ function ProfilesCard({ detail, owner, refresh }: { detail: MemberDetail; owner:
                 <ReasonAction
                   label="Lift the suspension"
                   title="Lift this profile's suspension?"
-                  explain="It comes back as it was before, and plan time that stopped continues."
+                  explain="It comes back as it was before, and plan and Boost time that stopped continues."
                   run={(reason) => post(`/moderation/profiles/${p.id}/unsuspend`, { reason })}
                   done={async () => {
                     toast.success('Profile back.');

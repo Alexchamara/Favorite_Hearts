@@ -971,6 +971,33 @@
 #favorite-hearts-product:not(#fh-parity) .m-app .m-boost-head .m-kicker {
   color: #f5cc82 !important;
 }
+/* The Boosts of the plan, set apart from the one on sale below them. */
+#favorite-hearts-product .m-app .m-boost-included {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 16px;
+  border: 1px solid #a48cc9;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 8%);
+}
+#favorite-hearts-product .m-app .m-boost-included :is(h3, p) {
+  margin: 0;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-included h3 {
+  font-size: 1rem;
+  color: #fff !important;
+}
+#favorite-hearts-product:not(#fh-parity) .m-app .m-boost-included p {
+  font-size: 0.875rem;
+  color: #e6dcf3 !important;
+}
+/* The next page of Discover follows as the next row would. */
+#favorite-hearts-product .m-app .m-feed-page + .m-feed-page {
+  margin-top: var(--discover-gap, 14px);
+}
 #favorite-hearts-product:not(#fh-parity) .m-app .m-boost-card > :is(p, .m-boost-term),
 #favorite-hearts-product:not(#fh-parity) .m-app .m-boost-card > .m-price small {
   color: #e6dcf3 !important;

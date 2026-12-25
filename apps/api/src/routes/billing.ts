@@ -15,11 +15,14 @@ import {
   declareResidenceSchema,
   residenceChangeSchema,
   startBoostSchema,
+  startIncludedBoostSchema,
   startPaymentSchema,
   type BillingOverview,
   type BoostOverview,
+  type IncludedBoosts,
   type OwnershipOverview,
   type PaymentView,
+  type PromotionView,
   type ResidenceView,
 } from '@fh/shared';
 import { memberAccount } from '../db/schema/members.ts';
@@ -113,10 +116,13 @@ const productPrices = (tx: Tx, product: 'boost' | 'ownership') =>
     .where(and(eq(productPriceVersion.product, product), isNull(productPriceVersion.effectiveTo)))
     .orderBy(asc(productPriceVersion.currency));
 
-/** The Boost card (owner, 2 Dec 2026): price, whether it can be bought, what runs, and what is being paid. */
+/** The Boost card (owner, 2 Dec 2026): price, whether it can be bought, what runs and waits, what the plan includes, and what is being paid. */
 async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['openPayment']): Promise<BoostOverview> {
   const prices = await productPrices(tx, 'boost');
-  const [blocked] = rows<{ blocked: BoostOverview['blocked'] }>(await tx.execute(sql`select app.boost_blocked(${id}) as blocked`));
+  const [state] = rows<{ blocked: BoostOverview['blocked']; included: (IncludedBoosts & { termId: string }) | null }>(
+    await tx.execute(sql`select app.boost_sale_blocked(${id}) as blocked, app.included_boosts(${id}) as included`),
+  );
+  const included = state?.included;
   const promotions = await tx
     .select()
     .from(profilePromotion)
@@ -124,8 +130,9 @@ async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['ope
     .orderBy(asc(profilePromotion.startsAt));
   return {
     prices: prices.map((p) => ({ currency: p.currency, amountMinor: p.amountMinor, durationHours: p.durationHours ?? 0 })),
-    blocked: blocked?.blocked ?? null,
-    promotions: promotions.map((p) => ({ id: p.id, kind: p.kind, startsAt: p.startsAt.toISOString(), endsAt: p.endsAt.toISOString() })),
+    blocked: state?.blocked ?? null,
+    included: included ? { total: included.total, left: included.left, useBy: included.useBy, startsAt: included.startsAt, blocked: included.blocked } : null,
+    promotions: promotions.map((p) => ({ id: p.id, kind: p.kind, source: p.source, startsAt: p.startsAt.toISOString(), endsAt: p.endsAt.toISOString() })),
     openPayment,
   };
 }
@@ -175,6 +182,19 @@ profileBilling.post('/:id/boosts', async (c) => {
     return ownPayment(tx, row!.id);
   });
   return c.json(payment, 201);
+});
+
+/** Starts a Boost the plan includes: now, or when the one that runs ends (pricing v1.1). */
+profileBilling.post('/:id/boosts/included', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const input = parse(startIncludedBoostSchema, await readJson(c));
+  const started = await withActor(c, async (tx): Promise<PromotionView> => {
+    await operatedProfile(tx, id);
+    const [row] = rows<{ id: string }>(await tx.execute(sql`select app.start_included_boost(${id}, ${input.left}::integer) as id`));
+    const [p] = await tx.select().from(profilePromotion).where(eq(profilePromotion.id, row!.id));
+    return { id: p!.id, kind: p!.kind, source: p!.source, startsAt: p!.startsAt.toISOString(), endsAt: p!.endsAt.toISOString() };
+  });
+  return c.json(started, 201);
 });
 
 /** Starts a payment, or returns the open one when the same choice is repeated (double clicks are harmless). */

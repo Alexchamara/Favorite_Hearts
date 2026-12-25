@@ -351,6 +351,20 @@
       "when": 1798175728394,
       "tag": "0049_privacy_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798177160381,
+      "tag": "0050_boost_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798177214341,
+      "tag": "0051_boost_rules",
+      "breakpoints": true
     }
   ]
 }

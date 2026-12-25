@@ -69,6 +69,8 @@ export type RuleSetting = {
   max: number;
   default: number;
   source: string;
+  /** On (1) or off (0) instead of a number. */
+  onOff: boolean;
   value: number;
   updatedAt: string | null;
   updatedBy: string | null;

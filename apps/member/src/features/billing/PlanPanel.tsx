@@ -279,7 +279,7 @@ function PlanChoice({ option, index, currency, blockedByOpen, onChoose }: { opti
       </button>
       {blockedByOpen && !blocked && <small>{t('plan.finishOpen')}</small>}
       <ul>
-        {[limitsText(option), t('membership.feature.interested'), t('membership.feature.accept'), t('membership.feature.contact')].map((feature) => (
+        {[limitsText(option), t('membership.feature.interested'), t('membership.feature.accept'), t('membership.feature.contact'), ...(option.includedBoosts > 0 ? [t('membership.feature.boosts', { count: option.includedBoosts })] : [])].map((feature) => (
           <li key={feature}>
             <Check size={16} aria-hidden="true" />
             {feature}

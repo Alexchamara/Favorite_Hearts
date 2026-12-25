@@ -13,7 +13,7 @@ import { Card, Loading, Notice } from '@admin/components/shell';
 import { Button } from '@/components/ui/button';
 import { ApiError, del, errorMessage, patch, post, put } from '@admin/lib/api';
 import { formatDay, formatMoney, formatWhen, moneyInput, parseMoney } from '@/lib/format';
-import { useOwnerPlans, useProductPrices, usePromotions } from '@admin/lib/queries';
+import { useOwnerPlans, useProductPrices, usePromotions, useSettings } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
 import { ENGLISH_BILLING } from '@/features/billing/labels';
 
@@ -175,17 +175,24 @@ export function PlansAdmin() {
 }
 
 const PRODUCTS = [
-  { product: 'boost', title: 'Boost', help: 'Lifts a profile above standard profiles in Discover, with a "Boosted" badge, for the hours set here.' },
+  { product: 'boost', title: 'Boost', help: 'A turn in the up to 3 "Boosted" places at the top of a Discover page (default sort only), for the hours set here. 168 hours are 7 days. Boosts included in a plan always run 168 hours.' },
   { product: 'ownership', title: 'Ownership fee', help: 'What a candidate pays to take a profile over after removing the manager or withdrawing consent.' },
 ] as const;
 
 /** The owner's prices for a Boost and for the ownership fee (owner, 2 Dec 2026). Empty removes that currency. */
 function ProductPrices() {
   const prices = useProductPrices();
+  const rules = useSettings();
   return (
     <section className="mt-8 flex flex-col gap-4" aria-labelledby="product-prices">
       <h3 id="product-prices">Boost and ownership fee</h3>
-      <p>New payments use these prices; a payment already started keeps its quote. Leave a price empty to stop selling it in that currency.</p>
+      <p>
+        New payments use these prices; a payment already started keeps its quote. Leave a price empty to stop selling it in that currency. To stop selling Boosts
+        altogether, switch off &ldquo;Sell Boosts&rdquo; on the Rules screen.
+      </p>
+      {rules.data?.settings.some((s) => s.key === 'boost_enabled' && s.value === 0) && (
+        <Notice tone="warning" title="Boosts are not on sale">&ldquo;Sell Boosts&rdquo; is off on the Rules screen, so members cannot order one.</Notice>
+      )}
       {prices.isPending ? (
         <Loading />
       ) : prices.isError ? (
@@ -266,7 +273,7 @@ function Promotions() {
   return (
     <section className="mt-8 flex flex-col gap-4" aria-labelledby="promotions">
       <h3 id="promotions">Boosted and Featured now</h3>
-      <p>Feature a profile from its payment or member page. A Boost starts when its payment is approved.</p>
+      <p>Feature a profile from its payment or member page. A paid Boost starts when its payment is approved; a member starts the ones their plan includes. One runs and one can wait.</p>
       {promotions.isPending ? (
         <Loading />
       ) : promotions.isError ? (
@@ -278,7 +285,8 @@ function Promotions() {
           {promotions.data.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border p-3 text-sm">
               <span>
-                <strong>{item.kind === 'boost' ? 'Boosted' : 'Featured'}</strong>: {item.displayName ?? 'Deleted profile'} · {formatWhen(item.startsAt)} to{' '}
+                <strong>{item.kind === 'featured' ? 'Featured' : new Date(item.startsAt) > new Date() ? 'Boost waiting' : 'Boosted'}</strong>: {item.displayName ?? 'Deleted profile'}
+                {item.source && ` · ${item.source === 'paid' ? 'paid' : 'included in the plan'}`} · {formatWhen(item.startsAt)} to{' '}
                 {formatWhen(item.endsAt)}
                 {item.paymentReference && <span className="font-mono"> · {item.paymentReference}</span>}
               </span>
@@ -293,7 +301,7 @@ function Promotions() {
                   </Button>
                 }
               >
-                <p>{item.kind === 'boost' ? 'The time left is not given back. Refund the payment separately if that is due.' : 'The profile leaves the Featured carousel at once.'}</p>
+                <p>{item.kind === 'boost' ? `The time left is not given back, and a Boost that waits starts now.${item.source === 'paid' ? ' Refund the payment separately if that is due.' : ''}` : 'The profile leaves the Featured carousel at once.'}</p>
               </Confirm>
             </li>
           ))}

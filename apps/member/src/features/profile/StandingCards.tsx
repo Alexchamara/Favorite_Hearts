@@ -1,6 +1,6 @@
 /**
  * Cards for the profile overview: the plan, its expiry warning and what is left of its request limits (sections 2, 3);
- * and "engaged or married" (section 7), which hides the profile and ends the plan after a clear warning. Deleting is
+ * and "engaged or married" (section 7), which hides the profile and ends the plan and any Boost after a clear warning. Deleting is
  * one "Delete account" on Privacy & safety (owner, 2 Dec 2026).
  */
 import { useMutation } from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import { Confirm } from '@/components/confirm';
 import { Card, Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { errorMessage, post } from '@/lib/api';
-import { formatDay } from '@/lib/format';
+import { formatDay, formatWhen } from '@/lib/format';
 import { refreshRelations, storeProfile, usePlan } from '@/lib/queries';
 import { PlanSummary } from '@/features/billing/PlanPanel';
 import { say, useI18n } from '@/lib/i18n';
@@ -76,6 +76,11 @@ export function EngagedCard({ profile }: { profile: ProfileView }) {
           </p>
         ) : (
           <p>{t('engaged.confirm.noPlan')}</p>
+        )}
+        {plan.data?.boostEndsAt && (
+          <p>
+            <strong>{t('engaged.confirm.boostEnds', { date: formatWhen(plan.data.boostEndsAt) })}</strong>
+          </p>
         )}
         <p>{t('engaged.confirm.requests')}</p>
       </Confirm>

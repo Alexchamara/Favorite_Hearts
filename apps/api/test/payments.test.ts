@@ -1319,8 +1319,7 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
     assert.equal(ok(await approve(payment.id, 'BOC BOOST-1')).status, 'already_approved', 'a second click changes nothing');
     assert.equal(await scalar<string>(sql`select app.profile_tier(${m.profileId}) as v`), 'boosted');
     const after = (await billing(m)).boost;
-    assert.deepEqual([after.blocked, after.promotions.length], ['already_boosted', 1]);
-    rejected(await boost(m), 409, 'ALREADY_BOOSTED');
+    assert.deepEqual([after.blocked, after.promotions.length, after.promotions[0].source], [null, 1, 'paid'], 'one more may wait (boosts.test.ts)');
     assert.equal((await usage(m)).active, false, 'a Boost is not a plan');
   });
 
@@ -1385,7 +1384,7 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
 });
 
 describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
-  test('featured in the carousel, boosted before standard across pages, and the new filters and card fields', async () => {
+  test('featured in the carousel, a boosted profile first, and the new filters and card fields', async () => {
     const viewer = await publishedMember('viewer6@example.test', 'Viewer', { gender: 'man', heightCm: 175 });
     const plainOne = await publishedMember('plain6a@example.test', 'Plainone', { timeline: 'ready', relocation: 'prefer_to_stay', languages: ['Tamil'] });
     const boosted = await publishedMember('boost6@example.test', 'Boostie', { values: ['family', 'honesty'] });
@@ -1402,7 +1401,7 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
     const carousel = ok(await viewer.client.get(`/api/v1/discover/featured`)).profiles;
     assert.ok(carousel.some((card: { id: string; tier: string }) => card.id === featured.profileId && card.tier === 'featured'));
 
-    // Boosted first, then the rest, page after page without repeats.
+    // The Boost first, then the rest, page after page without repeats (the places: boosts.test.ts).
     const seen: { id: string; tier: string; activity: string | null }[] = [];
     let cursor: string | null = null;
     do {

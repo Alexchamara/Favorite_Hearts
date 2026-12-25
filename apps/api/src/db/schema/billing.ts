@@ -18,8 +18,10 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import {
+  BOOST_SOURCES,
   CURRENCIES,
   ENTITLEMENT_KINDS,
   PAYMENT_CHANNELS,
@@ -27,6 +29,7 @@ import {
   OWNERSHIP_REASONS,
   OWNERSHIP_STATUSES,
   PAYMENT_STATUSES,
+  PROMOTION_END_REASONS,
   PROMOTION_KINDS,
   PLAN_TIERS,
   REFUND_REASONS,
@@ -46,6 +49,8 @@ export const refundReason = pgEnum('refund_reason', REFUND_REASONS);
 export const entitlementKind = pgEnum('entitlement_kind', ENTITLEMENT_KINDS);
 export const paymentProduct = pgEnum('payment_product', PAYMENT_PRODUCTS);
 export const promotionKind = pgEnum('promotion_kind', PROMOTION_KINDS);
+export const boostSource = pgEnum('boost_source', BOOST_SOURCES);
+export const promotionEndReason = pgEnum('promotion_end_reason', PROMOTION_END_REASONS);
 export const ownershipReason = pgEnum('ownership_reason', OWNERSHIP_REASONS);
 export const ownershipStatus = pgEnum('ownership_status', OWNERSHIP_STATUSES);
 
@@ -259,6 +264,8 @@ export const entitlementEvent = pgTable(
     includedBoosts: smallint('included_boosts').notNull().default(0),
     /** The same term with new dates (a suspension was lifted, or the term before it was refunded). */
     moved: boolean('moved').notNull().default(false),
+    /** On a moved term: the event that first gave it, so its included Boosts are counted once. */
+    movedFromId: uuid('moved_from_id').references((): AnyPgColumn => entitlementEvent.id, { onDelete: 'restrict' }),
     actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
     reason: text('reason'),
     createdAt: createdAt(),
@@ -305,8 +312,9 @@ export const productPriceVersion = pgTable(
 );
 
 /**
- * When a profile is lifted in Discover (owner, 2 Dec 2026): a paid Boost (from its approved payment) or Featured, chosen
- * by the owner for 7 days. The owner may end one early.
+ * When a profile is lifted in Discover (owner, 2 Dec 2026): a Boost, or Featured, chosen by the owner for 7 days. A Boost
+ * comes from its approved payment, or from the plan term that includes it, when the member starts it (pricing v1.1). One
+ * may run and one wait. The owner may end one early.
  */
 export const profilePromotion = pgTable(
   'profile_promotion',
@@ -321,15 +329,25 @@ export const profilePromotion = pgTable(
     paymentSubmissionId: uuid('payment_submission_id')
       .unique()
       .references(() => paymentSubmission.id, { onDelete: 'set null' }),
+    source: boostSource('source'),
+    /** An included Boost's plan term, by the event that first gave it. */
+    entitlementEventId: uuid('entitlement_event_id').references(() => entitlementEvent.id, { onDelete: 'restrict' }),
     createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     endedAt: at('ended_at'),
+    endReason: promotionEndReason('end_reason'),
     createdAt: createdAt(),
   },
   (t) => [
     index('profile_promotion_live_idx').on(t.kind, t.endsAt),
     index('profile_promotion_profile_idx').on(t.profileId),
     check('profile_promotion_period', sql`${t.endsAt} > ${t.startsAt}`),
-    check('profile_promotion_paid', sql`(${t.kind} = 'boost') = (${t.paymentSubmissionId} is not null)`),
+    check(
+      'profile_promotion_source',
+      sql`(${t.kind} = 'boost') = (${t.source} is not null)
+          and (${t.source} is not distinct from 'paid') = (${t.paymentSubmissionId} is not null)
+          and (${t.source} is not distinct from 'included') = (${t.entitlementEventId} is not null)`,
+    ),
+    check('profile_promotion_end_reason', sql`${t.endReason} is null or ${t.endedAt} is not null`),
   ],
 );
 

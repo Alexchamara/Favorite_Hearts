@@ -324,9 +324,13 @@ profileRequests.get('/:id/plan', async (c) => {
   const usage = await withActor(c, async (tx): Promise<PlanUsage> => {
     await operatedProfile(tx, id);
     const state = await planState(tx, id);
+    const [boost] = rows<{ ends_at: string | null }>(
+      await tx.execute(sql`select max(ends_at) as ends_at from profile_promotion where profile_id = ${id} and kind = 'boost' and ended_at is null and ends_at > now()`),
+    );
+    const boostEndsAt = isoDate(boost?.ends_at ?? null);
     if (!state?.active) {
       const ended = { planName: state?.planName ?? null, endsAt: state?.endsAt ?? null };
-      return { active: false, planId: null, ...ended, inGrace: false, graceEndsAt: null, renewal: null, daily: null, monthly: null };
+      return { active: false, planId: null, ...ended, inGrace: false, graceEndsAt: null, renewal: null, daily: null, monthly: null, boostEndsAt };
     }
     const [used] = rows<{ daily: number; monthly: number }>(
       await tx.execute(sql`
@@ -344,6 +348,7 @@ profileRequests.get('/:id/plan', async (c) => {
       renewal: state.renewal,
       daily: state.dailyCap === null ? null : { used: used!.daily, cap: state.dailyCap },
       monthly: state.monthlyCap === null ? null : { used: used!.monthly, cap: state.monthlyCap },
+      boostEndsAt,
     };
   });
   return c.json(usage);

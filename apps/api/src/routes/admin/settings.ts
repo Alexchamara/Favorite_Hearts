@@ -44,6 +44,7 @@ settings.get('/', async (c) => {
         max: meta.max,
         default: meta.default,
         source: meta.source,
+        onOff: 'onOff' in meta,
         value: row?.value ?? meta.default,
         updatedAt: row ? row.updatedAt.toISOString() : null,
         updatedBy: row?.updatedByUserId ? (names.get(row.updatedByUserId) ?? null) : null,

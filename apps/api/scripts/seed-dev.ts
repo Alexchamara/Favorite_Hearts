@@ -158,7 +158,7 @@ for (const [index, seed] of SEED.entries()) {
   }
   if (seed.plan) {
     const [bought] = await db.select().from(schema.plan).where(eq(schema.plan.id, seed.plan));
-    await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: seed.plan, startsAt: days(-1), endsAt: days(29), shortlistLimit: bought?.shortlistLimit ?? null });
+    await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: seed.plan, startsAt: days(-1), endsAt: days(29), shortlistLimit: bought?.shortlistLimit ?? null, includedBoosts: bought?.includedBoosts ?? 0 });
   }
   made.push({ name: seed.manager ? `${seed.first} (managed by ${seed.manager.first}, ${address(seed.manager.first)})` : seed.first, email: address(seed.first), state: seed.state, plan: seed.plan ?? 'no plan', profileId, userId: candidateId });
 }

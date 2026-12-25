@@ -169,6 +169,10 @@ export function useDiscover(filters: string) {
     },
     getNextPageParam: (last) => last.nextCursor,
     retry: false,
+    // Every new reading draws the Boosted places again, so the list is not read again only because its window comes back.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

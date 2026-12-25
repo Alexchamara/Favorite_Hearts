@@ -135,9 +135,9 @@ async function placeholderPhoto(profileId: string, initial: string, color: strin
 }
 
 const days = (n: number) => new Date(Date.now() + n * 86_400_000);
-const planLimits = new Map((await db.select().from(schema.plan)).map((p) => [p.id, p.shortlistLimit]));
-/** A plan event keeps the shortlist limit it was bought with (null: no limit). */
-const shortlistLimitOf = (planId: string) => planLimits.get(planId) ?? null;
+const planTerms = new Map((await db.select().from(schema.plan)).map((p) => [p.id, { shortlistLimit: p.shortlistLimit, includedBoosts: p.includedBoosts }]));
+/** A plan event keeps the shortlist limit (null: none) and the number of Boosts it was bought with. */
+const termsOf = (planId: string) => planTerms.get(planId) ?? {};
 // A random password for the test members (sandbox only), hashed by Better-Auth like any member's.
 const memberPassword = `member-${randomBytes(9).toString('base64url')}`;
 const authContext = await auth.$context;
@@ -181,7 +181,7 @@ for (const [index, member] of SEED.entries()) {
   await db.insert(schema.privateContact).values({ profileId, person: 'candidate', kind: 'phone', value: phone, verifiedAt: new Date() });
   if ('color' in member) await placeholderPhoto(profileId, member.first[0]!, member.color);
   if ('plan' in member) {
-    await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: member.plan, startsAt: days(-1), endsAt: days(29), shortlistLimit: shortlistLimitOf(member.plan) });
+    await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: member.plan, startsAt: days(-1), endsAt: days(29), ...termsOf(member.plan) });
   }
   // Discover's tiers (owner, 2 Dec 2026): the second member is featured for 7 days and the third boosted for 7 days, with
   // the approved Boost payment a real one would have. Values give the shared values score something to count.
@@ -198,7 +198,7 @@ for (const [index, member] of SEED.entries()) {
         proofKey: 'sandbox/none', settlementRef: `SANDBOX-${index}`, reviewedAt: new Date(),
       })
       .returning({ id: schema.paymentSubmission.id });
-    await db.insert(schema.profilePromotion).values({ profileId, kind: 'boost', startsAt: new Date(), endsAt: days(7), paymentSubmissionId: boost!.id });
+    await db.insert(schema.profilePromotion).values({ profileId, kind: 'boost', source: 'paid', startsAt: new Date(), endsAt: days(7), paymentSubmissionId: boost!.id });
   }
   seeded.push({ email, name: `${member.first} ${member.last}`, plan: 'plan' in member ? member.plan : 'no plan' });
 }
@@ -219,8 +219,30 @@ sandboxApp.post('/sandbox/plans', async (c) => {
   }
   // endsInMinutes: to see a plan run out (and the 72 hours a renewal receipt adds) without waiting for days.
   const endsAt = body.endsInMinutes ? new Date(Date.now() + body.endsInMinutes * 60_000) : days(planId === 'starter_1m' ? 30 : planId === 'premium_3m' ? 90 : 180);
-  await db.insert(schema.entitlementEvent).values({ profileId: body.profileId, kind: 'grant', planId, startsAt: new Date(), endsAt, shortlistLimit: shortlistLimitOf(planId) });
+  await db.insert(schema.entitlementEvent).values({ profileId: body.profileId, kind: 'grant', planId, startsAt: new Date(), endsAt, ...termsOf(planId) });
   return c.json({ granted: planId, endsAt });
+});
+/** A fuller Discover: adds up to 60 published profiles, the first `boosted` of them (the oldest) with a Boost that runs. */
+sandboxApp.post('/sandbox/profiles', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { count?: number; boosted?: number };
+  const count = Math.min(60, Math.max(1, Math.trunc(body.count ?? 20)));
+  const boosted = Math.min(count, Math.max(0, Math.trunc(body.boosted ?? 0)));
+  for (let i = 0; i < count; i += 1) {
+    const [added] = await db
+      .insert(schema.profile)
+      .values({
+        management: 'self', displayName: `${i < boosted ? 'Boost' : 'Member'} ${i + 1}`, gender: 'woman', birthDate: `199${i % 8}-04-04`, countryCode: 'LK', region: 'Matara', city: 'Matara',
+        occupation: 'Teacher', education: 'bachelors', heightCm: 160, maritalStatus: 'never_married', bio: 'Sandbox test profile, to fill Discover.', adultDeclaredAt: new Date(),
+      })
+      .returning({ id: schema.profile.id });
+    const profileId = added!.id;
+    await db.update(schema.profile).set({ status: 'published' }).where(eq(schema.profile.id, profileId));
+    if (i < boosted) {
+      const [plan] = await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: 'premium_6m', startsAt: days(-1), endsAt: days(180), ...termsOf('premium_6m') }).returning({ id: schema.entitlementEvent.id });
+      await db.insert(schema.profilePromotion).values({ profileId, kind: 'boost', source: 'included', entitlementEventId: plan!.id, startsAt: days(-1), endsAt: days(6) });
+    }
+  }
+  return c.json({ added: count, boosted });
 });
 sandboxApp.route('/', createApp(deps));
 

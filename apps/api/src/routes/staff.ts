@@ -100,6 +100,7 @@ staff.get('/reports', async (c) => {
       target_name: string | null;
       target_photo_id: string | null;
       hidden: boolean | null;
+      boosted: boolean;
       reporter_profile_id: string | null;
       reporter_name: string | null;
       dismissed_before: number;
@@ -109,6 +110,8 @@ staff.get('/reports', async (c) => {
                r.target_profile_id, tp.display_name as target_name, r.target_photo_id,
                case when r.target_photo_id is not null then ph.moderation_status = 'hidden'
                     else tp.moderation_hidden_at is not null end as hidden,
+               exists (select 1 from profile_promotion pr where pr.profile_id = r.target_profile_id and pr.kind = 'boost'
+                         and pr.ended_at is null and pr.ends_at > now()) as boosted,
                r.reporter_profile_id, rp.display_name as reporter_name,
                (select count(*)::int from report d
                  where d.reporter_user_id = r.reporter_user_id and d.status = 'dismissed') as dismissed_before
@@ -126,7 +129,7 @@ staff.get('/reports', async (c) => {
       detail: r.detail,
       status: r.status,
       createdAt: isoDate(r.created_at),
-      target: { profileId: r.target_profile_id, displayName: r.target_name, photoId: r.target_photo_id, hidden: Boolean(r.hidden) },
+      target: { profileId: r.target_profile_id, displayName: r.target_name, photoId: r.target_photo_id, hidden: Boolean(r.hidden), boosted: r.boosted },
       reporter: { profileId: r.reporter_profile_id, displayName: r.reporter_name, dismissedBefore: r.dismissed_before },
     }));
   });

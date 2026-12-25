@@ -274,6 +274,9 @@ Server side (3a). The rules live in `drizzle/0007_requests_and_privacy.sql`; the
 - **Discovery.**
   - `GET /api/v1/discover` filters on the server and lists newest first, 20 per page with a cursor. Filters: gender,
     age range, country, religion, marital status, height range, and caste (consenting profiles only).
+  - Boosts (pricing v1.1): in the default sort, up to 3 labelled places at the top of each page, for boosted profiles
+    that match the filters. A random seed orders them; the seed and those already shown travel in the cursor, so no
+    profile comes twice in one list. Other sorts ignore Boosts.
   - `GET /api/v1/discover/:id?as=<profile>` returns one profile, plus where the acting profile stands with it.
   - Members get an allowlist (`src/lib/member-view.ts`): age, never the date of birth; caste only with consent; parents'
     names only after both accept (owner decision); contact details only through `app.can_view_private`.
@@ -363,6 +366,11 @@ Server side (4a). The rules live in `drizzle/0009_payment_rules.sql`; the routes
 - **Renewal grace (owner decision).** After the end, access continues for up to 72 hours while a *renewal* receipt sent
   before the end waits for review (in review or held). Approved in that time, the new term counts from the old end. A
   rejection ends access at once and the member sees the reason.
+- **Boosts (pricing v1.1, `drizzle/0051_boost_rules.sql`).** 168 hours, paid for or included in a Premium plan
+  (`profile_promotion.source`). One runs and one waits; an open Boost payment keeps a place, so approval never refuses a
+  paid Boost. The member starts included ones, before the plan ends. The clock runs while the profile is paused. An upheld
+  report or "engaged or married" ends them; time lost to a moderation that staff undo is given back. The rule
+  `boost_enabled` stops new sales only.
 - **Refunds and disputes (section 9).** Only for a duplicate payment, a mistaken payment or a failure on our side. The
   owner decides whether the plan that payment bought ends now. Disputes and suspensions use a manual revoke with a
   reason; the owner can also grant a plan without a payment, with a reason.

@@ -127,7 +127,9 @@ export function notificationEmail(
       }
       return send('email.paymentApproved.subject', [say('email.paymentApproved.matched'), say('email.paymentApproved.unlocked')]);
     case 'boost_approved':
-      return send('email.boostApproved.subject', [say('email.boostApproved.body')]);
+      return payload.waiting === true
+        ? send('email.boostApproved.waitingSubject', [say('email.boostApproved.waiting', { startsAt: when(payload.startsAt) })])
+        : send('email.boostApproved.subject', [say('email.boostApproved.body')]);
     case 'ownership_approved':
       return send('email.ownershipApproved.subject', [say('email.ownershipApproved.body'), say('email.ownershipApproved.next')]);
     case 'share_requested':

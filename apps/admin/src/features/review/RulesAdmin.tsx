@@ -7,13 +7,24 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { TextAreaField, TextField } from '@/components/form/fields';
+import { SelectField, TextAreaField, TextField } from '@/components/form/fields';
 import { Button } from '@/components/ui/button';
 import { formatWhen } from '@/lib/format';
 import { Card, Loading, Notice } from '@admin/components/shell';
 import { errorMessage, put } from '@admin/lib/api';
-import { keys, useSettings, type RuleSetting } from '@admin/lib/queries';
+import { keys, useSettings, type RuleChange, type RuleSetting } from '@admin/lib/queries';
 import { queryClient } from '@admin/lib/query-client';
+
+const ON_OFF = [
+  { value: '1', label: 'On' },
+  { value: '0', label: 'Off' },
+];
+
+/** "7 → 10", or "On → Off". */
+function changeWords(settings: RuleSetting[], change: RuleChange): string {
+  const words = (value: number | null) => (value !== null && settings.find((s) => s.key === change.key)?.onOff ? (value === 1 ? 'On' : 'Off') : String(value));
+  return `${words(change.before)} → ${words(change.after)}`;
+}
 
 export function RulesAdmin() {
   const settings = useSettings();
@@ -37,7 +48,7 @@ export function RulesAdmin() {
           <ul className="text-sm">
             {settings.data.changes.map((change, index) => (
               <li key={`${change.at}-${index}`}>
-                {formatWhen(change.at)} · <strong>{labels.get(change.key) ?? change.key}</strong>: {change.before} → {change.after}
+                {formatWhen(change.at)} · <strong>{labels.get(change.key) ?? change.key}</strong>: {changeWords(settings.data.settings, change)}
                 {change.by ? ` · ${change.by}` : ''}
                 {change.reason ? ` · “${change.reason}”` : ''}
               </li>
@@ -49,6 +60,9 @@ export function RulesAdmin() {
   );
 }
 
+/** A rule's value in words: "7 days", or On / Off. */
+const inWords = (setting: RuleSetting, value: number) => (setting.onOff ? (value === 1 ? 'On' : 'Off') : `${value} ${setting.unit}`);
+
 function RuleCard({ setting }: { setting: RuleSetting }) {
   const [value, setValue] = useState(String(setting.value));
   const [reason, setReason] = useState('');
@@ -58,7 +72,7 @@ function RuleCard({ setting }: { setting: RuleSetting }) {
   const save = useMutation({
     mutationFn: () => put(`/settings/${setting.key}`, { value: number, reason: reason.trim() }),
     onSuccess: async () => {
-      toast.success(`${setting.label}: now ${number} ${setting.unit}.`);
+      toast.success(`${setting.label}: now ${inWords(setting, number)}.`);
       setReason('');
       await queryClient.invalidateQueries({ queryKey: keys.settings });
     },
@@ -69,21 +83,25 @@ function RuleCard({ setting }: { setting: RuleSetting }) {
       <h3>{setting.label}</h3>
       <p>{setting.help}</p>
       <p className="mt-1 text-sm">
-        Now <strong>{setting.value} {setting.unit}</strong>
-        {setting.value !== setting.default ? ` (decided: ${setting.default})` : ' (as decided)'}
+        Now <strong>{inWords(setting, setting.value)}</strong>
+        {setting.value !== setting.default ? ` (decided: ${setting.onOff ? inWords(setting, setting.default) : setting.default})` : ' (as decided)'}
         {setting.updatedBy && setting.updatedAt ? ` · changed by ${setting.updatedBy}, ${formatWhen(setting.updatedAt)}` : ''}
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[160px_1fr]">
-        <TextField
-          label={`New value (${setting.min}–${setting.max})`}
-          type="number"
-          inputMode="numeric"
-          min={setting.min}
-          max={setting.max}
-          value={value}
-          onChange={setValue}
-          error={value !== '' && !valid ? `From ${setting.min} to ${setting.max}.` : undefined}
-        />
+        {setting.onOff ? (
+          <SelectField label="New value" value={value} onChange={setValue} options={ON_OFF} />
+        ) : (
+          <TextField
+            label={`New value (${setting.min}–${setting.max})`}
+            type="number"
+            inputMode="numeric"
+            min={setting.min}
+            max={setting.max}
+            value={value}
+            onChange={setValue}
+            error={value !== '' && !valid ? `From ${setting.min} to ${setting.max}.` : undefined}
+          />
+        )}
         <TextAreaField label="Reason (kept in the audit trail)" rows={2} maxLength={300} value={reason} onChange={setReason} />
       </div>
       {save.isError && <Notice tone="error">{errorMessage(save.error)}</Notice>}
@@ -93,7 +111,7 @@ function RuleCard({ setting }: { setting: RuleSetting }) {
         </Button>
         {setting.value !== setting.default && (
           <Button variant="outline" className="h-11" onClick={() => setValue(String(setting.default))}>
-            Back to the decided {setting.default}
+            Back to the decided {setting.onOff ? inWords(setting, setting.default) : setting.default}
           </Button>
         )}
       </div>

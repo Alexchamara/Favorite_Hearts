@@ -2,7 +2,7 @@
  * Response shapes of the API (/api/v1). The API annotates its responses with these types and the
  * member app reads them, so both sides compile against one contract. Dates arrive as ISO strings.
  */
-import type { BOOST_BLOCKS, PLAN_BLOCK_REASONS, PLAN_CHANGE_KINDS } from './billing.ts';
+import type { BOOST_BLOCKS, INCLUDED_BOOST_BLOCKS, PLAN_BLOCK_REASONS, PLAN_CHANGE_KINDS } from './billing.ts';
 import type {
   CONTACT_KINDS,
   CONTACT_PERSONS,
@@ -21,6 +21,8 @@ import type {
   PAYMENT_PRODUCTS,
   PAYMENT_STATUSES,
   PLAN_TIERS,
+  BOOST_SOURCES,
+  PROMOTION_END_REASONS,
   PROMOTION_KINDS,
   PROFILE_MANAGEMENT,
   PROFILE_STATUSES,
@@ -383,6 +385,8 @@ export type PlanUsage = {
   renewal: WaitingRenewal | null;
   daily: { used: number; cap: number } | null;
   monthly: { used: number; cap: number } | null;
+  /** When the profile's last Boost ends (the one that runs, or the one behind it): pausing and marking engaged warn with it. */
+  boostEndsAt: ApiDate | null;
 };
 
 export type StaffReportItem = {
@@ -391,7 +395,7 @@ export type StaffReportItem = {
   detail: string | null;
   status: (typeof REPORT_STATUSES)[number];
   createdAt: ApiDate;
-  target: { profileId: string | null; displayName: string | null; photoId: string | null; hidden: boolean };
+  target: { profileId: string | null; displayName: string | null; photoId: string | null; hidden: boolean; boosted: boolean };
   reporter: { profileId: string | null; displayName: string | null; dismissedBefore: number };
 };
 
@@ -530,7 +534,26 @@ export type OwnershipOverview = {
 };
 
 /** A promotion's dates (owner, 2 Dec 2026). */
-export type PromotionView = { id: string; kind: (typeof PROMOTION_KINDS)[number]; startsAt: ApiDate; endsAt: ApiDate };
+export type PromotionView = {
+  id: string;
+  kind: (typeof PROMOTION_KINDS)[number];
+  /** A Boost: paid for, or included in the plan. Null for Featured. */
+  source: (typeof BOOST_SOURCES)[number] | null;
+  startsAt: ApiDate;
+  endsAt: ApiDate;
+};
+
+/** The Boosts the plan term in force includes (pricing v1.1). */
+export type IncludedBoosts = {
+  total: number;
+  left: number;
+  /** The end of the plan term: one not started by then is lost. */
+  useBy: ApiDate;
+  /** When one started now would run from: now, or the end of the Boost that runs. */
+  startsAt: ApiDate;
+  /** Why one cannot start now; null when it can. */
+  blocked: (typeof INCLUDED_BOOST_BLOCKS)[number] | null;
+};
 
 /** The owner's product prices and the promotions running now (admin site). */
 export type ProductPriceView = {
@@ -551,8 +574,10 @@ export type BoostOverview = {
   prices: { currency: Currency; amountMinor: number; durationHours: number }[];
   /** Why it cannot be bought now; null when it can. */
   blocked: (typeof BOOST_BLOCKS)[number] | null;
-  /** Running or about to run (a Boost bought during another starts when that one ends). */
+  /** The one that runs, then the one that waits for it to end. */
   promotions: PromotionView[];
+  /** Null when the profile has no plan in force, or one that includes none. */
+  included: IncludedBoosts | null;
   openPayment: PaymentView | null;
 };
 
@@ -608,7 +633,7 @@ export type OwnerPaymentItem = {
   /** What it buys (owner, 2 Dec 2026); a Boost has its hours and, once approved, its dates. */
   product: (typeof PAYMENT_PRODUCTS)[number];
   durationHours: number | null;
-  promotion: { startsAt: ApiDate; endsAt: ApiDate; endedAt: ApiDate | null } | null;
+  promotion: { startsAt: ApiDate; endsAt: ApiDate; endedAt: ApiDate | null; endReason: (typeof PROMOTION_END_REASONS)[number] | null } | null;
   reference: string;
   status: PaymentStatus;
   createdAt: ApiDate;
@@ -663,6 +688,8 @@ export type OwnerPaymentDetail = OwnerPaymentItem & {
   proofs: { id: string; uploadedAt: ApiDate }[];
   /** Recomputed now: approval re-checks the plan rules because time may have passed. Null for a Boost or ownership. */
   changeNow: PlanChange | null;
+  /** A Boost waiting for approval: when it would start, and whether members can see the profile now. */
+  boostNow: { startsAt: ApiDate; hidden: 'paused' | 'reports' | null } | null;
   entitlements: EntitlementView[];
   history: AuditView[];
 };

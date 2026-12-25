@@ -13,6 +13,7 @@ The owner's "Approved Specification v1.1" and six answers. **This section overri
 - **Renewal** starts when the current term ends. Both Premium plans are one tier.
 - **Renewal grace:** paid access continues for up to 72 hours after expiry while a renewal receipt sent before expiry is in review. Rejection ends it at once. After 72 hours access stops until approval.
 - **Featured** stays free, needs no plan, and is separate from Boost. Neither promises views, interests or connections.
+- **Boosts:** 1 active and 1 waiting. Up to 3 labelled places on a Discover page, default sort only, in fair rotation. The member starts included Boosts before the plan ends. Time runs while paused. An upheld report or engaged/married ends them; wrongful moderation gives the time back. The owner can switch sales off.
 - **Takeover is free** in every country (replaces the ownership fee of 2 Dec 2026). The candidate completes the identity and account checks first. Plan time and unused included boosts stay with the profile.
 - **Sorting:** the five orders that need no score. No scores or percentages, and no new order without the owner's approval.
 - **Residence** is declared at registration and confirmed by the owner at the first payment review. Sri Lanka pays LKR, everywhere else USD. Members cannot switch; a change goes to manual review.

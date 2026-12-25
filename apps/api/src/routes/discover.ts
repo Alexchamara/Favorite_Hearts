@@ -4,10 +4,11 @@
  * Filtering happens here, on the server; members never receive a profile they may not see, nor a field
  * outside the member allowlist. Parents' names and contact details appear only after both accept.
  */
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, notInArray, sql, type SQL } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { actingProfileSchema, DISCOVER_PAGE_SIZE, DISCOVER_SORTS, discoverQuerySchema, type DiscoverPage, type DiscoverSort, type MemberProfileView, type RelationView } from '@fh/shared';
+import { actingProfileSchema, BOOST_SLOTS, DEFAULT_DISCOVER_SORT, DISCOVER_PAGE_SIZE, DISCOVER_SORTS, discoverQuerySchema, type DiscoverPage, type DiscoverQuery, type DiscoverSort, type MemberCard, type MemberProfileView, type RelationView } from '@fh/shared';
 import { connection, interest } from '../db/schema/connections.ts';
 import { profile } from '../db/schema/members.ts';
 import { fail, isoDate, parse, withActor, type AppEnv, type Tx } from '../http.ts';
@@ -31,11 +32,23 @@ const SORT_KEYS: Record<DiscoverSort, { key: SQL; cast: string; dir: 'asc' | 'de
   district: { key: sql`coalesce(lower(${profile.region}), '~')`, cast: 'text', dir: 'asc' },
 };
 
-/** Boosted profiles come first (owner, 2 Dec 2026): 0 for a Boost running now, 1 otherwise. The cursor carries it. */
-const RANK = sql<number>`(case when app.is_boosted(${profile.id}) then 0 else 1 end)`;
-
-const cursorSchema = z.object({ s: z.enum(DISCOVER_SORTS), r: z.union([z.literal(0), z.literal(1)]), k: z.string().max(200), id: z.uuid() });
-const encodeCursor = (s: DiscoverSort, r: number, k: string, id: string) => Buffer.from(JSON.stringify({ s, r, k, id })).toString('base64url');
+/**
+ * Boosts (pricing v1.1). In the default sort a page opens with up to three boosted profiles that match the filters; the
+ * other sorts take no notice of them. Each list draws its own seed, which orders the boosted profiles, so over many
+ * lists every one of them comes first equally often. The cursor keeps the seed and who was shown (`b`): a boosted
+ * profile appears once in a list, in a slot or, if its place in the sort comes up sooner, there like any other. After
+ * MAX_SHOWN slots a list has no more, which keeps the cursor short.
+ */
+const MAX_SHOWN = 60;
+const cursorSchema = z.object({
+  s: z.enum(DISCOVER_SORTS),
+  k: z.string().max(200),
+  id: z.uuid(),
+  seed: z.uuid(),
+  b: z.array(z.uuid()).max(MAX_SHOWN),
+});
+type Cursor = z.infer<typeof cursorSchema>;
+const encodeCursor = (cursor: Cursor) => Buffer.from(JSON.stringify(cursor)).toString('base64url');
 function decodeCursor(value: string, sort: DiscoverSort) {
   try {
     const cursor = cursorSchema.parse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
@@ -48,6 +61,9 @@ function decodeCursor(value: string, sort: DiscoverSort) {
 
 /** A search term inside LIKE, with % and _ taken literally. */
 const likeTerm = (text: string) => `%${text.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+
+/** Whether the list is shown under the Featured carousel: without a search or filter (the app hides it with one). */
+const isWholeList = ({ sort: _sort, cursor: _cursor, ...filters }: DiscoverQuery) => Object.values(filters).every((value) => value === undefined);
 
 discover.get('/', async (c) => {
   const q = parse(discoverQuerySchema, c.req.query());
@@ -85,33 +101,51 @@ discover.get('/', async (c) => {
       q.relocation ? eq(profile.relocation, q.relocation) : undefined,
       q.languages?.length ? sql`${profile.languages} && ${sql`ARRAY[${sql.join(q.languages.map((l) => sql`${l}`), sql`, `)}]::text[]`}` : undefined,
       q.selfieVerified ? sql`app.selfie_verified(${profile.id})` : undefined,
+      // A Featured profile is in the carousel above this list, so not in the list as well.
+      isWholeList(q) ? sql`${profile.id} not in (select app.featured_profiles())` : undefined,
     ];
-    const sort: DiscoverSort = q.sort ?? 'newest';
+    const sort: DiscoverSort = q.sort ?? DEFAULT_DISCOVER_SORT;
     const { key, cast, dir } = SORT_KEYS[sort];
-    if (q.cursor) {
-      const after = decodeCursor(q.cursor, sort);
-      const within =
+    const after = q.cursor ? decodeCursor(q.cursor, sort) : null;
+    if (after) {
+      // Also for the slots: who comes earlier in the sort was on an earlier page.
+      where.push(
         dir === 'desc'
           ? sql`(${key}, ${profile.id}) < (${after.k}::${sql.raw(cast)}, ${after.id}::uuid)`
-          : sql`(${key}, ${profile.id}) > (${after.k}::${sql.raw(cast)}, ${after.id}::uuid)`;
-      where.push(sql`(${RANK} > ${after.r} or (${RANK} = ${after.r} and ${within}))`);
+          : sql`(${key}, ${profile.id}) > (${after.k}::${sql.raw(cast)}, ${after.id}::uuid)`,
+      );
+      if (after.b.length > 0) where.push(notInArray(profile.id, after.b));
     }
+    const seed = after?.seed ?? randomUUID();
+    const slots = sort === DEFAULT_DISCOVER_SORT ? Math.min(BOOST_SLOTS, MAX_SHOWN - (after?.b.length ?? 0)) : 0;
+    const boosted =
+      slots > 0
+        ? await tx
+            .select(cardColumns)
+            .from(profile)
+            .where(and(...where, sql`${profile.id} in (select app.boosted_profiles())`))
+            .orderBy(sql`md5(${seed}::text || ${profile.id}::text)`)
+            .limit(slots)
+        : [];
+    if (boosted.length > 0) where.push(notInArray(profile.id, boosted.map((row) => row.id)));
+    const places = DISCOVER_PAGE_SIZE - boosted.length;
     const found = await tx
-      .select({ ...cardColumns, rank: RANK, sortKey: sql<string | null>`(${key})::text` })
+      .select({ ...cardColumns, sortKey: sql<string | null>`(${key})::text` })
       .from(profile)
       .where(and(...where))
-      .orderBy(
-        sql`${RANK}`,
-        dir === 'desc' ? sql`${key} desc nulls last` : sql`${key} asc nulls last`,
-        dir === 'desc' ? desc(profile.id) : asc(profile.id),
-      )
-      .limit(DISCOVER_PAGE_SIZE + 1);
-    const more = found.length > DISCOVER_PAGE_SIZE;
-    const shown = found.slice(0, DISCOVER_PAGE_SIZE);
+      .orderBy(dir === 'desc' ? sql`${key} desc nulls last` : sql`${key} asc nulls last`, dir === 'desc' ? desc(profile.id) : asc(profile.id))
+      .limit(places + 1);
+    const shown = found.slice(0, places);
     const last = shown.at(-1);
+    // The label belongs to the slots: a boosted profile in its ordinary place looks like any other.
+    const tiered = (cards: MemberCard[], inSlot: boolean) =>
+      cards.map((card): MemberCard => (inSlot ? { ...card, tier: 'boosted' } : card.tier === 'boosted' ? { ...card, tier: 'standard' } : card));
     return {
-      profiles: await memberCards(c, tx, shown),
-      nextCursor: more && last?.sortKey ? encodeCursor(sort, Number(last.rank), last.sortKey, last.id) : null,
+      profiles: [...tiered(await memberCards(c, tx, boosted), true), ...tiered(await memberCards(c, tx, shown), false)],
+      nextCursor:
+        found.length > places && last?.sortKey
+          ? encodeCursor({ s: sort, k: last.sortKey, id: last.id, seed, b: [...(after?.b ?? []), ...boosted.map((row) => row.id)] })
+          : null,
     };
   });
   return c.json(page);

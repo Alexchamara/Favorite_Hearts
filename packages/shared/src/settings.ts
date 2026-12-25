@@ -22,6 +22,8 @@ type Setting = {
   textVar?: string;
   /** Which owner decision it comes from. */
   source: string;
+  /** On (1) or off (0): the Rules screen shows a choice instead of a number. */
+  onOff?: true;
 };
 
 export const PLATFORM_SETTINGS = {
@@ -102,6 +104,16 @@ export const PLATFORM_SETTINGS = {
     unit: 'days',
     source: 'Owner, 2 Dec 2026',
   },
+  boost_enabled: {
+    label: 'Sell Boosts',
+    help: 'Off: nobody can order a Boost. Orders already made can still be paid and approved, Boosts that run or wait continue, and members can still start the Boosts included in their plan.',
+    min: 0,
+    max: 1,
+    default: 1,
+    unit: '',
+    source: 'Pricing v1.1, 24 Dec 2026',
+    onOff: true,
+  },
 } as const satisfies Record<string, Setting>;
 
 export type SettingKey = keyof typeof PLATFORM_SETTINGS;
@@ -114,6 +126,7 @@ export function settingProblem(key: string, value: unknown): string | null {
   if (!(key in PLATFORM_SETTINGS)) return 'Unknown rule.';
   const setting = PLATFORM_SETTINGS[key as SettingKey];
   if (typeof value !== 'number' || !Number.isInteger(value)) return 'Enter a whole number.';
+  if ('onOff' in setting && value !== 0 && value !== 1) return 'On or off.';
   if (value < setting.min || value > setting.max) return `Between ${setting.min} and ${setting.max} ${setting.unit}.`;
   return null;
 }

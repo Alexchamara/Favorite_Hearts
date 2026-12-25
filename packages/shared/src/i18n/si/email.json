@@ -34,6 +34,8 @@
   "email.renewalApproved.until": "",
   "email.boostApproved.subject": "",
   "email.boostApproved.body": "",
+  "email.boostApproved.waitingSubject": "",
+  "email.boostApproved.waiting": "",
   "email.ownershipApproved.subject": "",
   "email.ownershipApproved.body": "",
   "email.ownershipApproved.next": "",

@@ -88,8 +88,15 @@ export const productPriceSchema = z
   .strict();
 export const featureProfileSchema = z.object({ days: z.number().int().min(1).max(30).optional() }).strict();
 
-/** Why a Boost cannot be bought now (app.boost_blocked). */
-export const BOOST_BLOCKS = ['not_published', 'not_verified', 'already_boosted'] as const;
+/** Starting a Boost the plan includes (pricing v1.1); `left` is how many the member saw left, so a second click cannot use another. */
+export const startIncludedBoostSchema = z.object({ left: z.number().int().min(1).max(20) }).strict();
+
+/** Pricing v1.1: every included Boost runs exactly this long. A paid one runs the hours it was quoted. */
+export const INCLUDED_BOOST_HOURS = 168;
+/** Why a Boost cannot be added now (app.boost_blocked); buying one can also be switched off by the owner. */
+const BOOST_ELIGIBILITY = ['not_published', 'hidden', 'not_verified', 'queue_full'] as const;
+export const BOOST_BLOCKS = [...BOOST_ELIGIBILITY, 'sales_off'] as const;
+export const INCLUDED_BOOST_BLOCKS = [...BOOST_ELIGIBILITY, 'none_left', 'after_plan'] as const;
 
 // --- Owner: plans and prices -------------------------------------------------------------------------------
 

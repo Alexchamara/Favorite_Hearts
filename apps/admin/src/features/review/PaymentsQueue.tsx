@@ -55,7 +55,8 @@ const consequenceLabels: Record<(typeof REFUND_CONSEQUENCES)[number], string> = 
 
 const approveLabels: Record<OwnerPaymentItem['product'], string> = {
   plan: 'Approve and start the plan',
-  boost: 'Approve and start the Boost',
+  // It starts now, or waits for the one that runs: the line above the button says which.
+  boost: 'Approve the Boost',
   ownership: 'Approve and hand over the profile',
 };
 
@@ -82,8 +83,21 @@ function changeEffect({ kind, startsAt, lostDays, lostValues }: PlanChange): str
   return 'The plan starts now.';
 }
 
+/** Why a Boost ended early. */
+const END_REASONS = {
+  owner: 'by the owner',
+  refund: 'refunded',
+  engaged_or_married: 'marked engaged or married',
+  violation: 'a report was upheld',
+  plan_ended: 'its plan ended',
+} as const;
+
 function approvedText(item: OwnerPaymentItem, endsAt: string, startsAt: string): string {
-  if (item.product === 'boost') return `Approved. The Boost runs until ${formatWhen(endsAt)}.`;
+  if (item.product === 'boost') {
+    return new Date(startsAt) > new Date()
+      ? `Approved. The Boost waits: it runs from ${formatWhen(startsAt)} to ${formatWhen(endsAt)}.`
+      : `Approved. The Boost runs until ${formatWhen(endsAt)}.`;
+  }
   if (item.product === 'ownership') return 'Approved. The candidate now runs the profile.';
   return new Date(startsAt) > new Date()
     ? `Approved. The renewal waits: it runs from ${formatWhen(startsAt)} to ${formatWhen(endsAt)}.`
@@ -250,7 +264,7 @@ function PaymentDetail({ id }: { id: string }) {
             <Row label="Buys">
               {productLabel(item)}
               {item.promotion &&
-                ` · runs ${formatWhen(item.promotion.startsAt)} to ${formatWhen(item.promotion.endsAt)}${item.promotion.endedAt ? ` (ended ${formatWhen(item.promotion.endedAt)})` : ''}`}
+                ` · runs ${formatWhen(item.promotion.startsAt)} to ${formatWhen(item.promotion.endsAt)}${item.promotion.endedAt ? ` (ended ${formatWhen(item.promotion.endedAt)}${item.promotion.endReason ? `: ${END_REASONS[item.promotion.endReason]}` : ''})` : ''}`}
             </Row>
           )}
           <Row label="Paid by">{channelLabels[item.channel]}</Row>
@@ -451,9 +465,16 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
         {item.product !== 'plan' && (
           <p className="text-sm text-muted-foreground">
             {item.product === 'boost'
-              ? `The Boost starts now and runs for ${item.durationHours ?? '?'} hours.`
+              ? `${item.boostNow && new Date(item.boostNow.startsAt) > new Date() ? `The Boost waits for the one that runs, and starts on ${formatWhen(item.boostNow.startsAt)}` : 'The Boost starts now'}. It runs for ${item.durationHours ?? '?'} hours.`
               : 'The profile passes to its candidate now and keeps its plan time. It stays hidden until they publish it.'}
           </p>
+        )}
+        {item.boostNow?.hidden && (
+          <Notice tone="warning" title="Members cannot see this profile now">
+            {item.boostNow.hidden === 'reports'
+              ? 'It is hidden by reports. Decide them first: if a report is upheld, its Boosts end; if the profile is shown again, the Boost gets the hidden time back.'
+              : 'The member paused it. The Boost’s time runs all the same.'}
+          </Notice>
         )}
         <Button type="submit" className="h-11 self-start" disabled={blocked || !found || settlement.trim().length < 3 || approve.isPending}>
           {approve.isPending ? 'Approving…' : item.changeNow?.kind === 'renewal' ? 'Approve the renewal' : approveLabels[item.product]}

@@ -106,11 +106,16 @@ const RAISED: Record<string, Answer> = {
   payment_residence_currency: [409, 'RESIDENCE_CURRENCY', 'api.staff.residenceCurrency'],
   payment_profile_not_published: [409, 'PROFILE_NOT_PUBLISHED', 'api.rule.paymentPublishFirst'],
   payment_already_open: [409, 'PAYMENT_OPEN', 'api.rule.paymentOpen'],
-  // Boost and Featured (drizzle/0032_spec_product_rules.sql, owner 2 Dec 2026).
+  // Boost and Featured (drizzle/0032_spec_product_rules.sql, owner 2 Dec 2026; 0051_boost_rules.sql, pricing v1.1).
   product_unavailable: [409, 'PRODUCT_UNAVAILABLE', 'api.rule.productUnavailable'],
   boost_not_published: [409, 'BOOST_NOT_PUBLISHED', 'api.rule.boostNotPublished'],
   boost_not_verified: [409, 'BOOST_NOT_VERIFIED', 'api.rule.boostNotVerified'],
-  boost_already_boosted: [409, 'ALREADY_BOOSTED', 'api.rule.alreadyBoosted'],
+  boost_hidden: [409, 'BOOST_HIDDEN', 'api.rule.boostHidden'],
+  boost_queue_full: [409, 'BOOST_QUEUE_FULL', 'api.rule.boostQueueFull'],
+  boost_sales_off: [409, 'BOOST_SALES_OFF', 'api.rule.boostSalesOff'],
+  boost_none_left: [409, 'BOOST_NONE_LEFT', 'api.rule.boostNoneLeft'],
+  boost_after_plan: [409, 'BOOST_AFTER_PLAN', 'api.rule.boostAfterPlan'],
+  boost_changed: [409, 'BOOST_CHANGED', 'api.rule.boostChanged'],
   // Ownership requests (drizzle/0034_spec_ownership_rules.sql).
   ownership_request_needed: [409, 'OWNERSHIP_REQUEST_NEEDED', 'api.rule.ownershipRequestNeeded'],
   ownership_not_needed: [409, 'OWNERSHIP_NOT_NEEDED', 'api.rule.ownershipNotNeeded'],

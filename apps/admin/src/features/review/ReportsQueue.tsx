@@ -154,6 +154,11 @@ function ReportDetail({ item }: { item: StaffReportItem }) {
         <div className="mt-6 flex flex-col gap-4">
           {decide.isError && <Notice tone="error">{errorMessage(decide.error)}</Notice>}
           <TextAreaField label="Note for the record (optional; never shown to members)" rows={3} maxLength={1000} value={note} onChange={setNote} />
+          {item.target.boosted && (
+            <Notice tone="warning" title="This profile has a Boost">
+              Upholding ends it, with no refund. Dismissing gives back the time the profile was hidden.
+            </Notice>
+          )}
           <div className="flex flex-wrap gap-3">
             <Button className="h-11" disabled={decide.isPending} onClick={() => decide.mutate('upheld')}>
               Uphold: keep it hidden

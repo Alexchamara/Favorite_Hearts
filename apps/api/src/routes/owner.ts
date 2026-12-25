@@ -306,6 +306,17 @@ owner.get('/payments/:id', async (c) => {
     if (item.product === 'plan' && item.profile.id && ['awaiting_proof', 'pending_review', 'held'].includes(item.status)) {
       changeNow = await planChange(tx, item.profile.id, item.plan.id!, id);
     }
+    let boostNow: OwnerPaymentDetail['boostNow'] = null;
+    if (item.product === 'boost' && item.profile.id && ['awaiting_proof', 'pending_review', 'held'].includes(item.status)) {
+      const [row] = rows<{ starts_at: string; hidden: 'paused' | 'reports' | null }>(
+        await tx.execute(sql`
+          select coalesce((select max(ends_at) from profile_promotion
+                           where profile_id = p.id and kind = 'boost' and ended_at is null and ends_at > now()), now()) as starts_at,
+                 case when p.moderation_hidden_at is not null then 'reports' when p.status = 'paused' then 'paused' end as hidden
+          from profile p where p.id = ${item.profile.id}`),
+      );
+      if (row) boostNow = { startsAt: new Date(row.starts_at).toISOString(), hidden: row.hidden };
+    }
     const history = await tx
       .select({ action: auditEvent.action, actorRole: auditEvent.actorRole, reason: auditEvent.reason, createdAt: auditEvent.createdAt })
       .from(auditEvent)
@@ -315,6 +326,7 @@ owner.get('/payments/:id', async (c) => {
       ...item,
       proofs,
       changeNow,
+      boostNow,
       entitlements: item.profile.id ? (await entitlementHistory(tx, item.profile.id)).filter((e) => e.paymentId === id) : [],
       history,
     };
@@ -568,10 +580,11 @@ owner.get('/promotions', async (c) => {
       .leftJoin(profile, eq(profile.id, profilePromotion.profileId))
       .leftJoin(paymentSubmission, eq(paymentSubmission.id, profilePromotion.paymentSubmissionId))
       .where(and(isNull(profilePromotion.endedAt), gt(profilePromotion.endsAt, new Date())))
-      .orderBy(profilePromotion.kind, profilePromotion.endsAt);
+      .orderBy(profilePromotion.kind, profilePromotion.startsAt);
     return found.map(({ promotion: p, displayName, reference }) => ({
       id: p.id,
       kind: p.kind,
+      source: p.source,
       startsAt: p.startsAt.toISOString(),
       endsAt: p.endsAt.toISOString(),
       profileId: p.profileId,

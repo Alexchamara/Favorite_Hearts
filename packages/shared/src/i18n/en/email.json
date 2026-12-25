@@ -34,6 +34,8 @@
   "email.renewalApproved.until": "It runs until {endsAt}. No days of your current term are lost.",
   "email.boostApproved.subject": "Your Boost is on",
   "email.boostApproved.body": "We matched your payment {reference}. {profile} is boosted in Discover until {endsAt}.",
+  "email.boostApproved.waitingSubject": "Your Boost is confirmed",
+  "email.boostApproved.waiting": "We matched your payment {reference}. {profile} already has a Boost, so this one starts when that one ends, on {startsAt}, and runs until {endsAt}.",
   "email.ownershipApproved.subject": "Your profile is yours now",
   "email.ownershipApproved.body": "We matched your payment {reference}. You now run {profile} yourself, and its plan time stays with it.",
   "email.ownershipApproved.next": "The profile stays hidden until you publish it again from your profile page.",

@@ -170,7 +170,7 @@ describe('discovery (owner decision 12 Nov 2026: every signed-in member browses;
     rejected(await amal.client.get('/api/v1/discover?sort=shared_values'), 400, 'VALIDATION');
     rejected(await amal.client.get('/api/v1/discover?countries=sri'), 400, 'VALIDATION');
     // A page cursor belongs to its sort.
-    const nameCursor = Buffer.from(JSON.stringify({ s: 'name', r: 1, k: 'bina', id: bina.profileId })).toString('base64url');
+    const nameCursor = Buffer.from(JSON.stringify({ s: 'name', k: 'bina', id: bina.profileId, seed: bina.profileId, b: [] })).toString('base64url');
     assert.deepEqual(await discoverIds(amal, `?sort=name&cursor=${nameCursor}`), [chathu, esha, fara].map((m) => m.profileId));
     rejected(await amal.client.get(`/api/v1/discover?sort=newest&cursor=${nameCursor}`), 400, 'VALIDATION');
   });

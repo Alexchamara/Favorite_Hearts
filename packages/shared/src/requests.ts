@@ -28,6 +28,9 @@ export const REQUEST_COOLDOWN_DAYS = 7;
  */
 export const SHARING_POLICY_VERSION = 'sharing-v4';
 export const DISCOVER_PAGE_SIZE = 20;
+/** Pricing v1.1: at most this many labelled Boosts at the top of a page, in the default sort only. */
+export const BOOST_SLOTS = 3;
+export const DEFAULT_DISCOVER_SORT = 'newest';
 /**
  * A profile without an active plan saves up to this many profiles to its shortlist (pricing v1.1, 24 Dec 2026; was 20).
  * Each plan has its own limit. Saved ones above a limit stay when a plan ends, but no new ones until under it again.
@@ -86,7 +89,8 @@ export const discoverQuerySchema = z
     relocation: z.enum(RELOCATION_PREFERENCES, { error: 'validation.chooseOption' }).optional(),
     languages: list(z.enum(SPOKEN_LANGUAGES, { error: 'validation.chooseOption' }), 10).optional(),
     selfieVerified: z.enum(['1']).optional(),
-    cursor: z.string().max(400).optional(),
+    // It names the Boosts already shown (routes/discover.ts), so it grows by up to three a page.
+    cursor: z.string().max(4000).optional(),
   })
   .refine((q) => q.ageMin === undefined || q.ageMax === undefined || q.ageMin <= q.ageMax, {
     path: ['ageMax'],

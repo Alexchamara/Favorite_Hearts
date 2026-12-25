@@ -95,8 +95,6 @@ export default function BrowsePage() {
 
   const error = discover.error instanceof ApiError ? discover.error : null;
   const cards = discover.data?.pages.flatMap((page) => page.profiles) ?? [];
-  const boosted = cards.filter((card) => card.tier === 'boosted');
-  const standard = cards.filter((card) => card.tier !== 'boosted');
   const cardFor = (card: MemberCard) => (
     <DiscoverCard
       key={card.id}
@@ -208,14 +206,23 @@ export default function BrowsePage() {
               </div>
             ) : (
               <>
-                {boosted.length > 0 && (
-                  <>
-                    <h3 className="m-feed-heading">{t('browse.boosted')}</h3>
-                    <div className="m-profile-grid">{boosted.map(cardFor)}</div>
-                    {standard.length > 0 && <h3 className="m-feed-heading">{t('browse.everyone')}</h3>}
-                  </>
-                )}
-                <div className="m-profile-grid">{standard.map(cardFor)}</div>
+                {/* Each page opens with its own Boosts, at most three (pricing v1.1), so what is already on screen never moves. */}
+                {discover.data.pages.map((page, index) => {
+                  const boosted = page.profiles.filter((card) => card.tier === 'boosted');
+                  const others = page.profiles.filter((card) => card.tier !== 'boosted');
+                  return (
+                    <div key={index} className="m-feed-page">
+                      {boosted.length > 0 && (
+                        <>
+                          <h3 className="m-feed-heading">{t('browse.boosted')}</h3>
+                          <div className="m-profile-grid">{boosted.map(cardFor)}</div>
+                          {others.length > 0 && <h3 className="m-feed-heading">{t('browse.everyone')}</h3>}
+                        </>
+                      )}
+                      {others.length > 0 && <div className="m-profile-grid">{others.map(cardFor)}</div>}
+                    </div>
+                  );
+                })}
                 {discover.hasNextPage && (
                   <button type="button" className="m-btn m-secondary mx-auto mt-6 flex" disabled={discover.isFetchingNextPage} onClick={() => discover.fetchNextPage()}>
                     {discover.isFetchingNextPage ? t('common.loading') : t('browse.more')}

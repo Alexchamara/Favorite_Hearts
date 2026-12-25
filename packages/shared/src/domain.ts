@@ -155,6 +155,10 @@ export const PAYMENT_STATUSES = ['awaiting_proof', 'pending_review', 'approved',
 export const PAYMENT_PRODUCTS = ['plan', 'boost', 'ownership'] as const;
 /** Paid Boost, or Featured chosen by the owner for 7 days (owner, 2 Dec 2026). */
 export const PROMOTION_KINDS = ['boost', 'featured'] as const;
+/** Where a Boost came from (pricing v1.1): bought, or one of the Boosts a Premium term includes. Featured has none. */
+export const BOOST_SOURCES = ['paid', 'included'] as const;
+/** Why a promotion ended before its time. */
+export const PROMOTION_END_REASONS = ['owner', 'refund', 'engaged_or_married', 'violation', 'plan_ended'] as const;
 export const FEATURED_DAYS = 7;
 /**
  * Getting a profile back (owner, 2 Dec 2026): after removing the manager, or after withdrawing consent, the candidate

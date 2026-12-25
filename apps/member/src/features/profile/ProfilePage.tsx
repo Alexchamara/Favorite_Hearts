@@ -14,7 +14,9 @@ import { AppShell, Card, Loading, Notice, PageTitle } from '@/components/layout'
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ApiError, errorMessage, post } from '@/lib/api';
-import { storeProfile, usePhotos, useProfile, useProfiles, useRules } from '@/lib/queries';
+import { Confirm } from '@/components/confirm';
+import { formatWhen } from '@/lib/format';
+import { storeProfile, usePhotos, usePlan, useProfile, useProfiles, useRules } from '@/lib/queries';
 import { AccountCard } from '@/features/account/AccountCard';
 import { PlanPanel } from '@/features/billing/PlanPanel';
 import { ContactsPanel, SocialHandles } from './ContactsPanel';
@@ -430,6 +432,8 @@ function Overview({ profile, onOpenPlans, onOpen }: { profile: ProfileView; onOp
       toast.success(say('profile.pausedToast'));
     },
   });
+  const plan = usePlan(profile.id);
+  const boostEndsAt = plan.data?.boostEndsAt ?? null;
   const publisher = profile.publisher;
   const { t } = useI18n();
   const { caseStatusLabels, fieldLabels } = useLabels();
@@ -494,9 +498,25 @@ function Overview({ profile, onOpenPlans, onOpen }: { profile: ProfileView; onOp
         {profile.me.canEdit && (
           <div className="mt-5 flex flex-wrap gap-3">
             {profile.status === 'published' ? (
-              <Button variant="outline" className="h-11" disabled={pause.isPending} onClick={() => pause.mutate()}>
-                {t('profile.pause')}
-              </Button>
+              // A Boost's clock keeps running while the profile is hidden, so that is said first (pricing v1.1).
+              boostEndsAt ? (
+                <Confirm
+                  title={t('profile.pauseBoost.title')}
+                  action={t('profile.pauseBoost.action')}
+                  onConfirm={() => pause.mutate()}
+                  trigger={
+                    <Button variant="outline" className="h-11" disabled={pause.isPending}>
+                      {t('profile.pause')}
+                    </Button>
+                  }
+                >
+                  <p>{t('profile.pauseBoost.body', { date: formatWhen(boostEndsAt) })}</p>
+                </Confirm>
+              ) : (
+                <Button variant="outline" className="h-11" disabled={pause.isPending || plan.isPending} onClick={() => pause.mutate()}>
+                  {t('profile.pause')}
+                </Button>
+              )
             ) : (
               <Button className="h-11" disabled={publish.isPending || Boolean(profile.candidate.objectedAt) || profile.missing.length > 0 || Boolean(publisher?.isMe && (!publisher.phoneVerified || publisher.documentStatus !== 'approved'))} onClick={() => publish.mutate()}>
                 {t(profile.status === 'draft' ? 'profile.publish' : 'profile.publishAgain')}

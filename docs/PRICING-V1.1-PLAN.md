@@ -196,8 +196,8 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | pr-2 | Renewals, upgrades, grace | Done 25 Dec 2026 |
 | pr-3 | Orders and residence | Done 25 Dec 2026 |
 | pr-4 | Privacy, scores, social switch | Done 25 Dec 2026 |
-| pr-5 | Boosts | Next |
-| pr-6 | Free takeover | |
+| pr-5 | Boosts | Done 25 Dec 2026 |
+| pr-6 | Free takeover | Next |
 | pr-7 | Words, website and terms | |
 | pr-8 | Full check | |
 
@@ -338,6 +338,24 @@ As built (25 Dec 2026, migrations 0048 and 0049, not applied to Neon):
 - Add the `boost_enabled` switch. It stops new sales; boosts already paid for continue.
 - **Done when:** with 7 boosted profiles, no page shows more than 3 or repeats one, and each gets a fair share over many
   views.
+
+As built (25 Dec 2026, migrations 0050 and 0051, not applied to Neon):
+
+- `profile_promotion.source` is `paid` or `included`; an included Boost names its plan term. `app.included_boosts` says
+  how many are left, `app.start_included_boost` starts one (168 hours).
+- Places: any open Boost payment keeps one, also before its receipt; the member can cancel it until then.
+- Included Boosts cannot be started in the 72 hours of the renewal grace. When a plan is cut short, its included Boost
+  that still waits goes; one that runs finishes.
+- When a running Boost is refunded or ended by the owner, the one behind it starts at once with its full length.
+- An upheld report ends every Boost of the profile, also when the report was about one photo. No refund.
+- Time given back: the time a profile was hidden by reports that were dismissed, and the time of a suspension that was
+  lifted. Never counted twice, and given even if the member had paused too.
+- `boost_enabled` is "Sell Boosts" on the Rules screen, On at first. Off: no new orders. Orders already made go through,
+  and members still start the Boosts in their plan.
+- Discover: the seed and the Boosts already shown travel in the page cursor. A boosted profile comes once per list: in a
+  place, or where it stands by date without the label. Featured profiles are left out of the list only when no search or
+  filter is set, because only then is the carousel shown. Coming back to the window does not reload the list.
+- For pr-7: the website does not mention Boosts yet: neither their price, nor the ones a plan includes, nor their terms.
 
 ### pr-6: Free takeover
 
