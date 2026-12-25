@@ -109,11 +109,15 @@ export const UPLOAD_LINK_MINUTES = 15;
 
 export const INTEREST_STATUSES = ['pending', 'accepted', 'declined', 'withdrawn'] as const;
 export const CONNECTION_END_REASONS = ['withdrawn', 'blocked', 'candidate_takedown', 'account_deleted', 'moderation'] as const;
-/** §4: the log records exactly what was shared and when. */
-export const DISCLOSURE_ACTIONS = ['shared', 'revoked'] as const;
 /**
- * After both accept (owner, 2 Dec 2026), contact details and social handles are two separate permissions: each side
- * asks for each one, and the other side grants or declines it, and can withdraw it later.
+ * §4: the log records exactly what was shared and when. `viewed` (pricing v1.1): a connection opened the profile and was sent its
+ * contact details or unblurred gallery.
+ */
+export const DISCLOSURE_ACTIONS = ['shared', 'revoked', 'viewed'] as const;
+/**
+ * What a contact belongs to. "contact" (phones and emails) is a permission of each connection: shared on acceptance, and
+ * each side can withdraw it, ask again and grant again. "social" (pricing v1.1, 25 Dec 2026) is one switch on the
+ * profile for every mutual connection (profile.show_social_links), so no connection has a permission for it.
  */
 export const SHARE_CATEGORIES = ['contact', 'social'] as const;
 export const SHARE_STATUSES = ['requested', 'granted', 'declined', 'withdrawn'] as const;

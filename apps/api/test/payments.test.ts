@@ -1399,14 +1399,14 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
     ok(await owner.post(`/api/admin/owner/profiles/${featured.profileId}/feature`, {}), 201);
     await t.db.execute(sql`update profile set "values" = '{family,kindness}' where id = ${viewer.profileId}`);
 
-    const carousel = ok(await viewer.client.get(`/api/v1/discover/featured?as=${viewer.profileId}`)).profiles;
+    const carousel = ok(await viewer.client.get(`/api/v1/discover/featured`)).profiles;
     assert.ok(carousel.some((card: { id: string; tier: string }) => card.id === featured.profileId && card.tier === 'featured'));
 
     // Boosted first, then the rest, page after page without repeats.
-    const seen: { id: string; tier: string; activity: string | null; sharedValues: number | null }[] = [];
+    const seen: { id: string; tier: string; activity: string | null }[] = [];
     let cursor: string | null = null;
     do {
-      const query: string = `?gender=woman&as=${viewer.profileId}${cursor ? `&cursor=${cursor}` : ''}`;
+      const query: string = `?gender=woman${cursor ? `&cursor=${cursor}` : ''}`;
       const page = ok(await viewer.client.get(`/api/v1/discover${query}`));
       seen.push(...page.profiles);
       cursor = page.nextCursor;
@@ -1417,7 +1417,7 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
     assert.ok(seen.slice(firstStandard).every((card) => card.tier !== 'boosted'), 'every boosted card before every other');
     const boostCard = seen.find((card) => card.id === boosted.profileId)!;
     assert.equal(boostCard.tier, 'boosted');
-    assert.equal(boostCard.sharedValues, 33, 'family shared out of family, honesty and kindness');
+    assert.equal(/score|sharedValues|percent/i.test(JSON.stringify(seen)), false, 'no score in Discover (pricing v1.1)');
     assert.equal(boostCard.activity, 'online', 'its member just used the app');
 
     const ids = async (query: string) => ok(await viewer.client.get(`/api/v1/discover${query}`)).profiles.map((card: { id: string }) => card.id);
@@ -1433,8 +1433,8 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
   });
 });
 
-describe('contact details and social handles after a match (owner, 2 Dec 2026)', () => {
-  test('contact details on acceptance, social handles asked and granted; a decline waits; the manager decides until the candidate joins; withdrawals hide at once', async () => {
+describe('contact details and social links after a match (owner, 2 and 25 Dec 2026)', () => {
+  test('contact details on acceptance, asked for again after a withdrawal; one switch for social links; the manager decides until the candidate joins', async () => {
     const seeker = await publishedMember('seeker8@example.test', 'Seeker', { gender: 'man', heightCm: 177 });
     ok(await approve((await paid(seeker, 'starter_1m')).id, 'BOC SHARE-1'));
     const mother = await verifiedClient('mother8@example.test', 'Mother');
@@ -1447,16 +1447,21 @@ describe('contact details and social handles after a match (owner, 2 Dec 2026)',
     ok(await approve((await paid(mira, 'starter_1m')).id, 'BOC SHARE-2'));
     const asked = ok(await sendRequest(seeker, mira), 201);
     const { connectionId } = ok(await mother.post(`/api/v1/interests/${asked.id}/accept`));
-    const share = (client: Client, category: string, action: string) => client.post(`/api/v1/connections/${connectionId}/shares`, { category, action });
+    const share = (client: Client, action: string, category = 'contact') => client.post(`/api/v1/connections/${connectionId}/shares`, { category, action });
+    const social = (client: Client, showSocialLinks: boolean) => client.patch(`/api/v1/profiles/${created.id}/social-links`, { showSocialLinks });
     const seen = async () => ok(await seeker.client.get(`/api/v1/discover/${created.id}?as=${seeker.profileId}`)).contacts as { kind: string }[];
 
     const kinds = async () => (await seen()).map((c) => c.kind).sort();
     assert.deepEqual(await kinds(), ['phone'], 'contact details on acceptance (D-R1); the social handle stays private');
-    ok(await share(seeker.client, 'social', 'request'));
-    assert.equal(ok(await share(mother, 'social', 'decline')).mine.social, 'declined');
-    rejected(await share(seeker.client, 'social', 'request'), 409, 'SHARE_ASKED_RECENTLY');
-    // The profile's side can still share without being asked.
-    ok(await share(mother, 'social', 'grant'));
+    for (const action of ['request', 'grant', 'decline', 'withdraw']) rejected(await share(seeker.client, action, 'social'), 400, 'VALIDATION');
+    rejected(await social(seeker.client, true), 404, 'NOT_FOUND');
+    assert.equal(ok(await social(mother, true)).showSocialLinks, true);
+    assert.deepEqual(await kinds(), ['phone', 'social'], 'shown at once, without asking');
+    // Contact details keep their own permission: withdrawn, asked for, declined, and shared again unasked.
+    assert.equal(ok(await share(mother, 'withdraw')).mine, 'withdrawn');
+    assert.deepEqual(await kinds(), ['social']);
+    rejected(await share(seeker.client, 'request'), 409, 'SHARE_ASKED_RECENTLY');
+    assert.equal(ok(await share(mother, 'grant')).mine, 'granted');
     assert.deepEqual(await kinds(), ['phone', 'social']);
 
     // Once the candidate joins, only the candidate decides.
@@ -1467,12 +1472,15 @@ describe('contact details and social handles after a match (owner, 2 Dec 2026)',
     const code = latestCode(t.outbox, 'mira8@example.test');
     const candidate = await t.client().signIn('mira8@example.test', 'Mira');
     ok(await candidate.post('/api/v1/invitations/accept', { token, code }));
-    rejected(await share(mother, 'contact', 'withdraw'), 403, 'SHARE_NOT_ALLOWED');
-    ok(await share(candidate, 'contact', 'withdraw'));
+    rejected(await share(mother, 'withdraw'), 403, 'SHARE_NOT_ALLOWED');
+    rejected(await social(mother, false), 403, 'SHARE_NOT_ALLOWED');
+    ok(await share(candidate, 'withdraw'));
     assert.deepEqual(await kinds(), ['social'], 'withdrawn at once');
     const revoked = await scalar<number>(
       sql`select count(*)::int as v from disclosure_event where connection_id = ${connectionId} and subject_profile_id = ${created.id} and action = 'revoked'`,
     );
     assert.ok(revoked >= 1, 'the withdrawal is logged');
+    assert.equal(ok(await social(candidate, false)).showSocialLinks, false);
+    assert.deepEqual(await kinds(), [], 'hidden at once');
   });
 });

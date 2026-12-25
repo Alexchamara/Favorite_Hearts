@@ -41,6 +41,7 @@
   "api.publish.manager.verification": "Before publishing, the profile manager needs to be verified.",
   "api.contacts.cannotChange": "You cannot change this profile’s contacts.",
   "api.contacts.tooManySocials": "Add up to {maxSocialLinks} social links.",
+  "api.contacts.socialSwitch": "Social links have one switch for all of them: “Show my social media links to mutual connections”.",
   "api.contacts.notFound": "Contact not found.",
   "api.candidate.onlyPermissions": "Only the candidate sets the manager’s permissions.",
   "api.candidate.noManager": "This profile has no manager.",

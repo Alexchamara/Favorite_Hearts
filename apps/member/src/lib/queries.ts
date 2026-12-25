@@ -37,6 +37,8 @@ export const keys = {
   drafts: ['verification', 'drafts'] as const,
   discover: (filters: string) => ['discover', filters] as const,
   member: (id: string, as: string | null) => ['member', id, as] as const,
+  /** For the Compare window: no contact details and no photos, so it is not logged as a viewing. */
+  compared: (id: string) => ['member', id, 'compare'] as const,
   received: (profileId: string) => ['requests', profileId, 'received'] as const,
   sent: (profileId: string) => ['requests', profileId, 'sent'] as const,
   connections: (profileId: string) => ['connections', profileId] as const,
@@ -170,11 +172,11 @@ export function useDiscover(filters: string) {
   });
 }
 
-/** Discover's Featured carousel (owner, 2 Dec 2026), seen from the acting profile (for the shared values score). */
-export function useFeatured(as: string | null) {
+/** Discover's Featured carousel (owner, 2 Dec 2026). */
+export function useFeatured() {
   return useQuery({
-    queryKey: ['discover', 'featured', as ?? ''] as const,
-    queryFn: async () => (await api<DiscoverPage>(`/discover/featured${as ? `?as=${as}` : ''}`)).profiles,
+    queryKey: ['discover', 'featured'] as const,
+    queryFn: async () => (await api<DiscoverPage>('/discover/featured')).profiles,
   });
 }
 

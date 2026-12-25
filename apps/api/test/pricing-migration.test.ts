@@ -17,6 +17,7 @@ const client = new PGlite();
 const db = drizzle({ client });
 const rows = async (query: string) => (await client.query<Record<string, unknown>>(query)).rows;
 const profileId = '00000000-0000-4000-8000-000000000001';
+const [lowId, highId, interestId, connectionId] = [2, 3, 4, 5].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
 let folder: string;
 let eventBefore: Record<string, unknown>;
 
@@ -46,6 +47,17 @@ before(async () => {
         from price_version where plan_id = 'premium_3m' and residence_band = 'local' and effective_to is null;
     insert into payment_submission (profile_id, payer_user_id, product, currency, amount_minor, reference, channel, duration_hours)
       values ('${profileId}', 'payer', 'boost', 'LKR', 70000, 'FHOLDBOOST', 'lkr_bank_transfer', 24);
+  `);
+  // Two connected profiles from before phase pr-4, one of which had agreed to show the other its social links.
+  await client.exec(`
+    insert into profile (id, management) values ('${lowId}', 'self'), ('${highId}', 'self');
+    insert into private_contact (profile_id, person, kind, platform, value, share_with_connections) values
+      ('${lowId}', 'candidate', 'social', 'instagram', 'low.one', true), ('${lowId}', 'candidate', 'social', 'facebook', 'low.two', false);
+    insert into interest (id, sender_profile_id, receiver_profile_id, status, share_consent_version, responded_at)
+      values ('${interestId}', '${lowId}', '${highId}', 'accepted', 'sharing-v3', now());
+    insert into connection (id, interest_id, profile_low, profile_high) values ('${connectionId}', '${interestId}', '${lowId}', '${highId}');
+    insert into share_grant (connection_id, owner_profile_id, category, status, decided_at) values
+      ('${connectionId}', '${lowId}', 'social', 'granted', now()), ('${connectionId}', '${highId}', 'social', 'requested', null);
   `);
   [eventBefore] = (await rows('select id, seq, starts_at, ends_at, daily_request_cap, monthly_request_cap from entitlement_event')) as [Record<string, unknown>];
   await migrate(db, { migrationsFolder: migrations });
@@ -97,5 +109,14 @@ describe('moving a database in use to pricing v1.1', () => {
       (await rows('select reference, amount_minor, term_months, term_days, duration_hours, product_price_version_id from payment_submission order by reference')).map((r) => Object.values(r)),
       [['FHOLDBOOST', 70000, null, null, 24, null], ['FHOLDPLAN', 850000, 3, null, null, null]],
     );
+  });
+
+  test('pr-4: social links are off for everyone, the end of what was shown is logged, contact details are untouched', async () => {
+    assert.deepEqual(await rows('select count(*)::int as n from profile where show_social_links'), [{ n: 0 }]);
+    assert.deepEqual(await rows('select category, status, count(*)::int as n from share_grant group by 1, 2'), [{ category: 'contact', status: 'granted', n: 2 }]);
+    assert.deepEqual(await rows('select subject_profile_id as subject, recipient_profile_id as recipient, connection_id as conn, action, field_categories as cats from disclosure_event'), [
+      { subject: lowId, recipient: highId, conn: connectionId, action: 'revoked', cats: ['candidate_social'] },
+    ]);
+    assert.deepEqual(await rows('select count(*)::int as n from private_contact where not share_with_connections'), [{ n: 0 }]);
   });
 });

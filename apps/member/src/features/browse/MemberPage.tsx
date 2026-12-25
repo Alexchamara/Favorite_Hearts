@@ -169,7 +169,7 @@ function PhotoCarousel({ view, name }: { view: MemberProfileView; name: string }
       {photos.some((photo) => photo.blurred) && (
         <span className="m-photo-lock">
           <LockKeyhole size={14} aria-hidden="true" />
-          {t('memberPage.blurred')}
+          {t(view.relation?.connectionId && view.contactsHidden === 'plan_needed' ? 'memberPage.blurredNoPlan' : 'memberPage.blurred')}
         </span>
       )}
       {count > 1 && (
@@ -331,10 +331,10 @@ function MemberView({ view, acting, picker, Heading }: { view: MemberProfileView
               {tabEnd}
             </TabsContent>
             <TabsContent value="contacts">
-              {/* Two cards (owner, 2 Dec 2026). Contact details are shared on acceptance; social handles are asked for
-                  and granted on their own (D-R1, 7 Dec 2026). */}
+              {/* Two cards (owner, 2 Dec 2026). Contact details are shared on acceptance (D-R1); social handles follow the
+                  other member's one switch (pricing v1.1). */}
               <ShareCards shares={view.shares} contacts={view.contacts} contactsHidden={view.contactsHidden} name={name} />
-              {view.shares && <MySharing shares={view.shares} name={name} />}
+              {view.shares && acting && <MySharing shares={view.shares} name={name} profileId={acting.id} />}
               {tabEnd}
             </TabsContent>
           </Tabs>
@@ -409,7 +409,7 @@ function RelationPanel({ view, acting, sendAsked, onSendSeen }: { view: MemberPr
   if (relation?.connectionId) {
     status = (
       <>
-        <p>{t('relation.connected')}</p>
+        <p>{t(view.contactsHidden === 'plan_needed' ? 'relation.connected.noPlan' : 'relation.connected')}</p>
         <Confirm
           title={t('connections.end.title', { name })}
           action={t('connections.end')}
@@ -530,6 +530,7 @@ function SendRequestDialog({ acting, receiverId, name, startOpen = false, onOpen
   }, []);
   const photos = usePhotos(acting.id).data ?? [];
   const names = [acting.fields.motherName, acting.fields.fatherName].some(Boolean);
+  const socials = acting.contacts.some((contact) => contact.kind === 'social');
   const { t } = useI18n();
   const send = useMutation({
     mutationFn: () =>
@@ -557,9 +558,10 @@ function SendRequestDialog({ acting, receiverId, name, startOpen = false, onOpen
           {photos.length > 0 && <li>{t('send.photos')}</li>}
           {names && <li>{t('send.names')}</li>}
           <li>{t('send.contacts')}</li>
+          {socials && acting.showSocialLinks && <li>{t('send.social')}</li>}
         </ul>
-        {/* D-R1 (7 Dec 2026): contact details are shared on acceptance; social handles still need asking. */}
-        <p className="text-sm">{t('send.contactsLater')}</p>
+        {/* Social handles follow the profile's one switch, for this connection as for every other (pricing v1.1). */}
+        {socials && !acting.showSocialLinks && <p className="text-sm">{t('send.socialOff')}</p>}
         <p className="text-sm text-muted-foreground">{t('send.change')}</p>
         {send.isError && <Notice tone="error">{errorMessage(send.error)}</Notice>}
         <DialogFooter>

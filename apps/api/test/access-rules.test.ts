@@ -351,11 +351,32 @@ describe('private details: contacts and gallery (OWNER-DECISIONS sections 3, 4, 
       // Alice withdrawing is Alice's own details; it never hides Bob's, and she cannot grant on Bob's behalf.
       await as(alice, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'withdrawn')`));
       assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 1);
-      await denied(as(alice, (tx) => tx.insert(s.shareGrant).values({ connectionId: cAB, ownerProfileId: P.B, category: 'social', status: 'granted' })), RLS);
+      await denied(as(alice, (tx) => tx.insert(s.shareGrant).values({ connectionId: cAB, ownerProfileId: P.B, category: 'contact', status: 'granted' })), RLS);
       await as(bob, (tx) => tx.execute(sql`select app.decide_share(${cAB}, 'contact', 'withdrawn')`));
       assert.equal((await as(alice, (tx) => contactsOf(tx, P.B))).length, 0, 'withdrawn at once');
       const originals = await as(alice, (tx) => tx.select().from(s.photoOriginal));
       assert.equal(originals.length, 2);
+    }));
+
+  test('social links follow the one switch, which only its function changes; viewings are the owner’s to read', () =>
+    scenario(async (as) => {
+      await as(bob, (tx) => tx.insert(s.privateContact).values({ profileId: P.B, person: 'candidate', kind: 'social', platform: 'facebook', value: 'bob.example', shareWithConnections: false }));
+      const socials = async (actor: Actor) => (await as(actor, (tx) => contactsOf(tx, P.B))).filter((c) => c.kind === 'social').length;
+      const flip = (actor: Actor, on: boolean) => as(actor, (tx) => tx.execute(sql`select app.set_social_links_shown(${P.B}, ${on})`));
+      assert.equal(await socials(alice), 0, 'off at first');
+      await denied(as(bob, (tx) => tx.update(s.profile).set({ showSocialLinks: true }).where(eq(s.profile.id, P.B))), /own function/);
+      await denied(flip(alice, true), /share_not_allowed/);
+      await flip(bob, true);
+      assert.deepEqual([await socials(alice), await socials(carol), await socials(dave)], [1, 0, 0], 'the connection, and nobody else');
+      await as(alice, (tx) => tx.execute(sql`select app.log_private_view(${P.B})`));
+      await as(carol, (tx) => tx.execute(sql`select app.log_private_view(${P.B})`));
+      const viewed = (actor: Actor) =>
+        as(actor, async (tx) => (await tx.select().from(s.disclosureEvent)).filter((e) => e.action === 'viewed').map((e) => [e.recipientProfileId, e.fieldCategories.join()]));
+      // Bob's cover is public, so the gallery here is his other photo.
+      assert.deepEqual(await viewed(olga), [[P.A, 'candidate_phone,candidate_social,gallery']]);
+      assert.deepEqual([await viewed(bob), await viewed(alice)], [[], []], 'members are not told who looked');
+      await flip(bob, false);
+      assert.equal(await socials(alice), 0);
     }));
 
   test('members without a connection see none', () =>
@@ -397,14 +418,13 @@ describe('private details: contacts and gallery (OWNER-DECISIONS sections 3, 4, 
 });
 
 describe('interests and the sender blur (sections 1, 4)', () => {
-  test('an unpaid receiver cannot see who sent an interest, only an anonymous preview', () =>
+  test('an unpaid receiver cannot see who sent an interest, only how many are waiting (pricing v1.1)', () =>
     scenario(async (as) => {
       assert.equal((await as(carol, (tx) => tx.select().from(s.interest))).length, 0);
-      const previews = await as(carol, (tx) => tx.execute(sql`select * from app.received_interest_previews(${P.C})`));
-      assert.equal(previews.rows.length, 1);
-      assert.deepEqual(Object.keys(previews.rows[0] as object).sort(), ['interest_id', 'received_at', 'sender_age', 'sender_occupation']);
-      const notMine = await as(dave, (tx) => tx.execute(sql`select * from app.received_interest_previews(${P.C})`));
-      assert.equal(notMine.rows.length, 0);
+      const waiting = (actor: Actor) => as(actor, async (tx) => (await tx.execute(sql`select app.received_interest_count(${P.C}) as n`)).rows);
+      assert.deepEqual(await waiting(carol), [{ n: 1 }]);
+      assert.deepEqual(await waiting(dave), [{ n: 0 }], "nobody reads another profile's number");
+      await denied(as(carol, (tx) => tx.execute(sql`select * from app.received_interest_previews(${P.C})`)), /does not exist/);
     }));
 
   test('once the receiver has a plan, the sender is visible', () =>

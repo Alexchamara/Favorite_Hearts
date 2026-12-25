@@ -10,6 +10,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import sharp from 'sharp';
 import { entitlementEvent } from '../src/db/schema/billing.ts';
 import { connection, disclosureEvent, interest, quotaLedger } from '../src/db/schema/connections.ts';
+import { profile } from '../src/db/schema/members.ts';
 import { auditEvent } from '../src/db/schema/operations.ts';
 import { ageFrom } from '../src/lib/member-view.ts';
 import { Client, createTestApp, staffBrowser, type AdminClient, type Res } from './harness.ts';
@@ -105,7 +106,7 @@ before(async () => {
   image = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c9b8a6' } }).jpeg().toBuffer();
   reviewer = await staffBrowser(t, 'reviewer@favoritehearts.test', 'backup_reviewer');
 
-  amal = await publishedMember('amal@example.test', 'Amal', { gender: 'man', birthDate: '1993-05-10', heightCm: 175 });
+  amal = await publishedMember('amal@example.test', 'Amal', { gender: 'man', birthDate: '1993-05-10', heightCm: 175, occupation: 'Boat builder' });
   bina = await publishedMember('bina@example.test', 'Bina', {
     gender: 'woman',
     birthDate: '1996-08-21',
@@ -262,17 +263,25 @@ describe('requests: plan, limits and the 7-day wait (sections 1, 2, 4)', () => {
 });
 
 describe('the sender blur and connections (sections 1, 3, 4)', () => {
-  test('without a plan the receiver gets previews only; the sender never leaves the server', async () => {
+  test('without a plan the receiver learns how many are waiting, and nothing about any of them (pricing v1.1)', async () => {
     const received = ok(await chathu.client.get(`/api/v1/profiles/${chathu.profileId}/interests?box=received`));
-    assert.equal(received.identified, false);
-    assert.equal(received.previews.length, 1);
-    assert.equal(received.previews[0].senderAge, 33);
-    assert.match(received.previews[0].receivedAt, ISO, 'dates are ISO 8601 whatever the database driver');
-    const text = JSON.stringify(received);
-    assert.equal(text.includes(amal.profileId) || text.includes('Amal'), false, 'no sender identity in the response');
-    rejected(await chathu.client.post(`/api/v1/interests/${received.previews[0].id}/accept`), 403, 'PLAN_REQUIRED');
+    assert.deepEqual(received, { identified: false, count: 1 }, 'a number and nothing else');
+
+    // Every answer this member can get about their own profile: no sender, interest, age, occupation or time.
+    const [waiting] = await t.db.select().from(interest).where(and(eq(interest.receiverProfileId, chathu.profileId), eq(interest.status, 'pending')));
+    const own = `/api/v1/profiles/${chathu.profileId}`;
+    const paths = ['', '/interests?box=received', '/interests?box=sent', '/connections', '/history', '/plan', '/shortlist', '/blocks', '/reports'].map((path) => own + path);
+    for (const path of ['/api/v1/me', '/api/v1/profiles', ...paths]) {
+      const text = JSON.stringify(ok(await chathu.client.get(path)));
+      for (const secret of [amal.profileId, 'Amal', 'Boat builder', '1993-05-10', '"senderAge"', waiting!.id, waiting!.createdAt.toISOString()]) {
+        assert.equal(text.includes(secret), false, `${path} holds ${secret}`);
+      }
+    }
+    // Knowing an id does not help either: no accepting, no declining, and the sender's own page says nothing about it.
+    rejected(await chathu.client.post(`/api/v1/interests/${waiting!.id}/accept`), 403, 'PLAN_REQUIRED');
+    rejected(await chathu.client.post(`/api/v1/interests/${waiting!.id}/decline`), 404, 'NOT_FOUND');
     const relation = ok(await chathu.client.get(`/api/v1/discover/${amal.profileId}?as=${chathu.profileId}`)).relation;
-    assert.deepEqual([relation.reason, relation.latestInterest, relation.cooldownUntil], ['no_plan', null, null]);
+    assert.deepEqual([relation.reason, relation.connectionId, relation.latestInterest, relation.cooldownUntil], ['no_plan', null, null, null]);
 
     await grant(chathu.profileId);
     const identified = ok(await chathu.client.get(`/api/v1/profiles/${chathu.profileId}/interests?box=received`));
@@ -292,45 +301,23 @@ describe('the sender blur and connections (sections 1, 3, 4)', () => {
     const connectionId = one!.body.connectionId as string;
     const logged = await t.db.select().from(disclosureEvent).where(eq(disclosureEvent.connectionId, connectionId));
     const fromBina = logged.find((e) => e.subjectProfileId === bina.profileId)!;
-    // Decision D-R1 (7 Dec 2026): the match shares the photos, parents' names and contact details; social handles wait
-    // for their own permission.
+    // Decision D-R1 (7 Dec 2026): the match shares the photos, parents' names and contact details. Social links wait for
+    // the profile's switch.
     assert.deepEqual(fromBina.fieldCategories, ['candidate_phone', 'family_names']);
     assert.equal(fromBina.action, 'shared');
-    assert.equal(fromBina.policyVersion, 'sharing-v3');
+    assert.equal(fromBina.policyVersion, 'sharing-v4');
     assert.equal(logged.length, 2);
 
     const view = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
     assert.deepEqual([view.family.motherName, view.family.fatherName, view.family.namesShown], ['Kamala', 'Sunil', true]);
     assert.equal(view.contacts.length, 1, 'contact details at once');
-    assert.ok(view.contacts.every((contact: { kind: string }) => contact.kind !== 'social'));
-    assert.deepEqual([view.shares.theirs, view.shares.mine, view.shares.canAsk], [{ contact: 'granted', social: 'none' }, { contact: 'granted', social: 'none' }, true]);
+    assert.deepEqual([view.shares.theirs, view.shares.mine, view.shares.mySocialLinks, view.shares.canAsk], ['granted', 'granted', false, true]);
     assert.equal(view.relation.reason, 'connected');
-    const list = ok(await bina.client.get(`/api/v1/profiles/${bina.profileId}/connections`)).connections;
-    assert.equal(list[0].profileId, amal.profileId);
-    assert.equal(list[0].contacts.length, 1, 'both ways');
-
-    // Social handles: Amal asks; only Bina decides; Bina grants.
-    ok(await bina.client.post(`/api/v1/profiles/${bina.profileId}/contacts`, { person: 'candidate', kind: 'social', platform: 'instagram', value: 'bina.s' }), 201);
-    assert.equal(ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`)).contacts.length, 1, 'not the handle yet');
-    const asked = ok(await amal.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'social', action: 'request' }));
-    assert.equal(asked.theirs.social, 'requested');
-    rejected(await amal.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'social', action: 'decline' }), 409, 'SHARE_NOT_REQUESTED');
-    const granted = ok(await bina.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'social', action: 'grant' }));
-    assert.deepEqual([granted.mine.contact, granted.mine.social], ['granted', 'granted']);
-    const after = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
-    assert.equal(after.contacts.length, 2);
-    const sharedLog = await t.db
-      .select()
-      .from(disclosureEvent)
-      .where(and(eq(disclosureEvent.connectionId, connectionId), eq(disclosureEvent.subjectProfileId, bina.profileId)));
-    assert.ok(sharedLog.some((e) => e.action === 'shared' && e.fieldCategories.join() === 'candidate_social' && e.policyVersion === 'sharing-v2'));
 
     // Either side can still stop sharing its contact details, and share them again.
     ok(await bina.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'contact', action: 'withdraw' }));
-    const withdrawn = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
-    assert.deepEqual(withdrawn.contacts.map((contact: { kind: string }) => contact.kind), ['social']);
+    assert.deepEqual(ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`)).contacts, []);
     ok(await bina.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'contact', action: 'grant' }));
-    ok(await bina.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'social', action: 'withdraw' }));
 
     // A contact added while connected is logged too.
     ok(await bina.client.post(`/api/v1/profiles/${bina.profileId}/contacts`, { person: 'candidate', kind: 'email', value: 'bina@private.test' }), 201);
@@ -341,16 +328,101 @@ describe('the sender blur and connections (sections 1, 3, 4)', () => {
     assert.ok(later.some((e) => e.action === 'shared' && e.fieldCategories.join() === 'candidate_email'));
   });
 
+  const socialsSeen = async (viewer: Member, target: Member) =>
+    ((ok(await viewer.client.get(`/api/v1/discover/${target.profileId}?as=${viewer.profileId}`)).contacts ?? []) as { kind: string; value: string }[])
+      .filter((contact) => contact.kind === 'social')
+      .map((contact) => contact.value);
+  const social = (who: Member, showSocialLinks: boolean) => who.client.patch(`/api/v1/profiles/${who.profileId}/social-links`, { showSocialLinks });
+
+  test('one switch shows social links to every mutual connection, at once, and never before both accept', async () => {
+    const added = ok(await bina.client.post(`/api/v1/profiles/${bina.profileId}/contacts`, { person: 'candidate', kind: 'social', platform: 'instagram', value: 'bina.s' }), 201);
+    assert.equal(ok(await bina.client.get(`/api/v1/profiles/${bina.profileId}`)).showSocialLinks, false, 'off at first');
+    assert.deepEqual(await socialsSeen(amal, bina), [], 'off: hidden from a connection');
+    assert.equal(ok(await social(bina, true)).showSocialLinks, true);
+    assert.deepEqual(await socialsSeen(amal, bina), ['https://instagram.com/bina.s'], 'the connection made before the switch');
+
+    // Chathu has a plan and has asked, but Bina has not accepted: nothing. On acceptance they show without another step.
+    const asked = ok(await send(chathu, bina), 201);
+    assert.deepEqual(await socialsSeen(chathu, bina), [], 'never before both sides accept');
+    const { connectionId } = ok(await bina.client.post(`/api/v1/interests/${asked.id}/accept`));
+    assert.deepEqual(await socialsSeen(chathu, bina), ['https://instagram.com/bina.s'], 'a connection made after the switch');
+    const [match] = await t.db
+      .select()
+      .from(disclosureEvent)
+      .where(and(eq(disclosureEvent.connectionId, connectionId), eq(disclosureEvent.subjectProfileId, bina.profileId), eq(disclosureEvent.action, 'shared')));
+    assert.ok(match!.fieldCategories.includes('candidate_social'), 'the log of the match names them');
+
+    ok(await social(bina, false));
+    ok(await social(bina, false));
+    assert.deepEqual([await socialsSeen(amal, bina), await socialsSeen(chathu, bina)], [[], []], 'off hides them from all at once');
+    // Each change once for the profile and once for each connection; repeating a choice is not a change.
+    const changes = await t.db.select().from(disclosureEvent).where(eq(disclosureEvent.subjectProfileId, bina.profileId));
+    assert.deepEqual(changes.filter((e) => e.fieldCategories.join() === 'social_links_switch').map((e) => [e.action, e.connectionId, e.policyVersion]), [
+      ['shared', null, 'sharing-v4'],
+      ['revoked', null, 'sharing-v4'],
+    ]);
+    assert.equal(changes.filter((e) => e.action === 'revoked' && e.fieldCategories.join() === 'candidate_social').length, 2, 'both connections');
+
+    // No second way in: not one link at a time, not by the old request, not by changing the profile.
+    rejected(await bina.client.patch(`/api/v1/profiles/${bina.profileId}/contacts/${added.id}`, { shareWithConnections: false }), 409, 'SOCIAL_SWITCH');
+    rejected(await amal.client.post(`/api/v1/connections/${connectionId}/shares`, { category: 'social', action: 'request' }), 400, 'VALIDATION');
+    rejected(await amal.client.patch(`/api/v1/profiles/${bina.profileId}/social-links`, { showSocialLinks: true }), 404, 'NOT_FOUND');
+    ok(await chathu.client.post(`/api/v1/connections/${connectionId}/end`), 204);
+  });
+
+  test('the connections list holds no contact details; opening the profile does, and is logged as a viewing', async () => {
+    const viewings = async () =>
+      (await t.db.select().from(disclosureEvent).where(and(eq(disclosureEvent.action, 'viewed'), eq(disclosureEvent.recipientProfileId, amal.profileId)))).filter(
+        (e) => e.subjectProfileId === bina.profileId,
+      );
+    await t.db.delete(disclosureEvent).where(eq(disclosureEvent.action, 'viewed'));
+    const { connections: list } = ok(await amal.client.get(`/api/v1/profiles/${amal.profileId}/connections`));
+    assert.deepEqual([list[0].profileId, list[0].contactsHidden, 'contacts' in list[0]], [bina.profileId, null, false]);
+    assert.equal(JSON.stringify(list).includes('bina@private.test'), false);
+    // The Compare window gets no contact details and no photos, so it is no viewing.
+    const compared = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?for=compare`));
+    assert.deepEqual([compared.contacts, compared.photos, compared.displayName], [null, [], 'Bina']);
+    assert.equal((await viewings()).length, 0, 'lists and comparisons are not viewings');
+
+    const open = () => amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`);
+    ok(await open());
+    ok(await open());
+    const logged = await viewings();
+    assert.equal(logged.length, 1, 'the app reloading the page is the same viewing');
+    const [amalUser] = await t.db.select({ id: profile.candidateUserId }).from(profile).where(eq(profile.id, amal.profileId));
+    assert.deepEqual(
+      [logged[0]!.connectionId, logged[0]!.actorUserId, logged[0]!.fieldCategories],
+      [list[0].id, amalUser!.id, ['candidate_email', 'candidate_phone']],
+      'who, whom, through which connection and which kinds',
+    );
+    assert.equal(JSON.stringify(logged).includes('bina@private.test'), false, 'never the details themselves');
+    // An unblurred gallery is another kind, so a new entry.
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(image)], 'photo.jpg', { type: 'image/jpeg' }));
+    ok(await bina.client.post(`/api/v1/profiles/${bina.profileId}/photos`, form), 201);
+    ok(await open());
+    assert.ok((await viewings()).some((e) => e.fieldCategories.includes('gallery')));
+    const [added] = ok(await bina.client.get(`/api/v1/profiles/${bina.profileId}/photos`)).photos;
+    ok(await bina.client.delete(`/api/v1/profiles/${bina.profileId}/photos/${added.id}`), 204);
+  });
+
   test('when one plan ends only that member loses the details (owner decision 29 Oct 2026, O03)', async () => {
     await t.db.insert(entitlementEvent).values({ profileId: amal.profileId, kind: 'forfeit', reason: 'test: plan ended' });
     const amalView = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
     assert.deepEqual([amalView.contacts, amalView.contactsHidden], [null, 'plan_needed']);
     const binaView = ok(await bina.client.get(`/api/v1/discover/${amal.profileId}?as=${bina.profileId}`));
     assert.equal(binaView.contacts.length, 1, 'the paying member still sees them');
-    await grant(amal.profileId);
+    // Pricing v1.1: without a plan the connection stays listed, says it is one, shows no details, and can be ended.
+    const before = (await t.db.select().from(disclosureEvent).where(eq(disclosureEvent.action, 'viewed'))).filter((e) => e.recipientProfileId === amal.profileId).length;
+    const { connections: list } = ok(await amal.client.get(`/api/v1/profiles/${amal.profileId}/connections`));
+    assert.deepEqual([list.length, list[0].profileId, list[0].contactsHidden], [1, bina.profileId, 'plan_needed']);
+    assert.deepEqual([amalView.relation.reason, amalView.relation.connectionId], ['connected', list[0].id]);
+    ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
+    const after = (await t.db.select().from(disclosureEvent).where(eq(disclosureEvent.action, 'viewed'))).filter((e) => e.recipientProfileId === amal.profileId).length;
+    assert.equal(after, before, 'nothing private shown, nothing logged');
   });
 
-  test('ending a connection hides details both ways, is logged, and starts the 7-day wait', async () => {
+  test('ending a connection (here without a plan) hides details both ways, is logged, and starts the 7-day wait', async () => {
     const [active] = ok(await amal.client.get(`/api/v1/profiles/${amal.profileId}/connections`)).connections;
     const revokedBefore = async () =>
       (await t.db.select().from(disclosureEvent).where(and(eq(disclosureEvent.connectionId, active.id), eq(disclosureEvent.action, 'revoked')))).length;
@@ -360,6 +432,7 @@ describe('the sender blur and connections (sections 1, 3, 4)', () => {
     const view = ok(await amal.client.get(`/api/v1/discover/${bina.profileId}?as=${amal.profileId}`));
     assert.deepEqual([view.contacts, view.contactsHidden, view.family.motherName], [null, 'not_connected', null]);
     assert.equal((await revokedBefore()) - before, 2, 'one for each side');
+    await grant(amal.profileId);
     const [ended] = await t.db.select().from(connection).where(eq(connection.id, active.id));
     assert.equal(ended?.endReason, 'withdrawn');
     rejected(await send(amal, bina), 409, 'REQUEST_COOLDOWN');

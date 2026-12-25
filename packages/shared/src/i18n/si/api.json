@@ -41,6 +41,7 @@
   "api.publish.manager.verification": "පළ කිරීමට පෙර, පැතිකඩ කළමනාකරු තහවුරු විය යුතුය.",
   "api.contacts.cannotChange": "ඔබට මෙම පැතිකඩේ සම්බන්ධතා විස්තර වෙනස් කළ නොහැක.",
   "api.contacts.tooManySocials": "සමාජ මාධ්‍ය සබැඳි {maxSocialLinks}ක් දක්වා එක් කරන්න.",
+  "api.contacts.socialSwitch": "",
   "api.contacts.notFound": "සම්බන්ධතා විස්තරය හමු නොවීය.",
   "api.candidate.onlyPermissions": "කළමනාකරුගේ අවසර සකසන්නේ අපේක්ෂකයා පමණි.",
   "api.candidate.noManager": "මෙම පැතිකඩට කළමනාකරුවෙකු නැත.",

@@ -1,8 +1,8 @@
 /**
  * Compare profiles (owner, 2 Dec 2026): the tray that appears once a card's "Compare profiles" is ticked, and the
  * compare window: a quick summary first, then each profile (up to 3) with a way to remove it or open its full profile,
- * its summary and its detailed breakdown against what the member chose (their Discover preferences and their own
- * profile; packages/shared/src/compare.ts).
+ * and its breakdown, topic by topic, against what the member chose (their Discover preferences and their own profile;
+ * packages/shared/src/compare.ts). No percentage and no ranking (pricing v1.1): everyone stays in the order picked.
  */
 import { useState, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
@@ -10,10 +10,10 @@ import { ArrowRight, CircleCheck, CircleDashed, CircleMinus, CircleX, Scale, X }
 import { Link, useSearchParams } from 'react-router';
 import {
   compareProfile,
+  type AspectResult,
   type CompareChoices,
   type CompareOutcome,
   type MemberProfileView,
-  type ProfileComparison,
   type ProfileView,
 } from '@fh/shared';
 import { Loading, Notice } from '@/components/layout';
@@ -70,11 +70,10 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
     ].filter((item): item is string => Boolean(item));
   const [params] = useSearchParams();
   const { t } = useI18n();
-  const as = acting?.id ?? null;
   const members = useQueries({
     queries: picked.map((id) => ({
-      queryKey: keys.member(id, as),
-      queryFn: () => api<MemberProfileView>(`/discover/${id}${as ? `?as=${as}` : ''}`),
+      queryKey: keys.compared(id),
+      queryFn: () => api<MemberProfileView>(`/discover/${id}?for=compare`),
       enabled: open,
       retry: false,
     })),
@@ -110,9 +109,7 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
       : null;
     return { id, view, comparison, query };
   });
-  const ranked = rows
-    .filter((row) => row.view && row.comparison)
-    .sort((a, b) => (b.comparison!.score ?? -1) - (a.comparison!.score ?? -1));
+  const loaded = rows.filter((row) => row.view && row.comparison);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -125,13 +122,13 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
         {/* The quick summary first, so nobody has to scroll to see where each one stands. */}
         <section className="m-compare-summary" aria-labelledby="compare-summary">
           <h3 id="compare-summary">{t('compare.summary')}</h3>
-          {ranked.length === 0 ? (
+          {loaded.length === 0 ? (
             <Loading />
           ) : (
-            // A short paragraph per person, best aligned first (owner's review notes, 7 Dec 2026): names and the key
-            // figures in bold, their details and the aspects in italics, left aligned.
+            // A short paragraph per person, in the order picked: names in bold, their details and the topics in italics,
+            // left aligned (owner's review notes, 7 Dec 2026; no figures since pricing v1.1).
             <div className="m-compare-summary-text">
-              {ranked.map(({ id, view, comparison }) => (
+              {loaded.map(({ id, view, comparison }) => (
                 <SummaryParagraph key={id} name={view!.displayName ?? t('member.member')} details={detailsOf(view!).join(' · ')} comparison={comparison!} />
               ))}
             </div>
@@ -152,7 +149,6 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
                       {detail}
                     </p>
                   ))}
-                  {comparison && <p className="m-compare-score">{summaryLine(t, comparison)}</p>}
                 </div>
                 <button
                   type="button"
@@ -176,7 +172,7 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
                 comparison && (
                   <>
                     <ul className="m-compare-aspects">
-                      {comparison.aspects.map(({ aspect, outcome, score }) => {
+                      {comparison.map(({ aspect, outcome }) => {
                         const Icon = OUTCOME_ICON[outcome];
                         return (
                           <li key={aspect} className={`is-${outcome}`}>
@@ -184,9 +180,7 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
                             <span>
                               <strong>{t(`compare.aspect.${aspect}`)}</strong>
                               <small>
-                                {aspect === 'values' && score !== null && score !== undefined
-                                  ? t('card.sharedValues', { score })
-                                  : t(outcome === 'unknown' && ['age', 'height', 'marital'].includes(aspect) ? 'compare.outcome.noPreference' : `compare.outcome.${outcome}`)}
+                                {t(outcome === 'unknown' && ['age', 'height', 'marital'].includes(aspect) ? 'compare.outcome.noPreference' : `compare.outcome.${outcome}`)}
                               </small>
                             </span>
                           </li>
@@ -209,30 +203,26 @@ function CompareDialog({ open, onOpenChange, acting }: { open: boolean; onOpenCh
   );
 }
 
-/** One person's quick summary: how aligned, then where closest and where different. */
-function SummaryParagraph({ name, details, comparison }: { name: string; details: string; comparison: ProfileComparison }) {
+/** One person's quick summary: where they match what the member chose, where partly, and where they differ. */
+function SummaryParagraph({ name, details, comparison }: { name: string; details: string; comparison: AspectResult[] }) {
   const { t, rich } = useI18n();
   const tags = { strong: (words: ReactNode) => <strong>{words}</strong>, em: (words: ReactNode) => <em>{words}</em> };
   const aspects = (outcome: CompareOutcome) =>
-    comparison.aspects
+    comparison
       .filter((aspect) => aspect.outcome === outcome)
       // Mid-sentence, so in lower case ("shared values, faith"); Sinhala and Tamil have no case and stay as they are.
       .map((aspect) => t(`compare.aspect.${aspect.aspect}`).toLocaleLowerCase())
       .join(', ');
-  const closest = aspects('match');
+  const matches = aspects('match');
+  const partly = aspects('partial');
   const differs = aspects('differs');
   return (
     <p>
-      {comparison.score === null
-        ? rich(details ? 'compare.summary.notEnough' : 'compare.summary.notEnoughShort', tags, { name, details })
-        : rich(details ? 'compare.summary.person' : 'compare.summary.personShort', tags, { name, details, score: comparison.score, known: comparison.known })}
-      {closest && <> {rich('compare.summary.closest', tags, { aspects: closest })}</>}
+      {rich(details ? 'compare.summary.who' : 'compare.summary.whoShort', tags, { name, details })}
+      {matches && <> {rich('compare.summary.matches', tags, { aspects: matches })}</>}
+      {partly && <> {rich('compare.summary.partly', tags, { aspects: partly })}</>}
       {differs && <> {rich('compare.summary.differs', tags, { aspects: differs })}</>}
+      {!matches && !partly && !differs && <> {t('compare.notEnough')}</>}
     </p>
   );
-}
-
-function summaryLine(t: ReturnType<typeof useI18n>['t'], comparison: ProfileComparison): string {
-  if (comparison.score === null) return t('compare.notEnough');
-  return t('compare.aligns', { score: comparison.score, known: comparison.known });
 }

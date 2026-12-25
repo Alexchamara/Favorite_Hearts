@@ -23,10 +23,9 @@ import {
   type ShortlistView,
 } from '@fh/shared';
 import { block, connection, interest, shortlist } from '../db/schema/connections.ts';
-import { profile } from '../db/schema/members.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { planState } from '../lib/billing-view.ts';
-import { ageFrom, cardsById, connectionShares, scalar, sharedContacts } from '../lib/member-view.ts';
+import { ageFrom, cardsById, connectionShares, scalar } from '../lib/member-view.ts';
 import { operatedProfile, ownProfileView, rows } from '../lib/profile-view.ts';
 import { requireMember } from '../middleware/session.ts';
 
@@ -59,15 +58,9 @@ profileRequests.get('/:id/interests', async (c) => {
   const result = await withActor(c, async (tx): Promise<ReceivedInterests | { interests: SentInterestView[] }> => {
     await operatedProfile(tx, id);
     if (box === 'sent') return { interests: await sentInterests(c, tx, id) };
-    // Sections 1 and 4: without an active plan, previews only; the sender's identity stays on the server.
+    // Pricing v1.1: without an active plan, how many are waiting and nothing about any of them.
     if (!(await scalar<boolean>(tx, sql`app.has_active_entitlement(${id})`))) {
-      const previews = rows<{ interest_id: string; received_at: string; sender_age: number | null; sender_occupation: string | null }>(
-        await tx.execute(sql`select * from app.received_interest_previews(${id})`),
-      );
-      return {
-        identified: false,
-        previews: previews.map((p) => ({ id: p.interest_id, receivedAt: isoDate(p.received_at), senderAge: p.sender_age, senderOccupation: p.sender_occupation })),
-      };
+      return { identified: false, count: await scalar<number>(tx, sql`app.received_interest_count(${id})`) };
     }
     const pending = await tx
       .select()
@@ -110,6 +103,7 @@ async function sentInterests(c: Parameters<typeof cardsById>[0], tx: Tx, id: str
   );
 }
 
+/** Contact details are not in the list (pricing v1.1): only opening the profile sends them, so the log means a viewing. */
 profileRequests.get('/:id/connections', async (c) => {
   const id = idParam(c.req.param('id'));
   const list = await withActor(c, async (tx): Promise<ConnectionView[]> => {
@@ -122,23 +116,16 @@ profileRequests.get('/:id/connections', async (c) => {
     const others = active.map((conn) => other(conn, id));
     const cards = await cardsById(c, tx, others);
     const hasPlan = await scalar<boolean>(tx, sql`app.has_active_entitlement(${id})`);
-    const managementOf = new Map(
-      (others.length ? await tx.select({ id: profile.id, management: profile.management }).from(profile).where(inArray(profile.id, others)) : []).map(
-        (p) => [p.id, p.management],
-      ),
-    );
     return Promise.all(
       active.map(async (conn) => {
         const otherId = other(conn, id);
-        const management = managementOf.get(otherId);
-        const contacts = management ? await sharedContacts(tx, { id: otherId, management }) : null;
+        const viewable = await scalar<boolean>(tx, sql`app.can_view_private(${otherId})`);
         return {
           id: conn.id,
           acceptedAt: conn.acceptedAt,
           profileId: otherId,
           profile: cards.get(otherId) ?? null,
-          contacts,
-          contactsHidden: contacts ? null : hasPlan ? 'not_allowed' : 'plan_needed',
+          contactsHidden: viewable ? null : hasPlan ? 'not_allowed' : 'plan_needed',
           shares: await connectionShares(tx, conn.id, id, otherId),
         };
       }),
@@ -420,10 +407,9 @@ interests.post('/:id/withdraw', async (c) => {
 
 export const connections = new Hono<AppEnv>().use(requireMember);
 
-/** Section 4: either side may end a connection at any time; both lose access to each other's details. */
 /**
- * Contact details and social handles (owner, 2 Dec 2026): ask for the other side's, or grant, decline or withdraw
- * your own, one category at a time. The database decides who may (app.request_share, app.decide_share).
+ * Contact details (owner, 2 Dec 2026): ask for the other side's, or grant, decline or withdraw your own. The database
+ * decides who may (app.request_share, app.decide_share). Social links have the profile's own switch (routes/profiles.ts).
  */
 connections.post('/:id/shares', async (c) => {
   const id = idParam(c.req.param('id'));
@@ -443,6 +429,7 @@ connections.post('/:id/shares', async (c) => {
   return c.json(shares);
 });
 
+/** Section 4: either side may end a connection at any time, with or without a plan; both lose access to each other's details. */
 connections.post('/:id/end', async (c) => {
   const id = idParam(c.req.param('id'));
   await withActor(c, (tx) => tx.execute(sql`select app.end_connection(${id})`));

@@ -22,7 +22,7 @@ const FIELDS = [
   'maritalStatus', 'religion', 'languages', 'motherTongue', 'bio', 'familyStory', 'values', 'hobbies', 'timeline',
   'relocation', 'motherName', 'motherOccupation', 'fatherName', 'fatherOccupation', 'sisters', 'brothers', 'incomeRange',
   'caste', 'casteConsentedAt', 'communityOpenness', 'diet', 'smoking', 'drinking', 'childrenPlan', 'familyInvolvement',
-  'horoscopeImportance', 'openToHoroscope', 'coverPublic',
+  'horoscopeImportance', 'openToHoroscope', 'coverPublic', 'showSocialLinks',
 ] as const;
 
 const README = `Favorite Hearts: your data
@@ -32,8 +32,9 @@ the profile details, private contact details, photos (in the photos folder), req
 and received, connections, shortlist, blocks, plan history, your payments, your identity
 document reviews (without the document itself) and the reports you made.
 
-Other members appear only as the app shows them to you. A request sent to a profile without
-an active plan shows no sender, as in the app.
+Other members appear only as the app shows them to you. For a profile without an active plan,
+requestsWaiting is how many requests wait for an answer, with nothing about who sent them, as
+in the app.
 
 To delete your account, use "Delete my account" in the app. Some records are kept for
 ${RETENTION_MONTHS} months after deletion, as our privacy policy explains.
@@ -102,13 +103,9 @@ export async function buildDataExport(c: Context<AppEnv>, tx: Tx): Promise<{ fil
       if (bytes) files.push({ name, data: bytes });
       profilePhotos.push({ slot: item.slot + 1, cover: item.isCover, addedAt: item.createdAt, file: bytes ? name : null });
     }
-    // Without a plan, open requests show no sender (sections 1 and 4): the export shows what the app shows.
+    // Without a plan, open requests are only counted (pricing v1.1): the export shows what the app shows.
     const hasPlan = await scalar<boolean>(tx, sql`app.has_active_entitlement(${row.id})`);
-    const hiddenPreviews = hasPlan
-      ? []
-      : rows<{ received_at: string; sender_age: number | null; sender_occupation: string | null }>(
-          await tx.execute(sql`select * from app.received_interest_previews(${row.id})`),
-        );
+    const requestsWaiting = hasPlan ? null : await scalar<number>(tx, sql`app.received_interest_count(${row.id})`);
     const blocks = rows<{ profile_id: string | null; display_name: string | null; blocked_at: string }>(
       await tx.execute(sql`select * from app.blocked_profiles(${row.id})`),
     );
@@ -129,24 +126,17 @@ export async function buildDataExport(c: Context<AppEnv>, tx: Tx): Promise<{ fil
           platform: x.platform,
           value: x.value,
           verified: Boolean(x.verifiedAt),
-          sharedWithConnections: x.shareWithConnections,
+          sharedWithConnections: x.kind === 'social' ? row.showSocialLinks : x.shareWithConnections,
           addedAt: x.createdAt,
         })),
       photos: profilePhotos,
       requestsSent: interests
         .filter((i) => i.senderProfileId === row.id)
         .map((i) => ({ to: named(i.receiverProfileId), status: i.status, sentAt: i.createdAt, answeredAt: i.respondedAt })),
-      requestsReceived: [
-        ...interests
-          .filter((i) => i.receiverProfileId === row.id)
-          .map((i) => ({ from: named(i.senderProfileId), status: i.status, receivedAt: i.createdAt, answeredAt: i.respondedAt })),
-        ...hiddenPreviews.map((p) => ({
-          from: { hidden: true, age: p.sender_age, occupation: p.sender_occupation },
-          status: 'pending',
-          receivedAt: isoDate(p.received_at),
-          answeredAt: null,
-        })),
-      ],
+      requestsReceived: interests
+        .filter((i) => i.receiverProfileId === row.id)
+        .map((i) => ({ from: named(i.senderProfileId), status: i.status, receivedAt: i.createdAt, answeredAt: i.respondedAt })),
+      ...(requestsWaiting === null ? {} : { requestsWaiting }),
       connections: connections
         .filter((x) => x.profileLow === row.id || x.profileHigh === row.id)
         .map((x) => ({

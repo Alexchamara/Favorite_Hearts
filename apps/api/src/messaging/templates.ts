@@ -131,10 +131,7 @@ export function notificationEmail(
     case 'ownership_approved':
       return send('email.ownershipApproved.subject', [say('email.ownershipApproved.body'), say('email.ownershipApproved.next')]);
     case 'share_requested':
-      return send(payload.category === 'social' ? 'email.shareRequested.socialSubject' : 'email.shareRequested.contactSubject', [
-        say(payload.category === 'social' ? 'email.shareRequested.social' : 'email.shareRequested.contact'),
-        say('email.shareRequested.where'),
-      ]);
+      return send('email.shareRequested.contactSubject', [say('email.shareRequested.contact'), say('email.shareRequested.where')]);
     case 'manager_removed':
       return send('email.managerRemoved.subject', [say('email.managerRemoved.body')]);
     case 'payment_rejected':

@@ -1165,19 +1165,6 @@
 #favorite-hearts-product .m-app .m-activity.is-new::before {
   background: var(--ui-copper);
 }
-/* The score as quiet as the card's other small lines ("Self-managed"; owner's review notes, 7 Dec 2026): the demo's
-   rules made it larger and bold. */
-#favorite-hearts-product .m-app .m-card .m-shared-values {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 6px 0 4px !important;
-  font-family: inherit !important;
-  font-size: 11px !important;
-  line-height: 1.4 !important;
-  font-weight: 400 !important;
-  color: var(--ui-text);
-}
 #favorite-hearts-product .m-app .m-card-values span {
   font-size: 0.75rem;
 }
@@ -1338,11 +1325,6 @@
   margin: 0;
   font-size: 0.8rem;
   color: var(--ui-muted);
-}
-#favorite-hearts-product .m-app .m-compare-score {
-  margin: 6px 0 0;
-  font-size: 0.8rem;
-  font-weight: 600;
 }
 #favorite-hearts-product .m-app .m-compare-remove {
   display: grid;

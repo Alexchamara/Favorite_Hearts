@@ -1,6 +1,6 @@
 /** A member as other members see them in lists: cover (blurred unless allowed), name, age, work and place. */
 import type { ReactNode } from 'react';
-import { BriefcaseBusiness, Crown, Heart, LockKeyhole, MapPin, Rocket, Sparkles, Users } from 'lucide-react';
+import { BriefcaseBusiness, Crown, Heart, LockKeyhole, MapPin, Rocket, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link, useLocation, useNavigate } from 'react-router';
 import type { MemberCard, PhotoView, SharedContact } from '@fh/shared';
@@ -100,7 +100,7 @@ export function MemberCardLink({ card, href, action }: { card: MemberCard; href:
  * A member in Discover and the shortlist as the demo draws it (.m-card, SCREEN-034/035): the portrait and the name lead
  * into the profile, then place, work, who manages the profile, the earned badges, and "View profile". The bookmark sits
  * beside the name. Owner, 2 Dec 2026: a Featured or Boosted badge in the top-left corner (none for standard cards),
- * "Online" / "Newly joined" / "Recently active", the shared values score and values, "Send interest" (which opens the
+ * "Online" / "Newly joined" / "Recently active", the values (no score, pricing v1.1), "Send interest" (which opens the
  * profile with its sharing confirmation) and "Compare profiles".
  */
 export function DiscoverCard({ card, href, action }: { card: MemberCard; href: string; action?: ReactNode }) {
@@ -171,10 +171,6 @@ export function DiscoverCard({ card, href, action }: { card: MemberCard; href: s
           {managerTag(t, labels, card.management, card.managerRelationship)}
         </div>
         <TrustBadges badges={card.badges} />
-        <p className="m-shared-values">
-          <Sparkles size={14} aria-hidden="true" />
-          {card.sharedValues === null ? t('card.sharedValues.none') : t('card.sharedValues', { score: card.sharedValues })}
-        </p>
         {card.values.length > 0 && (
           <div className="m-values m-card-values" aria-label={t('card.values')}>
             {card.values.map((value) => (

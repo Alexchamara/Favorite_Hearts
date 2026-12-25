@@ -2,21 +2,19 @@
  * Comparing profiles (owner, 2 Dec 2026): up to 3 at a time, each held against what the member chose: the age, height,
  * faith and marital status in their Discover preferences, and their own profile's values, marriage timeline,
  * relocation, languages, plans for children, family involvement and everyday life. Each aspect is a match, a partial
- * match, a difference, or unknown (no preference set, or the information is not shared). The overall figure counts a
- * partial match as half and leaves unknown aspects out. Pure functions: the member app runs them on data it already has.
+ * match, a difference, or unknown (no preference set, or the information is not shared). There is no overall figure, no
+ * percentage and no order of people (pricing v1.1, 24 Dec 2026): each topic stands for itself. Pure functions: the member
+ * app runs them on data it already has.
  */
 import type { CHILDREN_PLANS, DIETS, FAMILY_INVOLVEMENT, HABIT_FREQUENCIES, MARITAL_STATUSES, RELIGIONS, RELOCATION_PREFERENCES, TIMELINES } from './domain.ts';
 
-/**
- * The shared values score: values both chose, out of all values either chose, as a whole percent; null when either
- * side chose none.
- */
-export function sharedValuesScore(mine: readonly string[] | null | undefined, theirs: readonly string[] | null | undefined): number | null {
-  if (!mine?.length || !theirs?.length) return null;
+/** Values: a match when at least half of all the values either chose are shared, partly when some are. */
+function sharedValues(mine: readonly string[] | null | undefined, theirs: readonly string[] | null | undefined): CompareOutcome {
+  if (!mine?.length || !theirs?.length) return 'unknown';
   const a = new Set(mine);
   const b = new Set(theirs);
   const shared = [...a].filter((value) => b.has(value)).length;
-  return Math.round((shared / new Set([...a, ...b]).size) * 100);
+  return shared === 0 ? 'differs' : shared * 2 >= new Set([...a, ...b]).size ? 'match' : 'partial';
 }
 
 type Religion = (typeof RELIGIONS)[number];
@@ -56,8 +54,7 @@ export type CompareChoices = {
 export const COMPARE_ASPECTS = ['values', 'age', 'height', 'faith', 'marital', 'timeline', 'relocation', 'languages', 'children', 'family', 'lifestyle'] as const;
 export type CompareAspect = (typeof COMPARE_ASPECTS)[number];
 export type CompareOutcome = 'match' | 'partial' | 'differs' | 'unknown';
-export type AspectResult = { aspect: CompareAspect; outcome: CompareOutcome; /** The shared values score, for "values". */ score?: number | null };
-export type ProfileComparison = { aspects: AspectResult[]; matched: number; known: number; /** 0–100, or null when nothing is known. */ score: number | null };
+export type AspectResult = { aspect: CompareAspect; outcome: CompareOutcome };
 
 const has = <T>(value: T | null | undefined): value is T => value !== null && value !== undefined && value !== ('prefer_not_to_say' as never);
 const TIMELINE_ORDER: Timeline[] = ['ready', 'within_1_2_years', 'within_2_3_years'];
@@ -71,12 +68,11 @@ function within(value: number | null | undefined, min: number | null | undefined
 const same = <T>(a: T | null | undefined, b: T | null | undefined, otherwise: CompareOutcome = 'differs'): CompareOutcome =>
   !has(a) || !has(b) ? 'unknown' : a === b ? 'match' : otherwise;
 
-export function compareProfile(choices: CompareChoices, target: CompareProfile): ProfileComparison {
+export function compareProfile(choices: CompareChoices, target: CompareProfile): AspectResult[] {
   const own = choices.own;
   const aspects: AspectResult[] = [];
 
-  const score = sharedValuesScore(own.values, target.values);
-  aspects.push({ aspect: 'values', outcome: score === null ? 'unknown' : score >= 50 ? 'match' : score > 0 ? 'partial' : 'differs', score });
+  aspects.push({ aspect: 'values', outcome: sharedValues(own.values, target.values) });
   aspects.push({ aspect: 'age', outcome: within(target.age, choices.ageMin, choices.ageMax) });
   aspects.push({ aspect: 'height', outcome: within(has(target.heightCm) ? Number(target.heightCm) : null, choices.heightMin, choices.heightMax) });
   // Faith: the preference when set, otherwise the member's own.
@@ -116,7 +112,5 @@ export function compareProfile(choices: CompareChoices, target: CompareProfile):
   const alike = habits.filter((key) => own[key] === target[key]).length;
   aspects.push({ aspect: 'lifestyle', outcome: !habits.length ? 'unknown' : alike === habits.length ? 'match' : alike > 0 ? 'partial' : 'differs' });
 
-  const counted = aspects.filter((a) => a.outcome !== 'unknown');
-  const matched = counted.reduce((sum, a) => sum + (a.outcome === 'match' ? 1 : a.outcome === 'partial' ? 0.5 : 0), 0);
-  return { aspects, matched, known: counted.length, score: counted.length ? Math.round((matched / counted.length) * 100) : null };
+  return aspects;
 }

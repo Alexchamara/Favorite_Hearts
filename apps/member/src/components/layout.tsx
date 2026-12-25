@@ -33,7 +33,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { put } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { useAccountLanguage, useI18n, type AppTextKey } from '@/lib/i18n';
-import { keys, resetSession, useConnections, useMe, useMyCases, usePlan, useProfiles, useSent, useShortlist } from '@/lib/queries';
+import { keys, resetSession, useConnections, useMe, useMyCases, useProfiles, useSent, useShortlist } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -269,7 +269,8 @@ type Lock = { note: AppTextKey; action: AppTextKey; to: string };
 /**
  * What the dock counts and locks for the profile being acted for (owner's review notes, 7 Dec 2026): sent interests
  * still waiting, open connections and the shortlist; Interests and Connected locked until the account's verification
- * is approved, then Connected locked while the profile has no active plan (contact details need one, decision O03).
+ * is approved. A profile without a plan opens Connected too (pricing v1.1): connections stay and can be ended, and the
+ * server keeps their contact details back.
  */
 function useDockState(as: string | null) {
   const profiles = useProfiles();
@@ -280,7 +281,6 @@ function useDockState(as: string | null) {
   const sent = useSent(id);
   const connections = useConnections(id);
   const shortlist = useShortlist(id || null);
-  const plan = usePlan(acting?.status === 'published' ? id : '');
   const unverified = useVerificationNeeded();
   const counts: Partial<Record<DockKey, number>> = {
     requests: sent.data?.filter((interest) => interest.status === 'pending').length,
@@ -288,11 +288,7 @@ function useDockState(as: string | null) {
     shortlist: shortlist.data?.items.length,
   };
   const verifyLock: Lock = { note: 'layout.dock.lockedVerify', action: 'layout.dock.lockedVerifyAction', to: '/verify' };
-  const locks: Partial<Record<DockKey, Lock>> = unverified
-    ? { requests: verifyLock, connections: verifyLock }
-    : plan.data && !plan.data.active && acting
-      ? { connections: { note: 'layout.dock.lockedPlan', action: 'layout.dock.lockedPlanAction', to: `/profiles/${acting.id}/plan` } }
-      : {};
+  const locks: Partial<Record<DockKey, Lock>> = unverified ? { requests: verifyLock, connections: verifyLock } : {};
   return { counts, locks };
 }
 

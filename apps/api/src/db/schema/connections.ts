@@ -133,7 +133,11 @@ export const quotaLedger = pgTable(
   (t) => [index('quota_ledger_profile_idx').on(t.profileId, t.chargedAt)],
 );
 
-/** Append-only record of which detail categories were shared with whom (§4). */
+/**
+ * Append-only record of which detail categories were shared with whom (§4), and, since pricing v1.1, each viewing of
+ * contact details or an unblurred gallery: `recipient` looked at `subject` through `connection`. A change of the social
+ * switch has one row without a recipient and one for each connection it affects.
+ */
 export const disclosureEvent = pgTable(
   'disclosure_event',
   {
@@ -180,8 +184,8 @@ export const report = pgTable(
 );
 
 /**
- * Contact details and social handles after a match (owner, 2 Dec 2026): one row per connection, profile whose details
- * they are, and category. The other side asks; the profile's candidate (or, before the candidate joins, its manager)
+ * Contact details after a match (owner, 2 Dec 2026): one row per connection and profile whose details they are. Social
+ * links left this table with pricing v1.1: they follow the profile's one switch (profile.show_social_links). The other side asks; the profile's candidate (or, before the candidate joins, its manager)
  * grants or declines, and can withdraw later. Connections made before 2 Dec 2026 start granted.
  */
 export const shareGrant = pgTable(
@@ -202,5 +206,8 @@ export const shareGrant = pgTable(
     decidedByUserId: text('decided_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('share_grant_one_idx').on(t.connectionId, t.ownerProfileId, t.category)],
+  (t) => [
+    uniqueIndex('share_grant_one_idx').on(t.connectionId, t.ownerProfileId, t.category),
+    check('share_grant_contact_only', sql`${t.category} = 'contact'`),
+  ],
 );

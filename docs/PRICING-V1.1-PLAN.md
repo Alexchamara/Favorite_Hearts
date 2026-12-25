@@ -195,8 +195,8 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | pr-1 | Catalogue, exact terms, shortlist | Done 25 Dec 2026 |
 | pr-2 | Renewals, upgrades, grace | Done 25 Dec 2026 |
 | pr-3 | Orders and residence | Done 25 Dec 2026 |
-| pr-4 | Privacy, scores, social switch | Next |
-| pr-5 | Boosts | |
+| pr-4 | Privacy, scores, social switch | Done 25 Dec 2026 |
+| pr-5 | Boosts | Next |
 | pr-6 | Free takeover | |
 | pr-7 | Words, website and terms | |
 | pr-8 | Full check | |
@@ -307,6 +307,23 @@ As built (25 Dec 2026, migrations 0046 and 0047, not applied to Neon):
   leave contact details as they are. Record each change of the switch.
 - **Done when:** tests prove a Free member's responses hold no sender ID, age, occupation or time, and that the social
   switch works at once for old and new connections but never before acceptance.
+
+As built (25 Dec 2026, migrations 0048 and 0049, not applied to Neon):
+
+- `app.received_interest_count` answers a member without a plan with a number. The function that gave age, occupation and
+  time is gone. The data export gives the same number.
+- Viewings go into the sharing log (`disclosure_event`, action `viewed`): what kind of detail, never the value. Opening
+  the same profile again within 5 minutes counts as one viewing. Members do not see these rows. The owner can read them
+  in the database; there is no admin screen for them.
+- Compare asks for a version of the profile without contact details or photos, so comparing is not a viewing.
+- "Connected" is open to everyone. Without a plan it lists the connections, which can be opened and ended.
+- The switch is `profile.show_social_links`, changed only by `app.set_social_links_shown`: the candidate once they have
+  joined, otherwise the manager. Each change is logged for the profile and for each connection.
+- It is off for everyone at first. Migration 0048 removed the permissions given per connection and logged each removal,
+  so members who shared their links with someone must switch it on. The "Share" switch per link is gone too.
+- The old per-link and per-connection requests for social links are refused by the API and the database.
+- For pr-7: the website, help, terms and privacy texts still say that social handles are asked for, and the privacy
+  policy must mention that viewings are recorded.
 
 ### pr-5: Boosts
 

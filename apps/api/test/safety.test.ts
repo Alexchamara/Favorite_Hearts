@@ -626,8 +626,8 @@ describe('the data export', () => {
     assert.deepEqual([mine.yourRole, mine.details.displayName, mine.contacts[0].value], ['candidate', 'Dilini', dilini.phone]);
     const [keys] = await photoKeys(dilini.profileId);
     assert.ok(files.get('photos/profile-1/photo-1-cover.jpg')!.equals(t.files.get(`private/${keys!.original}`)!), 'the original photo');
-    assert.equal(mine.requestsReceived.length, 1);
-    assert.equal(mine.requestsReceived[0].from.hidden, true, 'without a plan the sender stays hidden');
+    assert.deepEqual([mine.requestsReceived, mine.requestsWaiting], [[], 1], 'without a plan, a number and nothing else');
+    assert.equal(mine.details.showSocialLinks, false);
     assert.ok(!raw.includes('Secret Sender') && !raw.includes(sender.profileId), 'the sender is nowhere in the file');
 
     const [entry] = await t.db.select().from(auditEvent).where(and(eq(auditEvent.action, 'account.exported'), eq(auditEvent.entityId, dilini.userId)));

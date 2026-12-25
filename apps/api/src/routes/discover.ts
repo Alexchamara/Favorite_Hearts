@@ -86,7 +86,6 @@ discover.get('/', async (c) => {
       q.languages?.length ? sql`${profile.languages} && ${sql`ARRAY[${sql.join(q.languages.map((l) => sql`${l}`), sql`, `)}]::text[]`}` : undefined,
       q.selfieVerified ? sql`app.selfie_verified(${profile.id})` : undefined,
     ];
-    if (q.as) await operatedProfile(tx, q.as);
     const sort: DiscoverSort = q.sort ?? 'newest';
     const { key, cast, dir } = SORT_KEYS[sort];
     if (q.cursor) {
@@ -111,25 +110,16 @@ discover.get('/', async (c) => {
     const shown = found.slice(0, DISCOVER_PAGE_SIZE);
     const last = shown.at(-1);
     return {
-      profiles: await memberCards(c, tx, shown, await actingValues(tx, q.as)),
+      profiles: await memberCards(c, tx, shown),
       nextCursor: more && last?.sortKey ? encodeCursor(sort, Number(last.rank), last.sortKey, last.id) : null,
     };
   });
   return c.json(page);
 });
 
-/** The acting profile's values (for the shared values score), when the member acts as one. */
-async function actingValues(tx: Tx, as: string | undefined): Promise<string[] | null | undefined> {
-  if (!as) return undefined;
-  const [row] = await tx.select({ values: profile.values }).from(profile).where(eq(profile.id, as));
-  return row?.values ?? null;
-}
-
 /** Discover's Featured carousel (owner, 2 Dec 2026): profiles the owner features now that this member may see. */
 discover.get('/featured', async (c) => {
-  const as = c.req.query('as') === undefined ? undefined : parse(actingProfileSchema, c.req.query('as'));
   const page = await withActor(c, async (tx): Promise<DiscoverPage> => {
-    if (as) await operatedProfile(tx, as);
     const found = await tx
       .select(cardColumns)
       .from(profile)
@@ -141,21 +131,26 @@ discover.get('/featured', async (c) => {
           sql`not app.operates_profile(${profile.id})`,
         ),
       );
-    return { profiles: await memberCards(c, tx, found, await actingValues(tx, as)), nextCursor: null };
+    return { profiles: await memberCards(c, tx, found), nextCursor: null };
   });
   return c.json(page);
 });
 
-/** Where the acting profile stands with `target`. Without a plan, nothing about requests is revealed. */
+/**
+ * Where the acting profile stands with `target`. Without a plan: whether the two are connected (connections stay, and
+ * can be ended), and nothing about requests.
+ */
 async function relation(tx: Tx, acting: string, target: string): Promise<RelationView> {
   const base: RelationView = { actingProfileId: acting, connectionId: null, latestInterest: null, cooldownUntil: null, canSend: false, reason: null };
   if (!(await scalar<boolean>(tx, sql`app.can_manage_interests(${acting})`))) return { ...base, reason: 'not_allowed' };
-  if (!(await scalar<boolean>(tx, sql`app.has_active_entitlement(${acting})`))) return { ...base, reason: 'no_plan' };
   const [low, high] = [acting, target].sort() as [string, string];
   const [active] = await tx
     .select({ id: connection.id })
     .from(connection)
     .where(and(eq(connection.profileLow, low), eq(connection.profileHigh, high), isNull(connection.endedAt)));
+  if (!(await scalar<boolean>(tx, sql`app.has_active_entitlement(${acting})`))) {
+    return active ? { ...base, connectionId: active.id, reason: 'connected' } : { ...base, reason: 'no_plan' };
+  }
   const [latest] = await tx
     .select()
     .from(interest)
@@ -185,14 +180,22 @@ async function relation(tx: Tx, acting: string, target: string): Promise<Relatio
   };
 }
 
+/**
+ * One member's profile. Opening it through a connection shows contact details and the unblurred gallery, and each such
+ * viewing is logged with the same read (pricing v1.1). `?for=compare` is the Compare window, which shows neither: it
+ * gets neither, and logs nothing.
+ */
 discover.get('/:id', async (c) => {
   const id = parse(z.uuid({ error: 'api.profile.notFound' }), c.req.param('id'));
   const as = c.req.query('as') === undefined ? null : parse(actingProfileSchema, c.req.query('as'));
+  const comparing = c.req.query('for') === 'compare';
   const view = await withActor(c, async (tx): Promise<MemberProfileView> => {
     const [row] = await tx.select().from(profile).where(and(eq(profile.id, id), sql`not app.operates_profile(${profile.id})`));
     if (!row) fail(404, 'NOT_FOUND', 'api.profile.unavailable');
     if (as) await operatedProfile(tx, as);
     const base = await memberProfileView(c, tx, row);
+    if (comparing) return { ...base, photos: [], contacts: null, contactsHidden: null, relation: null, shares: null };
+    await tx.execute(sql`select app.log_private_view(${id})`);
     const connected = base.family.namesShown;
     const hasPlan = as ? await scalar<boolean>(tx, sql`app.has_active_entitlement(${as})`) : true;
     const rel = as ? await relation(tx, as, id) : null;

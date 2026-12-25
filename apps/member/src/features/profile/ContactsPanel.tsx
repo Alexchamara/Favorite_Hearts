@@ -1,11 +1,12 @@
 /**
  * Private contacts (OWNER-DECISIONS section 4): never shown in discovery; shared with a connection
  * only after both sides accept, while the viewer's plan is active. Once the candidate has joined,
- * only they decide what is shared.
+ * only they decide what is shared. Social handles have one switch for all of them (pricing v1.1).
  */
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
+import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { contactSchema, MAX_SOCIAL_LINKS, type ContactInput, type ContactView, type ProfileView } from '@fh/shared';
 import { PhoneField, SelectField, TextField } from '@/components/form/fields';
@@ -13,7 +14,7 @@ import { Card, Notice } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, del, errorMessage, patch, post } from '@/lib/api';
-import { keys, useMe } from '@/lib/queries';
+import { keys, refreshRelations, storeProfile, useMe } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
 import { issueMessage, say, useI18n } from '@/lib/i18n';
 import { options, useLabels } from './options';
@@ -52,15 +53,17 @@ function ContactRow({ profile, contact, actions }: { profile: ProfileView; conta
         )}
       </div>
       <div className="flex items-center gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          <Switch
-            checked={contact.shareWithConnections}
-            disabled={actions.sharingIsTheCandidates || actions.share.isPending}
-            onCheckedChange={() => actions.share.mutate(contact)}
-            aria-label={t('contacts.shareWith', { value: contact.value })}
-          />
-          {t('contacts.share')}
-        </label>
+        {contact.kind !== 'social' && (
+          <label className="flex items-center gap-2 text-sm">
+            <Switch
+              checked={contact.shareWithConnections}
+              disabled={actions.sharingIsTheCandidates || actions.share.isPending}
+              onCheckedChange={() => actions.share.mutate(contact)}
+              aria-label={t('contacts.shareWith', { value: contact.value })}
+            />
+            {t('contacts.share')}
+          </label>
+        )}
         {profile.me.canEdit && (
           <Button variant="ghost" size="icon" aria-label={t('contacts.remove', { value: contact.value })} disabled={actions.remove.isPending} onClick={() => actions.remove.mutate(contact)}>
             <Trash2 />
@@ -260,9 +263,45 @@ function AddContact({ profile, startOpen }: { profile: ProfileView; startOpen: b
 }
 
 /**
+ * "Show my social media links to mutual connections" (owner, 25 Dec 2026): one switch for every mutual connection, now
+ * and later, off at first. The candidate's once they have joined, otherwise the manager's. "Change on your profile", beside
+ * what a connection sees, opens the profile at this switch (#social-links).
+ */
+function SocialLinksSwitch({ profile, disabled }: { profile: ProfileView; disabled: boolean }) {
+  const { t } = useI18n();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#social-links') document.getElementById('social-links')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [hash]);
+  const change = useMutation({
+    mutationFn: (showSocialLinks: boolean) => patch<ProfileView>(`/profiles/${profile.id}/social-links`, { showSocialLinks }),
+    onSuccess: async (updated) => {
+      await storeProfile(updated);
+      toast.success(say(updated.showSocialLinks ? 'contacts.social.switch.turnedOn' : 'contacts.social.switch.turnedOff'));
+      await refreshRelations();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <div className="m-toggle mt-4" id="social-links">
+      <div>
+        <strong>{t('contacts.social.switch')}</strong>
+        <p>{t(profile.showSocialLinks ? 'contacts.social.switch.on' : 'contacts.social.switch.off')}</p>
+        {disabled && <p>{t('contacts.social.switch.candidate')}</p>}
+      </div>
+      <Switch
+        checked={profile.showSocialLinks}
+        disabled={disabled || change.isPending}
+        onCheckedChange={(checked) => change.mutate(checked)}
+        aria-label={t('contacts.social.switch')}
+      />
+    </div>
+  );
+}
+
+/**
  * Social handles (owner, 20 Nov 2026): the candidate's accounts on Facebook, Instagram, X, a website and the like, as a
- * username or a link, below the contact details. Private like every contact: shared with a connection only if switched
- * on, after both sides accept.
+ * username or a link, below the contact details. Private like every contact, with one switch for all of them.
  */
 export function SocialHandles({ profile, titleAs: Title = 'h2', bare }: { profile: ProfileView } & PanelPlace) {
   const { t } = useI18n();
@@ -299,6 +338,7 @@ export function SocialHandles({ profile, titleAs: Title = 'h2', bare }: { profil
     <PanelFrame bare={bare}>
       <Title className="font-serif text-2xl">{t('contacts.social.title')}</Title>
       <p className="mt-2 text-sm text-muted-foreground">{t('contacts.social.intro', { max: MAX_SOCIAL_LINKS })}</p>
+      <SocialLinksSwitch profile={profile} disabled={actions.sharingIsTheCandidates} />
       {socials.length > 0 ? (
         <ul className="mt-4 divide-y rounded-[12px] border px-4" aria-label={t('contacts.social.title')}>
           {socials.map((contact) => (

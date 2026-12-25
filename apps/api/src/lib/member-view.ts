@@ -5,7 +5,7 @@
  */
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Context } from 'hono';
-import { sharedValuesScore, type ConnectionShares, type MemberCard, type MemberProfileView, type PhotoView, type ShareCategory, type ShareState, type SharedContact } from '@fh/shared';
+import type { ConnectionShares, MemberCard, MemberProfileView, PhotoView, SharedContact } from '@fh/shared';
 import { shareGrant } from '../db/schema/connections.ts';
 import { photo, photoOriginal, privateContact, profile } from '../db/schema/members.ts';
 import type { AppEnv, Tx } from '../http.ts';
@@ -93,8 +93,7 @@ type CardExtras = {
 };
 
 /** Cards for profiles already read under row-level security, in the same order. */
-/** `actingValues`: the acting profile's values, for the shared values score (Discover). */
-export async function memberCards(c: Context<AppEnv>, tx: Tx, profiles: CardRow[], actingValues?: readonly string[] | null): Promise<MemberCard[]> {
+export async function memberCards(c: Context<AppEnv>, tx: Tx, profiles: CardRow[]): Promise<MemberCard[]> {
   if (!profiles.length) return [];
   const ids = profiles.map((p) => p.id);
   const extras = new Map(
@@ -130,7 +129,6 @@ export async function memberCards(c: Context<AppEnv>, tx: Tx, profiles: CardRow[
       tier: extra?.tier ?? 'standard',
       activity: extra?.activity ?? null,
       values: (p.values ?? []) as MemberCard['values'],
-      sharedValues: actingValues === undefined ? null : sharedValuesScore(actingValues, p.values),
     };
   });
 }
@@ -156,20 +154,22 @@ export async function sharedContacts(tx: Tx, target: Pick<ProfileRow, 'id' | 'ma
 }
 
 /**
- * The two permissions of one connection, both ways, as the acting side `mine` sees them (owner, 2 Dec 2026). Grants
- * are read under row-level security (either side of the connection).
+ * The contact details permission of one connection, both ways, as the acting side `mine` sees it (owner, 2 Dec 2026).
+ * Grants are read under row-level security (either side of the connection).
  */
 export async function connectionShares(tx: Tx, connectionId: string, mine: string, theirs: string): Promise<ConnectionShares> {
   const grants = await tx.select().from(shareGrant).where(eq(shareGrant.connectionId, connectionId));
-  const state = (owner: string, category: ShareCategory): ShareState =>
-    grants.find((g) => g.ownerProfileId === owner && g.category === category)?.status ?? 'none';
-  const [rights] = rows<{ can_ask: boolean; can_grant: boolean }>(
-    await tx.execute(sql`select app.can_manage_interests(${mine}) as can_ask, app.can_grant_share(${mine}) as can_grant`),
+  const state = (owner: string) => grants.find((g) => g.ownerProfileId === owner)?.status ?? 'none';
+  const [rights] = rows<{ can_ask: boolean; can_grant: boolean; social: boolean }>(
+    await tx.execute(sql`
+      select app.can_manage_interests(${mine}) as can_ask, app.can_grant_share(${mine}) as can_grant,
+             (select show_social_links from profile where id = ${mine}) as social`),
   );
   return {
     connectionId,
-    theirs: { contact: state(theirs, 'contact'), social: state(theirs, 'social') },
-    mine: { contact: state(mine, 'contact'), social: state(mine, 'social') },
+    theirs: state(theirs),
+    mine: state(mine),
+    mySocialLinks: Boolean(rights?.social),
     canAsk: Boolean(rights?.can_ask),
     canGrant: Boolean(rights?.can_grant),
   };

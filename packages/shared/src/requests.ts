@@ -14,7 +14,6 @@ import {
   RELIGIONS,
   RELOCATION_PREFERENCES,
   REPORT_CATEGORIES,
-  SHARE_CATEGORIES,
   TIMELINES,
 } from './domain.ts';
 import { SPOKEN_LANGUAGES } from './lists.ts';
@@ -24,9 +23,10 @@ import { MAX_AGE, MAX_HEIGHT_CM, MIN_AGE, MIN_HEIGHT_CM } from './profile.ts';
 export const REQUEST_COOLDOWN_DAYS = 7;
 /**
  * Version of the "what will be shared" confirmation a sender accepts (spec 12.2). v3 (decision D-R1, 7 Dec 2026): contact
- * details are shared on acceptance; social handles still need their own permission.
+ * details are shared on acceptance. v4 (25 Dec 2026): social links follow one switch on the profile, for every mutual
+ * connection.
  */
-export const SHARING_POLICY_VERSION = 'sharing-v3';
+export const SHARING_POLICY_VERSION = 'sharing-v4';
 export const DISCOVER_PAGE_SIZE = 20;
 /**
  * A profile without an active plan saves up to this many profiles to its shortlist (pricing v1.1, 24 Dec 2026; was 20).
@@ -40,8 +40,8 @@ const decimal = (min: number, max: number, message: string) => z.coerce.number({
 const whole = (min: number, max: number, message: string) => z.coerce.number({ error: message }).int(message).min(min, message).max(max, message);
 
 /**
- * How discovery can be sorted (decision B4, 9 Nov 2026: the demo's sorts the app can honour; "your priorities" and
- * "shared values" need a matching score, which has no owner decision, Q-030/Q-032).
+ * How discovery can be sorted (decision B4, 9 Nov 2026; confirmed by the owner on 25 Dec 2026): exactly these five, and
+ * none by a matching score, which the app does not have.
  */
 export const DISCOVER_SORTS = ['newest', 'age_asc', 'age_desc', 'name', 'district'] as const;
 export type DiscoverSort = (typeof DISCOVER_SORTS)[number];
@@ -86,8 +86,6 @@ export const discoverQuerySchema = z
     relocation: z.enum(RELOCATION_PREFERENCES, { error: 'validation.chooseOption' }).optional(),
     languages: list(z.enum(SPOKEN_LANGUAGES, { error: 'validation.chooseOption' }), 10).optional(),
     selfieVerified: z.enum(['1']).optional(),
-    /** The profile the member acts as: the shared values score is counted against it. */
-    as: uuid('validation.actingProfile').optional(),
     cursor: z.string().max(400).optional(),
   })
   .refine((q) => q.ageMin === undefined || q.ageMax === undefined || q.ageMin <= q.ageMax, {
@@ -100,10 +98,13 @@ export const discoverQuerySchema = z
   });
 export type DiscoverQuery = z.infer<typeof discoverQuerySchema>;
 
-/** Asking for, granting, declining or withdrawing one category of details in a connection (owner, 2 Dec 2026). */
+/**
+ * Asking for, granting, declining or withdrawing contact details in a connection (owner, 2 Dec 2026). The category is
+ * still named, so that an app opened before pricing v1.1 cannot share contact details when it means social links.
+ */
 export const shareActionSchema = z
   .object({
-    category: z.enum(SHARE_CATEGORIES, { error: 'validation.chooseOption' }),
+    category: z.literal('contact', { error: 'validation.chooseOption' }),
     action: z.enum(['request', 'grant', 'decline', 'withdraw'], { error: 'validation.chooseOption' }),
   })
   .strict();
@@ -143,6 +144,9 @@ export const reportDecisionSchema = z
   .strict();
 
 export const coverVisibilitySchema = z.object({ coverPublic: z.boolean() }).strict();
+
+/** "Show my social media links to mutual connections" (owner, 25 Dec 2026). */
+export const socialLinksSchema = z.object({ showSocialLinks: z.boolean() }).strict();
 
 /** §7: marking "engaged or married" ends the plan; the member confirms the warning first. */
 export const engagedSchema = z

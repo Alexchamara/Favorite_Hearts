@@ -29,7 +29,6 @@ import type {
   RESIDENCE_STATUSES,
   REPORT_CATEGORIES,
   REPORT_STATUSES,
-  SHARE_CATEGORIES,
   SHARE_STATUSES,
   SOCIAL_PLATFORMS,
   VERIFICATION_STATUSES,
@@ -95,6 +94,8 @@ export type ProfileView = {
   firstPublishedAt: ApiDate | null;
   /** Section 7: whether other members see the cover photo unblurred. */
   coverPublic: boolean;
+  /** "Show my social media links to mutual connections" (pricing v1.1): one switch for all of them, now and later. */
+  showSocialLinks: boolean;
   fields: ProfileFields;
   me: { role: 'candidate' | 'manager'; canEdit: boolean; canManageInterests: boolean; canUploadPhotos: boolean };
   candidate: { joined: boolean; confirmedAt: ApiDate | null; objectedAt: ApiDate | null };
@@ -214,8 +215,6 @@ export type MemberCard = {
   /** "Online", "Newly joined" or "Recently active"; never the time itself. */
   activity: 'online' | 'new' | 'recent' | null;
   values: (typeof PROFILE_VALUES)[number][];
-  /** Shared values score against the acting profile (shared / either side's, as a %); null without values. */
-  sharedValues: number | null;
 };
 
 export type DiscoverPage = { profiles: MemberCard[]; nextCursor: string | null };
@@ -229,7 +228,7 @@ export type SharedContact = Pick<ContactView, 'person' | 'kind' | 'platform' | '
  */
 export type ContactsHidden = 'not_connected' | 'plan_needed' | 'not_allowed';
 
-/** Where the acting profile stands with another profile. Without a plan only `canSend` is filled in. */
+/** Where the acting profile stands with another profile. Without a plan: an open connection, and nothing about requests. */
 export type RelationView = {
   actingProfileId: string;
   connectionId: string | null;
@@ -278,14 +277,14 @@ export type MemberProfileView = MemberCard &
     contacts: SharedContact[] | null;
     contactsHidden: ContactsHidden | null;
     relation: RelationView | null;
-    /** While connected: the two permissions both ways (owner, 2 Dec 2026). */
+    /** While connected: the contact details permission both ways (owner, 2 Dec 2026). */
     shares: ConnectionShares | null;
   };
 
-/** Sections 1 and 4: without an active plan the receiver gets previews only; the sender stays on the server. */
+/** Without an active plan the receiver learns how many are waiting and nothing else (pricing v1.1). */
 export type ReceivedInterests =
   | { identified: true; interests: { id: string; receivedAt: ApiDate; sender: MemberCard | null }[] }
-  | { identified: false; previews: { id: string; receivedAt: ApiDate; senderAge: number | null; senderOccupation: string | null }[] };
+  | { identified: false; count: number };
 
 export type SentInterestView = {
   id: string;
@@ -297,28 +296,29 @@ export type SentInterestView = {
   cooldownUntil: ApiDate | null;
 };
 
+/** A connection in the list. Contact details are never in it: opening the profile shows them, and that is logged. */
 export type ConnectionView = {
   id: string;
   acceptedAt: ApiDate;
   profileId: string;
   profile: MemberCard | null;
-  contacts: SharedContact[] | null;
+  /** Why opening the profile will not show contact details; null when it will show what is shared. */
   contactsHidden: ContactsHidden | null;
   shares: ConnectionShares;
 };
 
-/** Where one category of details stands in a connection (owner, 2 Dec 2026); "none" until someone asks or shares. */
+/** Where contact details stand in a connection (owner, 2 Dec 2026); "none" until someone asks or shares. */
 export type ShareState = (typeof SHARE_STATUSES)[number] | 'none';
-export type ShareCategory = (typeof SHARE_CATEGORIES)[number];
 /**
- * Contact details and social handles, each its own permission: `theirs` is what the other side shares with the acting
- * profile, `mine` what the acting profile shares with them. `canAsk` / `canGrant`: whether this member may ask for
- * theirs or decide on mine (the candidate once joined, otherwise the manager).
+ * Contact details in one connection: `theirs` is what the other side shares with the acting profile, `mine` what the
+ * acting profile shares with them. `canAsk` / `canGrant`: whether this member may ask for theirs or decide on mine (the
+ * candidate once joined, otherwise the manager). `mySocialLinks`: the acting profile's one switch for social links.
  */
 export type ConnectionShares = {
   connectionId: string;
-  theirs: Record<ShareCategory, ShareState>;
-  mine: Record<ShareCategory, ShareState>;
+  theirs: ShareState;
+  mine: ShareState;
+  mySocialLinks: boolean;
   canAsk: boolean;
   canGrant: boolean;
 };

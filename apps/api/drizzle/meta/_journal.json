@@ -337,6 +337,20 @@
       "when": 1798174244380,
       "tag": "0047_residence_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798175727785,
+      "tag": "0048_social_switch",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798175728394,
+      "tag": "0049_privacy_rules",
+      "breakpoints": true
     }
   ]
 }

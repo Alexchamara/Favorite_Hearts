@@ -143,6 +143,7 @@ export async function ownProfileView(tx: Tx, id: string, userId: string): Promis
     version: row.version,
     firstPublishedAt: row.firstPublishedAt,
     coverPublic: row.coverPublic,
+    showSocialLinks: row.showSocialLinks,
     fields: {
       displayName: row.displayName,
       gender: row.gender,

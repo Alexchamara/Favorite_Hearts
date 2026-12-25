@@ -4,14 +4,15 @@
  * (/requests), Connected on Mutual (/connections); the tab is in the address (?tab=), and every tab acts for one
  * profile: the one in `?as=`, or the account's published one, chosen here when the account runs several.
  *
- * The rules stay on the server (sections 1, 2, 3, 4): without a plan, received requests are anonymous previews; a
- * connection shares contact details while the profile's plan is active; ending one is logged and starts the 7-day wait.
+ * The rules stay on the server (sections 1, 2, 3, 4): without a plan, received requests are a number and nothing more, and
+ * connections stay listed and can be ended. Contact details are on the member's own profile, not in this list (pricing
+ * v1.1: each viewing is logged); ending a connection is logged and starts the 7-day wait.
  */
 import { useMutation } from '@tanstack/react-query';
-import { ArrowUpRight, Check, Clock, Heart, LockKeyhole, UserRound } from 'lucide-react';
+import { ArrowUpRight, Check, Clock, Heart, LockKeyhole } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import type { HistoryItem, ProfileView } from '@fh/shared';
+import type { ConnectionView, HistoryItem, ProfileView } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
 import { AppShell, Loading, Notice } from '@/components/layout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -22,7 +23,7 @@ import { say, useI18n, type AppTextKey } from '@/lib/i18n';
 import { ActingPicker, useActingProfile, withAs } from '@/features/browse/acting';
 import { useLabels } from '@/features/profile/options';
 import { PersonRow } from '@/features/browse/MemberCard';
-import { MySharing, ShareCards } from '@/features/browse/shares';
+import { MySharing } from '@/features/browse/shares';
 
 const TABS = ['received', 'sent', 'mutual', 'shared', 'history'] as const;
 type Tab = (typeof TABS)[number];
@@ -43,7 +44,7 @@ export default function RelationsPage({ kind }: { kind: 'requests' | 'connection
   const asked = params.get('tab') as Tab | null;
   const tab: Tab = asked && TABS.includes(asked) && PAGE_OF[asked] === kind ? asked : kind === 'requests' ? 'received' : 'mutual';
   const received = useReceived(acting?.id ?? '');
-  const waiting = received.data ? (received.data.identified ? received.data.interests.length : received.data.previews.length) : 0;
+  const waiting = received.data ? (received.data.identified ? received.data.interests.length : received.data.count) : 0;
   // The demo counts the Mutual tab too ("Mutual (0)"): the connections the tab lists.
   const connections = useConnections(acting?.id ?? '');
   const mutual = connections.data?.length ?? 0;
@@ -140,7 +141,7 @@ function useAct() {
 
 const memberLink = (profile: ProfileView, id: string) => `/members/${id}?as=${profile.id}`;
 
-/** SCREEN-036/037: anonymous previews without a plan (the demo's .m-anonymous-grid), people with Accept and Decline with one. */
+/** SCREEN-036/037: how many without a plan (pricing v1.1: no preview of anyone), people with Accept and Decline with one. */
 function ReceivedTab({ profile }: { profile: ProfileView }) {
   const received = useReceived(profile.id);
   const act = useAct();
@@ -152,22 +153,14 @@ function ReceivedTab({ profile }: { profile: ProfileView }) {
   if (!received.data.identified)
     return (
       <section className="m-surface">
-        <h2>{t('relations.anon.title')}</h2>
-        <p>{t('requests.planShows.body')}</p>
-        {received.data.previews.length ? (
-          <div className="m-anonymous-grid">
-            {received.data.previews.map((preview) => (
-              <article className="m-anonymous-card" key={preview.id}>
-                <div className="m-blurred-placeholder" role="img" aria-label={t('relations.anon.photo')}>
-                  <UserRound size={58} aria-hidden="true" />
-                </div>
-                {preview.senderAge !== null && <strong>{t('relations.anon.age', { age: preview.senderAge })}</strong>}
-                {preview.senderOccupation && <p>{preview.senderOccupation}</p>}
-                <button type="button" className="m-btn" onClick={() => navigate(`/profiles/${profile.id}/plan`)}>
-                  {t('relations.anon.unlock')}
-                </button>
-              </article>
-            ))}
+        {received.data.count > 0 ? (
+          <div className="m-empty">
+            <Heart size={28} aria-hidden="true" />
+            <h3>{t('relations.waiting', { count: received.data.count })}</h3>
+            <p>{t('requests.planShows.body')}</p>
+            <button type="button" className="m-btn" onClick={() => navigate(`/profiles/${profile.id}/plan`)}>
+              {t('relations.anon.unlock')}
+            </button>
           </div>
         ) : (
           <Empty title="relations.empty.received.title" body="relations.empty.received.body" />
@@ -259,7 +252,14 @@ function SentTab({ profile }: { profile: ProfileView }) {
   );
 }
 
-/** SCREEN-039 (Mutual) and 040 (Shared details): connections, their shared contacts, and ending one. */
+/** Where the other side's contact details stand, for the list (the notice above it speaks for a missing plan); the details themselves are on their profile. */
+function theirsKey(item: ConnectionView): AppTextKey | null {
+  if (item.contactsHidden) return item.contactsHidden === 'plan_needed' ? null : 'connections.hidden.candidate';
+  const state = item.shares.theirs;
+  return state === 'granted' ? 'relations.shared.open' : state === 'requested' ? 'shares.waiting' : state === 'declined' ? 'shares.declined' : 'shares.ask.body.contact';
+}
+
+/** SCREEN-039 (Mutual) and 040 (Shared details): connections, what is shared, and ending one. */
 function ConnectionsTab({ profile, shared }: { profile: ProfileView; shared: boolean }) {
   const connections = useConnections(profile.id);
   const navigate = useNavigate();
@@ -278,6 +278,16 @@ function ConnectionsTab({ profile, shared }: { profile: ProfileView; shared: boo
   const list = connections.data;
   return (
     <>
+      {list.some((item) => item.contactsHidden === 'plan_needed') && (
+        <div className="mb-5">
+          <Notice>
+            {t('connections.noPlan')}{' '}
+            <Link to={`/profiles/${profile.id}/plan`} className="font-semibold text-brand underline underline-offset-4">
+              {t('relations.anon.unlock')}
+            </Link>
+          </Notice>
+        </div>
+      )}
       <div className="m-surface">
         {shared && (
           <>
@@ -289,6 +299,7 @@ function ConnectionsTab({ profile, shared }: { profile: ProfileView; shared: boo
           list.map((item) => {
             const name = item.profile?.displayName ?? t('connections.thisMember');
             const href = item.profile ? memberLink(profile, item.profileId) : undefined;
+            const theirs = theirsKey(item);
             const open = () => href && navigate(href, { state: { background } });
             return (
               <PersonRow
@@ -300,7 +311,7 @@ function ConnectionsTab({ profile, shared }: { profile: ProfileView; shared: boo
                     <>
                       {href && (
                         <button type="button" className="m-btn m-secondary" onClick={open}>
-                          {t('relations.viewShared')}
+                          {t(item.contactsHidden === 'plan_needed' ? 'browse.view' : 'relations.viewShared')}
                         </button>
                       )}
                       <Confirm
@@ -321,7 +332,7 @@ function ConnectionsTab({ profile, shared }: { profile: ProfileView; shared: boo
                   ) : (
                     href && (
                       <button type="button" className="m-btn" onClick={open}>
-                        {t('relations.viewContact')}
+                        {t(item.contactsHidden === 'plan_needed' ? 'browse.view' : 'relations.viewContact')}
                         <ArrowUpRight size={16} aria-hidden="true" />
                       </button>
                     )
@@ -329,16 +340,11 @@ function ConnectionsTab({ profile, shared }: { profile: ProfileView; shared: boo
                 }
               >
                 <small>{t('connections.since', { date: formatDay(item.acceptedAt) })}</small>
-                {/* Shared details (owner, 2 Dec 2026): their two cards, and what this profile shares with them. */}
+                {/* Shared details (owner, 2 Dec 2026): where theirs stand, and what this profile shares with them. */}
                 {shared && (
                   <>
-                    <ShareCards
-                      shares={item.shares}
-                      contacts={item.contacts}
-                      contactsHidden={item.contactsHidden}
-                      name={item.profile?.displayName ?? t('connections.thisMember')}
-                    />
-                    <MySharing shares={item.shares} name={item.profile?.displayName ?? t('connections.thisMember')} />
+                    {theirs && <p>{t(theirs, { name })}</p>}
+                    <MySharing shares={item.shares} name={name} profileId={profile.id} />
                   </>
                 )}
               </PersonRow>

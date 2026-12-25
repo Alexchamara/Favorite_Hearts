@@ -59,12 +59,10 @@ export default function BrowsePage() {
   const { acting, profiles, choose, ready } = useActingProfile();
   const [params, setParams] = useSearchParams();
   const applied = readFilters(params);
-  const query = new URLSearchParams([
-    ...[...FILTERS, ...TOOLBAR].flatMap((key) => (params.get(key) ? [[key, params.get(key)!] as [string, string]] : [])),
-    // The shared values score is counted against the profile being acted for.
-    ...(acting ? [['as', acting.id] as [string, string]] : []),
-  ]).toString();
-  const featured = useFeatured(acting?.id ?? null);
+  const query = new URLSearchParams(
+    [...FILTERS, ...TOOLBAR].flatMap((key) => (params.get(key) ? [[key, params.get(key)!] as [string, string]] : [])),
+  ).toString();
+  const featured = useFeatured();
   const discover = useDiscover(query);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState(params.get('q') ?? '');

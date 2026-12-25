@@ -288,14 +288,23 @@ Server side (3a). The rules live in `drizzle/0007_requests_and_privacy.sql`; the
     request.
 - **7-day wait (section 4).** After a decline, a withdrawn request or an ended connection, neither profile can send
   the other a new request for 7 days.
-- **Sender blur (sections 1, 4).** A receiver without a plan gets previews only: age, occupation and date. The API
-  never puts the sender in that response, and the database hides pending requests from unpaid receivers. Answering
-  needs a plan.
+- **Received interests without a plan (pricing v1.1).** The receiver gets a number only (`app.received_interest_count`),
+  in the API, the data export and the app. The database hides pending requests from unpaid receivers. Answering needs a
+  plan.
 - **Plan expiry (section 3).** Only the viewer's own plan matters (owner decision, spec O03). The member whose plan
-  ended loses contact details and original photos; the paying member keeps them while the connection lasts.
+  ended loses contact details and original photos; the paying member keeps them while the connection lasts. "Connected"
+  stays open without a plan: connections are listed and can be ended.
+- **Social links (pricing v1.1).** One switch on the profile, `show_social_links`, off at first. On: every mutual
+  connection sees them, now and later, while their own plan is active. Never before both accept. Only
+  `app.set_social_links_shown` changes it (the candidate once they have joined, otherwise the manager). Contact details
+  keep the per-connection permission (`share_grant`).
+- **No scores (pricing v1.1).** Cards and the API hold no percentage. Compare says match, partly or different for each
+  topic, in the order picked.
 - **Sharing log (section 4).** `disclosure_event` records categories (e.g. `manager_phone`, `gallery`,
-  `family_names`), never values. It is written when a request is accepted, when a connection ends, and when a contact
-  changes while connected.
+  `family_names`), never values. It is written when a request is accepted, when a connection ends, when a contact
+  changes while connected, and when the social switch changes. Opening a connection's profile with contact details or
+  unblurred photos writes a `viewed` row (`app.log_private_view`; the same viewing within 5 minutes counts once). The
+  connections list sends no contact values. Members do not see `viewed` rows; the owner reads them in the database.
 - **Blocks.** A block hides each profile from the other, ends their connection and closes open requests. Lifting it
   restores nothing. The blocked side never sees the block.
 - **Reports (section 7).**

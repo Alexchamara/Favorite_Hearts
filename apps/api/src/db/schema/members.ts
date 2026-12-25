@@ -195,6 +195,11 @@ export const profile = pgTable(
     openToHoroscope: boolean('open_to_horoscope').notNull().default(false),
     /** §7: the cover photo is shown to other members only when this is on. */
     coverPublic: boolean('cover_public').notNull().default(false),
+    /**
+     * "Show my social media links to mutual connections" (pricing v1.1, 25 Dec 2026): one switch for every connection, now
+     * and later. Changed only by app.set_social_links_shown, which logs each change.
+     */
+    showSocialLinks: boolean('show_social_links').notNull().default(false),
     /** §7: hidden by the report thresholds until staff review it. Members never set this. */
     moderationHiddenAt: at('moderation_hidden_at'),
     /** Adult declaration: the self-managed candidate's own, or the manager's authority declaration (§5). */
@@ -292,7 +297,8 @@ export const privateContact = pgTable(
     value: text('value').notNull(),
     /** A candidate phone entered by a manager stays "not verified by candidate" until set (§4). */
     verifiedAt: at('verified_at'),
-    /** §4: shared with connections by default; the candidate can restrict it. */
+    /** §4: shared with connections by default; the candidate can restrict it. Always true for a social link: those follow
+     * profile.show_social_links. */
     shareWithConnections: boolean('share_with_connections').notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

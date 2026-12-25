@@ -20,6 +20,7 @@ import {
   profileCreateSchema,
   profileUpdateSchema,
   setupMissing,
+  socialLinksSchema,
   type FinishSetupResult,
 } from '@fh/shared';
 import { invitation, privateContact, profile, profileManager } from '../db/schema/members.ts';
@@ -272,7 +273,8 @@ profiles.post('/:id/contacts', async (c) => {
 });
 
 /**
- * What is shared with connections: the candidate decides once they have joined (§4). The value: whoever can edit the
+ * What is shared with connections: the candidate decides once they have joined (§4). Social links have one switch for
+ * all of them instead (below). The value: whoever can edit the
  * profile corrects it (owner's review notes, 7 Dec 2026); a changed value is no longer verified (the database clears it).
  */
 profiles.patch('/:id/contacts/:contactId', async (c) => {
@@ -283,13 +285,14 @@ profiles.patch('/:id/contacts/:contactId', async (c) => {
     const row = await operatedProfile(tx, id);
     const change: { shareWithConnections?: boolean; value?: string } = {};
     if (input.shareWithConnections !== undefined) change.shareWithConnections = input.shareWithConnections;
+    const [current] = await tx
+      .select({ kind: privateContact.kind, platform: privateContact.platform })
+      .from(privateContact)
+      .where(and(eq(privateContact.id, contactId), eq(privateContact.profileId, id)));
+    if (!current) fail(404, 'NOT_FOUND', 'api.contacts.notFound');
+    if (current.kind === 'social' && input.shareWithConnections !== undefined) fail(409, 'SOCIAL_SWITCH', 'api.contacts.socialSwitch');
     if (input.value !== undefined) {
       if (!(await actorRights(tx, id)).canEdit) fail(403, 'CANNOT_EDIT', 'api.contacts.cannotChange');
-      const [current] = await tx
-        .select({ kind: privateContact.kind, platform: privateContact.platform })
-        .from(privateContact)
-        .where(and(eq(privateContact.id, contactId), eq(privateContact.profileId, id)));
-      if (!current) fail(404, 'NOT_FOUND', 'api.contacts.notFound');
       const value = normalizeContactValue(current.kind, current.platform, input.value);
       if (!value) fail(400, 'VALIDATION', 'api.validation', { value: contactValueMessage(current.kind) });
       change.value = value;
@@ -318,6 +321,21 @@ profiles.delete('/:id/contacts/:contactId', async (c) => {
     if (!removed.length) fail(404, 'NOT_FOUND', 'api.contacts.notFound');
   });
   return c.body(null, 204);
+});
+
+/**
+ * "Show my social media links to mutual connections" (owner, 25 Dec 2026): on shows them to every mutual connection, now
+ * and later; off hides them from all, at once. The database decides who may, and logs each change.
+ */
+profiles.patch('/:id/social-links', async (c) => {
+  const id = idParam(c.req.param('id'));
+  const input = parse(socialLinksSchema, await readJson(c));
+  const view = await withActor(c, async (tx) => {
+    await operatedProfile(tx, id);
+    await tx.execute(sql`select app.set_social_links_shown(${id}, ${input.showSocialLinks})`);
+    return ownProfileView(tx, id, c.var.user!.id);
+  });
+  return c.json(view);
 });
 
 // --- The joined candidate's controls (§5) -------------------------------------------------------
