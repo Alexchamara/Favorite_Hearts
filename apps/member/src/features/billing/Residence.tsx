@@ -67,7 +67,7 @@ export function ResidenceSummary({ residence, card = false }: { residence: Resid
       )}
       {residence.declineReason && <Notice title={t('residence.declined.title')}>{t('plan.rejected.reason', { reason: residence.declineReason })}</Notice>}
       {!waiting && (
-        <button type="button" className="m-text self-start" onClick={() => setAsking(true)}>
+        <button type="button" className="m-text self-start underline underline-offset-4" onClick={() => setAsking(true)}>
           {t('residence.change')}
         </button>
       )}

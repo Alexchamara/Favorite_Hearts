@@ -595,6 +595,37 @@ describe('staff (sections 9, 10)', () => {
       assert.equal(settings.length, 0, 'the reviewer cannot change where members pay');
     }));
 
+  test('every payment function in the database refuses everyone but the owner (pricing v1.1, pr-8)', () =>
+    scenario(async (as) => {
+      // Read from the database itself, so a function added later is tested too. Each is called with empty input: the
+      // question who is asking comes before any other.
+      const { rows } = await as(olga, (tx) =>
+        tx.execute<{ name: string; types: string[] }>(sql`
+          select p.proname as name, array(select format_type(t, null) from unnest(p.proargtypes) with ordinality a(t, n) order by n) as types
+            from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prosrc like '%payment_owner_only%' and has_function_privilege('fh_app', p.oid, 'execute') order by 1`),
+      );
+      const names = rows.map((r) => r.name);
+      assert.deepEqual(names, [
+        'approve_payment', 'confirm_residence', 'correct_settlement', 'decline_residence_change', 'delete_payment', 'delete_plan', 'end_promotion', 'feature_profile', 'grant_plan',
+        'hold_payment', 'owner_payments', 'refund_payment', 'reject_payment', 'revoke_plan', 'set_payment_note', 'set_price', 'set_product_price',
+      ]);
+      for (const { name, types } of rows) {
+        const attempt = sql.raw(`select app.${name}(${types.map((type) => `null::${type}`).join(', ')})`);
+        // The backup reviewer, a member, an owner without two-step login, and a member who claims to be the owner.
+        for (const caller of [vic, alice, otto, mallory]) await denied(as(caller, (tx) => tx.execute(attempt)), /payment_owner_only/);
+      }
+      // The two inner steps of an approval cannot be called from the API at all.
+      for (const inner of ['approve_plan_payment', 'approve_product_payment']) {
+        await denied(as(olga, (tx) => tx.execute(sql.raw(`select app.${inner}('${payA}', 'BOC-1', null)`))), /permission denied for function/);
+      }
+      // Nor can the backup reviewer write the new tables and columns themselves.
+      await denied(as(vic, (tx) => tx.insert(s.profilePromotion).values({ profileId: P.C, kind: 'boost', source: 'paid', startsAt: new Date(), endsAt: days(7) })), RLS);
+      await denied(as(vic, (tx) => tx.execute(sql`insert into product_price_version (product, currency, amount_minor, duration_hours) values ('boost', 'LKR', 1, 168)`)), RLS);
+      const moved = await as(vic, (tx) => tx.execute(sql`update member_account set residence_country = 'GB' where user_id = ${u.alice} returning user_id`)).then((r) => r.rows.length, () => 0);
+      assert.equal(moved, 0);
+      assert.deepEqual(await as(vic, async (tx) => [(await tx.select().from(s.paymentProof)).length, (await tx.select().from(s.paymentSubmission)).length]), [0, 0]);
+    }));
+
   test('the owner approves a payment exactly once', () =>
     scenario(async (as) => {
       const approve = (id: string, settlement: string) =>

@@ -49,6 +49,9 @@ New wording to check, besides the refund points above:
   and the documents on file. Check using an identity document for this second purpose.
 - **Record of viewings (privacy §2 and §7).** Each opening of a connection's contact details or full gallery is recorded,
   with who and when. Members are told in the policy, not at the moment itself.
+- **Age (privacy §2 and the sharing section).** The draft says "date of birth". Members choose an age (since 20 Nov 2026)
+  and only an approximate date is kept. Which wording should the policy use?
+- **Accounts (terms §4 and §5).** Now says that members log in with a password and that each account runs one profile.
 
 ## Identity document photos (owner, 5 Nov 2026)
 

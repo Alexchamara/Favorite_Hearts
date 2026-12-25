@@ -199,7 +199,7 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | pr-5 | Boosts | Done 25 Dec 2026 |
 | pr-6 | Free takeover | Done 25 Dec 2026 |
 | pr-7 | Words, website and terms | Done 25 Dec 2026 |
-| pr-8 | Full check | Next |
+| pr-8 | Full check | Done 25 Dec 2026 |
 
 ### pr-0: Fix payment approval
 
@@ -409,7 +409,7 @@ As built (25 Dec 2026, migration 0054, not applied to Neon):
   translation comes. Where it is still true, it stays. All of it is on the waiting list
   (`packages/shared/src/i18n/waiting/si.json`).
 - The expiry email names Boosts that would be lost.
-- Found, not changed: the terms and help still say "up to 3 profiles" for a manager and describe signing in with a code.
+- Found, not changed: the terms and help still say "up to 3 profiles" for a manager and describe signing in with a code. Corrected in pr-8.
 
 ### pr-8: Full check
 
@@ -417,6 +417,29 @@ As built (25 Dec 2026, migration 0054, not applied to Neon):
   phone and desktop width, in the sandbox.
 - Rehearse the migrations on a copy that already has plans, open orders and boosts.
 - Recheck that the backup reviewer is refused on every new payment address.
+
+As checked (25 Dec 2026):
+
+- Tests: api 331, website 5, text scripts 9, all passing. Type checks and all builds pass; the site check reports no
+  problems.
+- Migrations 0041–0054 rehearsed on a throwaway database filled by the old app (`b60ed1e`): 24 members and 28 payments
+  (running, waiting, open, held, rejected and refunded plans, Boosts and Featured). Running plans keep their end dates;
+  open orders keep their price, calendar months and `refund-v1`; every member and owner page opens. This was the local
+  test database (PGlite), not Neon: roles and ownership there are checked only when the migrations run.
+- After the release, an old open order first needs the payer's country confirmed. One in the wrong currency can only be
+  rejected or refunded. An old Premium 3 to 6 month upgrade order becomes a renewal: it starts when the current term
+  ends and no day is lost.
+- Backup reviewer: every `/owner/` address answers 403, and every owner-only database function refuses the reviewer, a
+  member and an owner without the second sign-in step. Both checks are tests that read the list from the code and the
+  database, so a new address or function is covered by itself.
+- Walked through in the sandbox: Free, Starter, Premium 3 and 6 months, in LKR and USD, at 390 and 1280 px, with a renewal
+  and an upgrade. Terms are exactly 30, 90 and 180 days; the daily, shortlist and Boost limits hold in both currencies;
+  no plan page is wider than the screen.
+- Corrected: help and terms say one profile per account and signing in with a password; the privacy policy mentions the
+  password; checkout no longer says "bank transfer" to somebody who pays with Wise or PayPal; "Ask us to change it" is
+  underlined. The Sinhala of these texts is on the waiting list.
+- Found, not changed: the privacy policy says "date of birth", but members choose an age and only an approximate date is
+  kept (`docs/LEGAL-REVIEW.md`).
 
 ## 6. Order and risk
 
@@ -426,7 +449,7 @@ needs pr-2 and pr-5, because it moves renewals and boosts. pr-7 comes last, when
 | Risk | Protection |
 | --- | --- |
 | A waiting renewal cuts off a paying member | One function decides access; no renewal is created until every reader uses it |
-| New prices go live before the new rules | Release pr-1 to pr-7 together |
+| New prices go live before the new rules | Release pr-1 to pr-8 together: run the migrations and put the new version live in one go |
 | Members lose what they already bought | Running plans keep their end date and limits; open orders keep their price |
 | Terms on the site differ from the app | pr-7 ships in the same release |
 | Wrong residence blocks an honest member | The owner can correct it at any time, with a note |

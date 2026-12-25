@@ -11,6 +11,7 @@ import { REFUND_TERMS_VERSION } from '@fh/shared';
 import { before, describe, test } from 'node:test';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import sharp from 'sharp';
+import { ADMIN_ROUTES } from '../src/admin/policy.ts';
 import { user } from '../src/db/schema/auth.ts';
 import { entitlementEvent, paymentChannelSetting, paymentSubmission, productPriceVersion } from '../src/db/schema/billing.ts';
 import { auditEvent, notificationOutbox } from '../src/db/schema/operations.ts';
@@ -608,6 +609,25 @@ describe('plan levels (owner decision, 29 Oct 2026)', () => {
     assert.deepEqual([event!.dailyRequestCap, event!.monthlyRequestCap, event!.shortlistLimit], [5, 30, null]);
   });
 
+  test('Premium 6 months ordered before v1.1 as an upgrade from 3 months now follows it, and no day is lost', async () => {
+    const m = await publishedMember('oldupgrade@example.test', 'Oldup');
+    const first = ok(await approve((await paid(m, 'premium_3m')).id, 'BOC OLDUP-1'));
+    // As the old app stored it: a higher level than 3 months, a term in months, and 90 days the member agreed to lose.
+    const old = await t.db.execute(sql`
+      insert into payment_submission (profile_id, payer_user_id, product, price_version_id, plan_id, plan_name, plan_level, currency, amount_minor, reference, channel, declared_residence_country,
+                                      term_months, daily_request_cap, change_kind, lost_days_ack, refund_terms_version, status, proof_key, proof_submitted_at)
+        select profile_id, payer_user_id, 'plan', (select id from price_version where plan_id = 'premium_6m' and currency = 'LKR' order by effective_from limit 1), 'premium_6m', 'Premium 6 months', 3, 'LKR',
+               1500000, 'FHOLDUP', 'lkr_bank_transfer', 'LK', 6, 30, 'upgrade', 90, 'refund-v1', 'pending_review', 'k', now()
+          from payment_submission where profile_id = ${m.profileId}
+        returning id`);
+    const result = ok(await approve((old.rows[0] as { id: string }).id, 'BOC OLDUP-2'));
+    const [event] = await t.db.select().from(entitlementEvent).where(eq(entitlementEvent.id, result.entitlementId));
+    assert.equal(event!.startsAt!.toISOString(), new Date(first.endsAt).toISOString(), 'it starts when the 3 months end');
+    assert.equal(event!.endsAt!.getTime(), new Date(await scalar<string>(sql`select app.plan_term_end(${event!.startsAt!.toISOString()}::timestamptz, 6) as v`)).getTime());
+    const now = await usage(m);
+    assert.deepEqual([now.active, now.planId, now.endsAt, now.renewal.planId], [true, 'premium_3m', first.endsAt, 'premium_6m']);
+  });
+
   test('months, kept only for those old payments, still clamp on the Sri Lanka clock (M09)', async () => {
     const end = (starts: string, months: number) => scalar<string>(sql`select to_char(app.plan_term_end(${starts}::timestamptz, ${months}) at time zone 'Asia/Colombo', 'YYYY-MM-DD HH24:MI') as v`);
     assert.equal(await end('2027-01-31 10:15+05:30', 1), '2027-02-28 10:15');
@@ -1057,6 +1077,70 @@ describe('country of residence (owner, 25 Dec 2026: declared, then confirmed at 
     assert.equal(ok(await owner.put(path, { ...details, enabled: false })).enabled, false);
     assert.equal(ok(await owner.put(path, details)).enabled, true, 'the same details keep their confirmation');
     ok(await owner.put(path, { ...details, enabled: false }));
+  });
+});
+
+describe('the backup reviewer and money (pricing v1.1, pr-8)', () => {
+  test('refused on every payment address with a real order, a real member and valid input; nothing changes', async () => {
+    const m = await publishedMember('notyours@example.test', 'Notyours');
+    const plan = await paid(m, 'premium_3m');
+    const boost = ok(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION }), 201);
+    ok(await uploadReceipt(m, boost.id), 201);
+    const userId = await userIdOf(m);
+    ok(await m.client.post('/api/v1/residence/change', { country: 'GB', reason: 'I moved for work.' }), 201);
+    const proof = await scalar<string>(sql`select id as v from payment_proof where payment_id = ${plan.id}`);
+    const promotion = ok(await owner.post(`/api/admin/owner/profiles/${m.profileId}/feature`, {}), 201);
+    const about = { mine: m.profileId, plan: plan.id, member: userId, proof, promotion: promotion.id };
+    const valid: Record<string, unknown> = {
+      'POST /owner/plans': { id: 'mine', name: 'Mine', tier: 'starter', level: 1, termDays: 30, dailyRequestCap: 5, prices: { LKR: 1 } },
+      'PATCH /owner/plans/:id': { name: 'Renamed' },
+      'POST /owner/plans/:id/prices': { currency: 'LKR', amountMinor: 1 },
+      'PUT /owner/payment-settings/:id': { enabled: true, instructions: 'TEST ONLY - the reviewer’s own account' },
+      'PUT /owner/operations/:id': { enabled: false },
+      'POST /owner/payments/:id/approve': { settlementRef: 'BOC MINE-1' },
+      'POST /owner/payments/:id/reject': { reason: 'Not in the statement.' },
+      'POST /owner/payments/:id/hold': { message: 'Please send a clearer picture.' },
+      'POST /owner/payments/:id/refund': { reason: 'mistaken_payment', consequence: 'end_plan', settlementRef: 'BOC MINE-1' },
+      'PATCH /owner/payments/:id': { ownerNote: 'Seen by the reviewer' },
+      'POST /owner/payments/:id/settlement': { settlementRef: 'BOC MINE-2', reason: 'Wrong line' },
+      'POST /owner/members/:id/residence': { country: 'GB' },
+      'POST /owner/members/:id/residence/decline': { reason: 'Not proven enough.' },
+      'POST /owner/profiles/:id/plan/grant': { planId: 'premium_6m', reason: 'A present' },
+      'POST /owner/profiles/:id/plan/revoke': { reason: 'Not a present' },
+      'PUT /owner/product-prices/:id/:id': { amountMinor: 1, durationHours: 24 },
+      'POST /owner/profiles/:id/feature': {},
+      'POST /owner/promotions/:id/end': {},
+    };
+    const ids: [RegExp, string[]][] = [
+      [/\/plans\//, ['starter_1m']], [/\/payment-settings\//, ['lkr_bank_transfer']], [/\/operations\//, ['signups_paused']], [/\/proofs\//, [about.plan, about.proof]],
+      [/\/payments\//, [about.plan]], [/\/members\//, [about.member]], [/\/profiles\//, [about.mine]], [/\/product-prices\//, ['boost', 'LKR']], [/\/promotions\//, [about.promotion]],
+    ];
+    const state = () => scalar<unknown>(sql`
+      select jsonb_build_array(
+        (select jsonb_agg(to_jsonb(p) order by id) from plan p), (select jsonb_agg(to_jsonb(p) order by id) from price_version p),
+        (select jsonb_agg(to_jsonb(p) order by id) from product_price_version p), (select jsonb_agg(to_jsonb(p) order by channel) from payment_channel_setting p),
+        (select jsonb_agg(to_jsonb(p) order by id) from payment_submission p), (select jsonb_agg(to_jsonb(p) order by id) from payment_proof p),
+        (select jsonb_agg(to_jsonb(p) order by seq) from entitlement_event p), (select jsonb_agg(to_jsonb(p) order by id) from profile_promotion p),
+        (select jsonb_agg(to_jsonb(p) order by user_id) from member_account p)) as v`);
+    const before = await state();
+    const money = ADMIN_ROUTES.map((route) => ({ method: route.method, path: route.path.source.replace(/^\^|\$$/g, '').replaceAll('\\/', '/').replaceAll('[^/]+', ':id') })).filter((r) => r.path.startsWith('/owner/'));
+    assert.ok(money.length >= 28, `${money.length} addresses`);
+    for (const { method, path } of money) {
+      const body = valid[`${method} ${path}`];
+      assert.ok(body || method === 'GET' || method === 'DELETE', `${method} ${path} needs a valid example here`);
+      const real = [...(ids.find(([match]) => match.test(path))?.[1] ?? [])];
+      const res = await reviewer.request(method, path.replace(/:id/g, () => real.shift()!), body);
+      rejected(res, 403, 'FORBIDDEN');
+      assert.deepEqual(Object.keys(res.body).sort(), ['code', 'message'], `${method} ${path} tells nothing more`);
+    }
+    assert.deepEqual(await state(), before, 'nothing changed');
+
+    // The screens the backup reviewer does have say nothing about money.
+    const overview = ok(await reviewer.get('/api/admin/overview'));
+    const seen = ok(await reviewer.get(`/api/admin/members/${userId}`));
+    assert.deepEqual(Object.keys(overview.queues).filter((name) => /payment|residence/.test(name)), []);
+    assert.ok(!JSON.stringify(seen).includes(plan.reference) && !JSON.stringify(seen).includes('premium_3m'), 'no order and no plan on the member’s page');
+    assert.equal((ok(await reviewer.get(`/api/admin/members?q=${plan.reference}`)).members ?? []).length, 0, 'a reference finds nobody');
   });
 });
 

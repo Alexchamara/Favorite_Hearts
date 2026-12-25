@@ -223,6 +223,30 @@ sandboxApp.post('/sandbox/plans', async (c) => {
   await db.insert(schema.entitlementEvent).values({ profileId: body.profileId, kind: 'grant', planId, startsAt: new Date(), endsAt, ...termsOf(planId) });
   return c.json({ granted: planId, endsAt });
 });
+/** One more verified, published member without a plan, who logs in with the test password; `country` decides LKR or USD. */
+sandboxApp.post('/sandbox/members', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { name?: string; country?: string; gender?: 'man' | 'woman' };
+  const name = body.name ?? 'Eshan';
+  const country = body.country ?? 'LK';
+  const id = randomUUID();
+  const email = `${name.toLowerCase().replaceAll(' ', '-')}@sandbox.test`;
+  const phone = `+9477040${String(managedCount++).padStart(4, '0')}`;
+  await db.insert(schema.user).values({ id, name, email, emailVerified: true, phoneNumber: phone, phoneNumberVerified: true });
+  await authContext.internalAdapter.linkAccount({ userId: id, providerId: 'credential', accountId: id, password: memberPasswordHash });
+  await db.insert(schema.memberAccount).values({ userId: id, residenceCountry: country, residenceStatus: 'declared' });
+  await db.insert(schema.verificationCase).values({ subjectUserId: id, documentType: 'passport', status: 'approved', withSelfie: true, reviewedAt: new Date() });
+  const [created] = await db
+    .insert(schema.profile)
+    .values({
+      management: 'self', createdByUserId: id, candidateUserId: id, displayName: name, gender: body.gender ?? 'man', birthDate: '1994-06-06', countryCode: country, region: country === 'LK' ? 'Matara' : null,
+      city: country === 'LK' ? 'Matara' : 'London', occupation: 'Architect', education: 'bachelors', heightCm: 172, maritalStatus: 'never_married', languages: ['Sinhala', 'English'],
+      bio: `Sandbox test member. ${name} is here to try the plans.`, adultDeclaredAt: new Date(),
+    })
+    .returning({ id: schema.profile.id });
+  await db.update(schema.profile).set({ status: 'published' }).where(eq(schema.profile.id, created!.id));
+  await db.insert(schema.privateContact).values({ profileId: created!.id, person: 'candidate', kind: 'phone', value: phone, verifiedAt: new Date() });
+  return c.json({ profileId: created!.id, email });
+});
 /** A fuller Discover: adds up to 60 published profiles, the first `boosted` of them (the oldest) with a Boost that runs. */
 sandboxApp.post('/sandbox/profiles', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { count?: number; boosted?: number };
