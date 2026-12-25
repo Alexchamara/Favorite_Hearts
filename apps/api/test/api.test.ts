@@ -339,7 +339,7 @@ describe('invitations and the candidate (I01–I09)', () => {
   test('withdrawing consent takes the profile down; the manager cannot override (I06, I09)', async () => {
     assert.equal(ok(await candidate.post(`/api/v1/profiles/${profileId}/withdraw-consent`)).status, 'paused');
     rejected(await manager.post(`/api/v1/profiles/${profileId}/publish`), 409, 'CANDIDATE_OBJECTED');
-    // Consent is not restored for free (owner, 2 Dec 2026): the candidate asks for ownership and pays the fee.
+    // Consent is not restored for free (owner, 2 Dec 2026): the candidate asks for the profile.
     rejected(await candidate.post(`/api/v1/profiles/${profileId}/restore-consent`), 409, 'OWNERSHIP_REQUEST_NEEDED');
     rejected(await manager.post(`/api/v1/profiles/${profileId}/publish`), 409, 'CANDIDATE_OBJECTED');
   });
@@ -353,7 +353,7 @@ describe('invitations and the candidate (I01–I09)', () => {
       endsAt: new Date(Date.now() + 80 * 86_400_000),
       dailyRequestCap: 30,
     });
-    // The manager is out at once; the profile is the candidate's to run once the ownership fee is approved (payments tests).
+    // The manager is out at once; the profile is the candidate's to run once their checks are approved (takeover.test.ts).
     const taken = ok(await candidate.post(`/api/v1/profiles/${profileId}/take-over`));
     assert.deepEqual([taken.management, taken.status, taken.me.canEdit, taken.manager], ['manager', 'paused', false, null]);
     rejected(await manager.get(`/api/v1/profiles/${profileId}`), 404, 'NOT_FOUND');

@@ -147,10 +147,9 @@ export const RESIDENCE_STATUSES = ['declared', 'confirmed', 'change_requested'] 
 export const PAYMENT_CHANNELS = ['lkr_bank_transfer', 'usd_swift', 'wise', 'paypal'] as const;
 /** `held`: the owner asked the payer for more (a clearer receipt); `cancelled`: the payer stopped before sending a receipt. */
 export const PAYMENT_STATUSES = ['awaiting_proof', 'pending_review', 'approved', 'rejected', 'held', 'refunded', 'cancelled'] as const;
-/** §9: the only refund exceptions. */
 /**
- * What a payment buys (owner, 2 Dec 2026): a plan, a Boost (owner-set price and length), or the ownership fee a
- * candidate pays to take a profile over (spec-5).
+ * What a payment buys (owner, 2 Dec 2026): a plan, a Boost (owner-set price and length). `ownership`: the fee a
+ * candidate paid to take a profile over until pricing v1.1 made that free; kept for the payments on record.
  */
 export const PAYMENT_PRODUCTS = ['plan', 'boost', 'ownership'] as const;
 /** Paid Boost, or Featured chosen by the owner for 7 days (owner, 2 Dec 2026). */
@@ -161,12 +160,13 @@ export const BOOST_SOURCES = ['paid', 'included'] as const;
 export const PROMOTION_END_REASONS = ['owner', 'refund', 'engaged_or_married', 'violation', 'plan_ended'] as const;
 export const FEATURED_DAYS = 7;
 /**
- * Getting a profile back (owner, 2 Dec 2026): after removing the manager, or after withdrawing consent, the candidate
- * asks for ownership and pays the ownership fee; the owner approves the payment and the profile becomes theirs.
+ * Getting a profile back: after removing the manager, or when the candidate asks after withdrawing consent, a request is
+ * open until the candidate's phone, selfie and identity document are approved; the profile is then theirs, for free (v1.1).
  */
 export const OWNERSHIP_REASONS = ['manager_removed', 'consent_withdrawn'] as const;
 export const OWNERSHIP_STATUSES = ['open', 'approved', 'cancelled'] as const;
-export const REFUND_REASONS = ['duplicate_payment', 'mistaken_payment', 'our_failure'] as const;
+/** §9: the only refund exceptions, and `fee_removed` for an ownership fee sent before taking over became free (v1.1). */
+export const REFUND_REASONS = ['duplicate_payment', 'mistaken_payment', 'our_failure', 'fee_removed'] as const;
 export const ENTITLEMENT_KINDS = ['grant', 'replace', 'forfeit', 'refund', 'revoke', 'renewal'] as const;
 
 // --- Operations -----------------------------------------------------------------

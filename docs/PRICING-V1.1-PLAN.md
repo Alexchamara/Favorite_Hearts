@@ -197,8 +197,8 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | pr-3 | Orders and residence | Done 25 Dec 2026 |
 | pr-4 | Privacy, scores, social switch | Done 25 Dec 2026 |
 | pr-5 | Boosts | Done 25 Dec 2026 |
-| pr-6 | Free takeover | Next |
-| pr-7 | Words, website and terms | |
+| pr-6 | Free takeover | Done 25 Dec 2026 |
+| pr-7 | Words, website and terms | Next |
 | pr-8 | Full check | |
 
 ### pr-0: Fix payment approval
@@ -367,6 +367,23 @@ As built (25 Dec 2026, migrations 0050 and 0051, not applied to Neon):
 - Past ownership payments stay on record.
 - **Done when:** a candidate with no plan takes over from Sri Lanka and from abroad without paying, cannot do so
   before the checks are approved, and keeps the plan and boosts.
+
+As built (25 Dec 2026, migrations 0052 and 0053, not applied to Neon):
+
+- `app.finish_takeover` passes the profile on. It runs when a document is approved, when a phone is verified, and when
+  the request opens, so the order of the checks does not matter. Someone already checked gets the profile at once.
+- "Checks approved" is `app.identity_check_state`: a verified phone and an approved document that came with a selfie. A
+  document approved before selfies were required does not count, and the screen offers to send it again.
+- The profile stays hidden after it passes; the candidate publishes it. A draft the manager had finished is not
+  published by itself either.
+- After withdrawn consent, taking over also lifts the objection. If the manager was still there, they are told.
+- The manager's own hand-over (`hand-over`) is as before: control passes at once, and the profile stays hidden until the
+  candidate's checks are approved. It now also closes an open request and lifts the objection, which used to leave a
+  profile nobody could publish.
+- Ownership prices are closed and stay as history. An open fee without a receipt is cancelled. One with a receipt waits
+  in the payment queue marked "Free now: refund it"; it can be refunded (reason `fee_removed`) or rejected, never
+  approved (`FEE_REMOVED`) and never sent again. The profile passes whatever is decided about the money.
+- Emails about a rejected or refunded Boost or fee name what was paid for. They used to say "your plan".
 
 ### pr-7: Words, website and terms
 

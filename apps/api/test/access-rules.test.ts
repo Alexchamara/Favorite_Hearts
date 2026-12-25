@@ -304,7 +304,7 @@ describe('anonymous visitor', () => {
       assert.equal(seen.contacts.length + seen.photos.length + seen.originals.length, 0);
       assert.equal(seen.interests.length + seen.payments.length, 0);
       assert.equal(seen.prices.length, 6);
-      assert.equal(seen.productPrices.length, 3);
+      assert.equal(seen.productPrices.length, 2);
     }));
 
   test('cannot create anything', () =>
@@ -694,12 +694,13 @@ describe('history, prices and switches', () => {
       assert.equal((await as(olga, (tx) => tx.update(s.priceVersion).set({ effectiveTo: days(1) }).where(byId).returning())).length, 1);
     }));
 
-  test('Boost and ownership prices change only through the owner’s own function', () =>
+  test('Boost prices change only through the owner’s own function', () =>
     scenario(async (as) => {
       const cheap = { product: 'boost' as const, currency: 'LKR' as const, amountMinor: 1, durationHours: 168 };
       await denied(as(olga, (tx) => tx.insert(s.productPriceVersion).values(cheap)), /permission denied/);
       await denied(as(olga, (tx) => tx.update(s.productPriceVersion).set({ amountMinor: 1 })), /permission denied/);
       await denied(as(alice, (tx) => tx.execute(sql`select app.set_product_price('boost', 'LKR', 1, 168)`)), /payment_owner_only/);
+      await denied(as(olga, (tx) => tx.execute(sql`select app.set_product_price('ownership', 'LKR', 1, null)`)), /product_unavailable/);
     }));
 
   test('the owner can pause new signups and document submissions', () =>

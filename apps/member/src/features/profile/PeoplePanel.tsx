@@ -2,22 +2,19 @@
  * Guardian-managed profiles (OWNER-DECISIONS section 5). The manager invites the candidate (from Trust & access since
  * 2 Dec 2026); the candidate confirms, switches the manager's photo uploads, withdraws consent, or takes the profile over.
  */
-import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { IdCard, Smartphone } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import type { BillingOverview, OwnershipOverview, ProfileView } from '@fh/shared';
+import type { OwnershipOverview, ProfileView, VerificationCaseView } from '@fh/shared';
 import { Card, Notice } from '@/components/layout';
 import { Confirm } from '@/components/confirm';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { errorMessage, patch, post } from '@/lib/api';
-import { keys, refreshBilling, storeProfile, useBilling, useRules } from '@/lib/queries';
+import { keys, refreshBilling, storeProfile, useBilling, useMe, useMyCases, useRules } from '@/lib/queries';
 import { queryClient } from '@/lib/query-client';
-import { formatMoney, formatWhen as when } from '@/lib/format';
-import { ProductCheckout } from '@/features/billing/BoostCard';
-import { OpenPayment } from '@/features/billing/PlanPanel';
-import { shownCurrency } from '@/features/billing/Residence';
+import { formatWhen as when } from '@/lib/format';
 import { say, useI18n } from '@/lib/i18n';
 import { useLabels } from './options';
 
@@ -146,7 +143,17 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
     onSuccess: async (updated, path) => {
       await storeProfile(updated);
       await refreshBilling();
-      toast.success(say(path === 'take-over' ? 'people.managerRemoved' : path === 'withdraw-consent' ? 'people.withdrawn' : 'people.ownershipAsked'));
+      toast.success(
+        say(
+          updated.management === 'self'
+            ? 'people.takenOver'
+            : path === 'take-over'
+              ? 'people.managerRemoved'
+              : path === 'withdraw-consent'
+                ? 'people.withdrawn'
+                : 'people.ownershipAsked',
+        ),
+      );
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -192,14 +199,15 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
         </Card>
       )}
 
-      {ownership && billing.data && <OwnershipCard profile={profile} overview={billing.data} ownership={ownership} />}
+      {/* The workspace shows it first, above the checks. */}
+      {ownership && !inWorkspace && <TakeoverCard profile={profile} ownership={ownership} />}
 
       <Card>
         <h2 className="font-serif text-2xl">{t('consent.title')}</h2>
         {profile.candidate.objectedAt ? (
           <>
             <p className="mt-2 text-sm">{t('consent.objected', { days: rules.consent_withdrawal_grace_days })}</p>
-            {!ownership && (
+            {billing.data && !ownership && (
               <Button className="mt-5 h-11" variant="outline" disabled={act.isPending} onClick={() => act.mutate('ownership-request')}>
                 {t('ownership.ask')}
               </Button>
@@ -243,8 +251,8 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
           >
             <p>{t('takeOver.confirm.access', { name: manager.name })}</p>
             <p>{t('takeOver.confirm.contacts', { name: manager.name })}</p>
-            <p>{t('takeOver.confirm.paused')}</p>
-            <p>{t('takeOver.confirm.fee')}</p>
+            <p>{t(profile.badges.candidateIdentityVerified ? 'takeOver.confirm.ready' : 'takeOver.confirm.paused')}</p>
+            <p>{t('takeOver.confirm.free')}</p>
           </Confirm>
         </Card>
       )}
@@ -253,48 +261,52 @@ export function CandidateSide({ profile }: { profile: ProfileView }) {
 }
 
 /**
- * Getting the profile back (owner, 2 Dec 2026): the open ownership request, its fee, and the same payment steps as a
- * plan's (reference, transfer, receipt, the owner's check). Once approved, the profile is the candidate's to run.
+ * Taking the profile over is free (pricing v1.1): what is left of the candidate's own checks, each with where it stands.
+ * Once both are approved the profile passes to them by itself, and the workspace opens the profile page.
  */
-function OwnershipCard({ profile, overview, ownership }: { profile: ProfileView; overview: BillingOverview; ownership: OwnershipOverview }) {
+export function TakeoverCard({ profile, ownership }: { profile: ProfileView; ownership: OwnershipOverview }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const currency = shownCurrency(overview, profile);
-  const again = overview.history.find((payment) => payment.product === 'ownership' && payment.canResubmit);
-  const price = ownership.prices.find((p) => p.currency === currency) ?? ownership.prices[0] ?? null;
+  const me = useMe().data;
+  const cases = useMyCases().data;
+  const inWorkspace = useLocation().pathname.startsWith('/candidate/');
+  if (!me || !cases) return null;
+  const document = documentState(cases);
+  const checks = [
+    { key: 'phone', Icon: Smartphone, state: me.phoneNumberVerified ? 'done' : 'todo' },
+    { key: 'document', Icon: IdCard, state: document },
+  ] as const;
   return (
     <Card>
-      <span id="ownership" />
       <h2 className="font-serif text-2xl">{t('ownership.title')}</h2>
       <p className="mt-2 text-sm text-muted-foreground">{t(ownership.reason === 'manager_removed' ? 'ownership.why.removed' : 'ownership.why.consent')}</p>
-      {price && <p className="mt-3 text-sm font-semibold">{t('ownership.fee', { price: formatMoney(price.amountMinor, price.currency) })}</p>}
-      {ownership.openPayment ? (
-        <div className="mt-4">
-          <OpenPayment payment={ownership.openPayment} anchor="open-ownership-payment" />
-        </div>
-      ) : (
-        <>
-          {again && (
-            <div className="mt-4">
-              <OpenPayment payment={again} anchor="open-ownership-payment" />
+      <ul className="m-badge-status mt-4" aria-label={t('ownership.left')}>
+        {checks.map(({ key, Icon, state }) => (
+          <li key={key} className={state === 'done' ? 'is-earned' : state === 'pending' ? 'is-pending' : 'is-not-submitted'}>
+            <span className="m-badge-icon" aria-hidden="true">
+              <Icon size={30} strokeWidth={1.75} className="m-badge-icon-base" />
+              {(state === 'done' || state === 'pending') && <Icon size={30} strokeWidth={1.75} className="m-badge-icon-fill" />}
+            </span>
+            <div>
+              <strong>{t(`ownership.check.${key}`)}</strong>
             </div>
-          )}
-          <Button className="mt-5 h-11" disabled={!price} onClick={() => setOpen(true)}>
-            {t('ownership.pay')}
-          </Button>
-        </>
+            <span className="m-badge-state">{t(`ownership.state.${state}`)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="pt-3 text-sm">{t('ownership.next')}</p>
+      {!inWorkspace && (
+        <Button asChild className="mt-5 h-11">
+          <Link to={`/candidate/${profile.id}`}>{t('ownership.open')}</Link>
+        </Button>
       )}
-      <ProductCheckout
-        open={open}
-        onClose={() => setOpen(false)}
-        overview={overview}
-        profile={profile}
-        path="ownership-payments"
-        prices={ownership.prices}
-        title={t('ownership.checkout.title')}
-        body={t('ownership.checkout.body')}
-        anchor="ownership"
-      />
     </Card>
   );
+}
+
+/** Where the candidate's identity document stands: the check needs an approved one that came with a selfie. */
+function documentState(cases: VerificationCaseView[]) {
+  if (cases.some((c) => c.status === 'approved' && c.withSelfie)) return 'done';
+  if (cases.some((c) => c.status === 'pending')) return 'pending';
+  if (cases.some((c) => c.status === 'approved')) return 'selfie';
+  return cases.length > 0 ? 'rejected' : 'todo';
 }

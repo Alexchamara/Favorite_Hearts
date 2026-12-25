@@ -175,8 +175,9 @@ member data only through `withActor(c, tx => …)` (`src/http.ts`).
   - Accepting (signed in) or declining (no account needed) runs in one locked database function, so a link cannot be
     used twice.
 - **Candidate controls.** The candidate sets the manager's permissions and decides what is shared. Withdrawing consent
-  takes the profile down, and only the candidate can lift that. Takeover revokes the manager at once and keeps the
-  plan; a published profile pauses until the candidate's own identity is verified.
+  takes the profile down, and only the candidate can lift that. Takeover revokes the manager at once, is
+  free and keeps the plan; the profile stays hidden, and passes to the candidate by itself once their phone, selfie and
+  identity document are approved (`app.finish_takeover`, 0053). They then publish it.
 - **Documents.** NIC, passport or driving licence, as a photo (JPEG, PNG or WebP, at most 5 MB). The image is decoded
   and re-encoded by sharp, which strips metadata, and stored in the private bucket. Members never get a link to it.
   Staff see the queue without files; opening a document gives a 120-second signed link and writes an audit record.
@@ -377,7 +378,8 @@ Server side (4a). The rules live in `drizzle/0009_payment_rules.sql`; the routes
 - **The owner's queue.** `app.owner_payments` lists waiting payments first, oldest receipt first, with residence
   flags for review: the profile's country differs, or the phone country does not match the declared residence. It
   finds a payment by its reference or statement line. Each look at a receipt is audited.
-- **Takeover (section 5).** The plan belongs to the profile, so the candidate keeps the paid time. The former
+- **Takeover (section 5).** The plan belongs to the profile, so the candidate keeps the paid time,
+  a renewal that waits and unused included Boosts. There is no fee since pricing v1.1. The former
   manager's payments that never got a receipt are cancelled, and the candidate never sees the manager's payments.
 - **Owner only, twice over.** The `/api/v1/owner` routes need the owner role with two-step login. Every payment
   function checks `app.is_owner()` again, and the backup reviewer sees no payments, receipts, plan history or their

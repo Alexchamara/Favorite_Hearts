@@ -121,7 +121,6 @@ const usage = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.p
 const billing = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/billing`));
 const option = (overview: { options: { id: string; change: unknown }[] }, planId: string) =>
   overview.options.find((o) => o.id === planId)!.change as { kind: string; reason: string | null; lostDays: number; lostValues: { currency: string; amountMinor: number }[]; renewalOpensAt: string | null; startsAt: string | null };
-const ownershipBody = { channel: 'lkr_bank_transfer', confirmRefundTerms: true };
 const sendRequest = (from: Member, to: Member) =>
   from.client.post(`/api/v1/profiles/${from.profileId}/interests`, { receiverProfileId: to.profileId, confirmSharing: true });
 /** What was done to `entityId`, in order. Opening its detail page is audited too (admin/policy.ts) but left out here. */
@@ -1109,8 +1108,8 @@ describe('takeover keeps the paid plan (section 5)', () => {
     const code = latestCode(t.outbox, 'nimali@example.test');
     const candidate = await t.client().signIn('nimali@example.test', 'Nimali');
     ok(await candidate.post('/api/v1/invitations/accept', { token, code }));
-    // Removing the manager (owner, 2 Dec 2026): the manager is out at once and the profile pauses; the candidate gets it
-    // back with the ownership fee, approved by the owner.
+    // Removing the manager: they are out at once and the profile pauses; it is the candidate's, for free, once their own
+    // checks are approved (pricing v1.1; takeover.test.ts).
     const removed = ok(await candidate.post(`/api/v1/profiles/${created.id}/take-over`));
     assert.deepEqual([removed.management, removed.status, removed.me.canEdit, removed.manager], ['manager', 'paused', false, null]);
     rejected(await manager.get(`/api/v1/profiles/${created.id}/billing`), 404, 'NOT_FOUND');
@@ -1125,19 +1124,12 @@ describe('takeover keeps the paid plan (section 5)', () => {
     const overview = await billing(own);
     assert.deepEqual(overview.history, [], 'the manager’s payments stay with the manager');
     assert.equal(overview.openPayment, null);
-    assert.deepEqual(
-      [overview.ownership.reason, overview.ownership.prices, overview.ownership.openPayment],
-      ['manager_removed', [{ currency: 'LKR', amountMinor: 150000 }], null],
-    );
-    rejected(await manager.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 404, 'NOT_FOUND');
+    assert.deepEqual(Object.keys(overview.ownership).sort(), ['reason', 'requestId', 'requestedAt'], 'no price');
+    assert.equal((await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`)).status, 404);
 
-    const fee = ok(await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 201);
-    assert.deepEqual([fee.product, fee.amountMinor], ['ownership', 150000]);
-    ok(await uploadReceipt(own, fee.id), 201);
-    const feeDetail = ok(await owner.get(`/api/admin/owner/payments/${fee.id}`));
-    assert.deepEqual([feeDetail.product, feeDetail.status, feeDetail.changeNow], ['ownership', 'pending_review', null], 'the plan rules do not block it');
-    assert.equal(ok(await approve(fee.id, 'BOC OWNER-1')).status, 'approved');
-    assert.equal(ok(await approve(fee.id, 'BOC OWNER-1')).status, 'already_approved', 'a second click changes nothing');
+    ok(await candidate.verifyPhone(nextPhone()));
+    const submitted = ok(await candidate.sendDocument(), 201);
+    ok(await reviewer.post(`/api/admin/staff/verification/${submitted.id}/decision`, { decision: 'approved' }));
     const mine = ok(await candidate.get(`/api/v1/profiles/${created.id}`));
     assert.deepEqual([mine.management, mine.status, mine.me.canEdit], ['self', 'paused', true]);
     assert.equal((await billing(own)).ownership, null, 'the request is approved');
@@ -1179,14 +1171,13 @@ describe('takeover keeps the paid plan (section 5)', () => {
     assert.equal(await scalar<string>(sql`select end_reason::text as v from connection where ${created.id} in (profile_low, profile_high)`), 'candidate_takedown');
 
     rejected(await candidate.post(`/api/v1/profiles/${created.id}/restore-consent`), 409, 'OWNERSHIP_REQUEST_NEEDED');
-    rejected(await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 409, 'OWNERSHIP_REQUEST_NEEDED');
     rejected(await mother.post(`/api/v1/profiles/${created.id}/ownership-request`), 403, 'NOT_ALLOWED');
     ok(await candidate.post(`/api/v1/profiles/${created.id}/ownership-request`), 201);
     const own: Member = { client: candidate, profileId: created.id };
     assert.equal((await billing(own)).ownership.reason, 'consent_withdrawn');
-    const fee = ok(await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 201);
-    ok(await uploadReceipt(own, fee.id), 201);
-    ok(await approve(fee.id, 'BOC OWNER-2'));
+    ok(await candidate.verifyPhone(nextPhone()));
+    const submitted = ok(await candidate.sendDocument(), 201);
+    ok(await reviewer.post(`/api/admin/staff/verification/${submitted.id}/decision`, { decision: 'approved' }));
     const mine = ok(await candidate.get(`/api/v1/profiles/${created.id}`));
     assert.deepEqual([mine.management, mine.candidate.objectedAt, mine.manager], ['self', null, null]);
     rejected(await mother.get(`/api/v1/profiles/${created.id}`), 404, 'NOT_FOUND');
@@ -1375,10 +1366,11 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
     await refused(sql`delete from product_price_version where id = ${versions.at(-2)!.id}`, /never deleted/);
     rejected(await owner.put('/api/admin/owner/product-prices/boost/USD', { amountMinor: 500 }), 400, 'VALIDATION');
     rejected(await reviewer.get('/api/admin/owner/product-prices'), 403, 'FORBIDDEN');
+    rejected(await owner.put('/api/admin/owner/product-prices/ownership/LKR', { amountMinor: 150000 }), 400, 'VALIDATION');
     const { prices } = ok(await owner.get('/api/admin/owner/product-prices'));
     assert.deepEqual(
       prices.map((p: { product: string; currency: string; amountMinor: number; durationHours: number | null }) => [p.product, p.currency, p.amountMinor, p.durationHours]),
-      [['boost', 'LKR', 69900, 168], ['boost', 'USD', 600, 48], ['ownership', 'LKR', 150000, null]],
+      [['boost', 'LKR', 69900, 168], ['boost', 'USD', 600, 48]],
     );
   });
 });

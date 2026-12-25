@@ -79,7 +79,7 @@ export const startBoostSchema = z
   })
   .strict();
 
-/** The owner's price for a Boost or the ownership fee in one currency; null removes it. A Boost also has its hours. */
+/** The owner's price for a Boost in one currency, with its hours; null removes it. */
 export const productPriceSchema = z
   .object({
     amountMinor: z.number().int().positive().max(100_000_000).nullable(),

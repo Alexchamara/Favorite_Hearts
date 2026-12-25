@@ -152,6 +152,8 @@ export type VerificationCaseView = {
   id: string;
   documentType: (typeof DOCUMENT_TYPES)[number];
   status: (typeof VERIFICATION_STATUSES)[number];
+  /** Sent with a selfie. A candidate's checks need one; documents from before 2 Dec 2026 can lack it. */
+  withSelfie: boolean;
   submittedAt: ApiDate;
   reviewedAt: ApiDate | null;
   decisionReason: string | null;
@@ -468,7 +470,7 @@ export type CurrentPlan = {
 export type PaymentView = {
   id: string;
   profileId: string | null;
-  /** What it buys (owner, 2 Dec 2026): a plan, a Boost or the ownership fee. */
+  /** What it buys (owner, 2 Dec 2026): a plan or a Boost; `ownership` is the old fee for taking a profile over. */
   product: (typeof PAYMENT_PRODUCTS)[number];
   /** A Boost's length, in hours. */
   durationHours: number | null;
@@ -521,7 +523,7 @@ export type BillingOverview = {
   residence: ResidenceView | null;
   refundTermsVersion: string;
   boost: BoostOverview;
-  /** The candidate's ownership request and its fee (owner, 2 Dec 2026); null when there is none open. */
+  /** The candidate's request for the profile, while it waits for their checks (free, pricing v1.1); null when there is none open. */
   ownership: OwnershipOverview | null;
 };
 
@@ -529,8 +531,6 @@ export type OwnershipOverview = {
   requestId: string;
   reason: (typeof OWNERSHIP_REASONS)[number];
   requestedAt: ApiDate;
-  prices: { currency: Currency; amountMinor: number }[];
-  openPayment: PaymentView | null;
 };
 
 /** A promotion's dates (owner, 2 Dec 2026). */
@@ -557,7 +557,7 @@ export type IncludedBoosts = {
 
 /** The owner's product prices and the promotions running now (admin site). */
 export type ProductPriceView = {
-  product: Exclude<(typeof PAYMENT_PRODUCTS)[number], 'plan'>;
+  product: 'boost';
   currency: Currency;
   amountMinor: number;
   durationHours: number | null;

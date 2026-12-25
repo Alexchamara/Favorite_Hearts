@@ -449,7 +449,7 @@ function Overview({ profile, onOpenPlans, onOpen }: { profile: ProfileView; onOp
       )}
       {!profile.me.canEdit && (
         <Notice title={t('profile.cannotEdit.title')}>
-          {profile.me.role === 'candidate' ? t('profile.cannotEdit.candidate', { tab: consentTab }) : t('profile.cannotEdit.manager')}
+          {profile.me.role === 'candidate' ? t(profile.manager ? 'profile.cannotEdit.candidate' : 'profile.cannotEdit.takingOver', { tab: consentTab }) : t('profile.cannotEdit.manager')}
         </Notice>
       )}
 

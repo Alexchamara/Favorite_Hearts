@@ -116,8 +116,9 @@ const RAISED: Record<string, Answer> = {
   boost_none_left: [409, 'BOOST_NONE_LEFT', 'api.rule.boostNoneLeft'],
   boost_after_plan: [409, 'BOOST_AFTER_PLAN', 'api.rule.boostAfterPlan'],
   boost_changed: [409, 'BOOST_CHANGED', 'api.rule.boostChanged'],
-  // Ownership requests (drizzle/0034_spec_ownership_rules.sql).
+  // Ownership requests (drizzle/0034_spec_ownership_rules.sql; free since 0053_free_takeover_rules.sql).
   ownership_request_needed: [409, 'OWNERSHIP_REQUEST_NEEDED', 'api.rule.ownershipRequestNeeded'],
+  payment_fee_removed: [409, 'FEE_REMOVED', 'api.staff.feeRemoved'],
   ownership_not_needed: [409, 'OWNERSHIP_NOT_NEEDED', 'api.rule.ownershipNotNeeded'],
   // Contact details permission (drizzle/0038_spec_share_rules.sql) and the social links switch (0049).
   share_not_allowed: [403, 'SHARE_NOT_ALLOWED', 'api.rule.shareNotAllowed'],

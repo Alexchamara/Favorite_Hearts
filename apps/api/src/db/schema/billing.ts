@@ -283,8 +283,8 @@ export const entitlementEvent = pgTable(
 );
 
 /**
- * The owner's prices for a Boost (with its length) and for the ownership fee, per currency. Versions, as for plans
- * (pricing v1.1): a change closes the current one and adds a new one, and each payment points at the one it was quoted.
+ * The owner's prices for a Boost, with its length, per currency. Versions, as for plans (pricing v1.1): a change closes
+ * the current one and adds a new one, and each payment points at the one it was quoted. The ownership fee's are all closed.
  */
 export const productPriceVersion = pgTable(
   'product_price_version',
@@ -353,7 +353,8 @@ export const profilePromotion = pgTable(
 
 /**
  * A candidate's request to own their profile (owner, 2 Dec 2026): opened when they remove the manager, or when they ask
- * after withdrawing consent. It is approved with its ownership fee payment; one open request per profile.
+ * after withdrawing consent. It is approved, for free, once the candidate's checks are (pricing v1.1); requests from
+ * before that can point to the fee paid for them. One open request per profile.
  */
 export const ownershipRequest = pgTable(
   'ownership_request',

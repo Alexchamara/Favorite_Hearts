@@ -112,7 +112,7 @@ export function notificationEmail(
   const when = (value: unknown) => text(language, 'email.time.sriLanka', { time: dateIn(language, String(value), 'whenLong') });
   // Plan names are the owner's own words and member names are the members': both are shown as written.
   const vars = {
-    plan: str(payload.planName, 'email.fallback.plan'),
+    plan: str(payload.planName, payload.product === 'boost' ? 'email.fallback.boost' : payload.product === 'ownership' ? 'email.fallback.takeover' : 'email.fallback.plan'),
     profile: str(payload.profileName, 'email.fallback.profile'),
     reference: typeof payload.reference === 'string' ? payload.reference : '',
     endsAt: payload.endsAt ? when(payload.endsAt) : '',
@@ -130,6 +130,7 @@ export function notificationEmail(
       return payload.waiting === true
         ? send('email.boostApproved.waitingSubject', [say('email.boostApproved.waiting', { startsAt: when(payload.startsAt) })])
         : send('email.boostApproved.subject', [say('email.boostApproved.body')]);
+    // The profile passed to its candidate, for free, once their checks were approved (pricing v1.1; drizzle/0053).
     case 'ownership_approved':
       return send('email.ownershipApproved.subject', [say('email.ownershipApproved.body'), say('email.ownershipApproved.next')]);
     case 'share_requested':
@@ -140,7 +141,13 @@ export function notificationEmail(
       return send('email.paymentRejected.subject', [
         say('email.paymentRejected.notConfirmed'),
         say('email.paymentRejected.reason', { reason: str(payload.reason, 'email.paymentRejected.noReason') }),
-        say(payload.canResubmit === true ? 'email.paymentRejected.again' : 'email.paymentRejected.next'),
+        say(
+          payload.product === 'ownership'
+            ? 'email.paymentRejected.takeoverFree'
+            : payload.canResubmit === true
+              ? 'email.paymentRejected.again'
+              : 'email.paymentRejected.next',
+        ),
       ]);
     case 'residence_confirmed':
       return send('email.residenceConfirmed.subject', [
@@ -161,13 +168,19 @@ export function notificationEmail(
     case 'payment_refunded':
       return send('email.paymentRefunded.subject', [
         say('email.paymentRefunded.refunded'),
-        say(
-          payload.renewalRemoved === true
-            ? 'email.paymentRefunded.renewalRemoved'
-            : payload.planEnded === true
-              ? 'email.paymentRefunded.planEnded'
-              : 'email.paymentRefunded.planStays',
-        ),
+        ...(payload.reason === 'fee_removed' ? [say('email.paymentRefunded.feeRemoved')] : []),
+        // Only a plan's refund touches a plan.
+        ...(payload.product && payload.product !== 'plan'
+          ? []
+          : [
+              say(
+                payload.renewalRemoved === true
+                  ? 'email.paymentRefunded.renewalRemoved'
+                  : payload.planEnded === true
+                    ? 'email.paymentRefunded.planEnded'
+                    : 'email.paymentRefunded.planStays',
+              ),
+            ]),
         ...(payload.renewalEndsAt ? [say('email.paymentRefunded.renewalStarts', { endsAt: when(payload.renewalEndsAt) })] : []),
       ]);
     case 'plan_expiring':

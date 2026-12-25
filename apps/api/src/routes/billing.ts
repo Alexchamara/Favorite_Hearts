@@ -100,7 +100,7 @@ profileBilling.get('/:id/billing', async (c) => {
       residence: residenceView(account),
       refundTermsVersion: REFUND_TERMS_VERSION,
       boost: await boostOverview(tx, id, open('boost')),
-      ownership: await ownershipOverview(tx, id, open('ownership')),
+      ownership: await ownershipOverview(tx, id),
     };
   });
   return c.json(overview);
@@ -108,17 +108,14 @@ profileBilling.get('/:id/billing', async (c) => {
 
 const OPEN_STATUSES: string[] = ['awaiting_proof', 'pending_review', 'held'];
 
-/** A product's prices on sale now (closed versions are history). */
-const productPrices = (tx: Tx, product: 'boost' | 'ownership') =>
-  tx
-    .select()
-    .from(productPriceVersion)
-    .where(and(eq(productPriceVersion.product, product), isNull(productPriceVersion.effectiveTo)))
-    .orderBy(asc(productPriceVersion.currency));
-
 /** The Boost card (owner, 2 Dec 2026): price, whether it can be bought, what runs and waits, what the plan includes, and what is being paid. */
 async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['openPayment']): Promise<BoostOverview> {
-  const prices = await productPrices(tx, 'boost');
+  // On sale now; closed versions are history.
+  const prices = await tx
+    .select()
+    .from(productPriceVersion)
+    .where(and(eq(productPriceVersion.product, 'boost'), isNull(productPriceVersion.effectiveTo)))
+    .orderBy(asc(productPriceVersion.currency));
   const [state] = rows<{ blocked: BoostOverview['blocked']; included: (IncludedBoosts & { termId: string }) | null }>(
     await tx.execute(sql`select app.boost_sale_blocked(${id}) as blocked, app.included_boosts(${id}) as included`),
   );
@@ -137,37 +134,14 @@ async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['ope
   };
 }
 
-/** The candidate's open ownership request and the fee to pay for it (row-level security: the candidate and staff). */
-async function ownershipOverview(tx: Tx, id: string, openPayment: OwnershipOverview['openPayment']): Promise<OwnershipOverview | null> {
+/** The candidate's open ownership request, which waits only for their own checks (row-level security: the candidate and staff). */
+async function ownershipOverview(tx: Tx, id: string): Promise<OwnershipOverview | null> {
   const [request] = await tx
     .select()
     .from(ownershipRequest)
     .where(and(eq(ownershipRequest.profileId, id), eq(ownershipRequest.status, 'open')));
-  if (!request) return null;
-  const prices = await productPrices(tx, 'ownership');
-  return {
-    requestId: request.id,
-    reason: request.reason,
-    requestedAt: request.createdAt.toISOString(),
-    prices: prices.map((p) => ({ currency: p.currency, amountMinor: p.amountMinor })),
-    openPayment,
-  };
+  return request ? { requestId: request.id, reason: request.reason, requestedAt: request.createdAt.toISOString() } : null;
 }
-
-/** Starts paying the ownership fee for the candidate's open request; repeating returns the open payment. */
-profileBilling.post('/:id/ownership-payments', async (c) => {
-  const id = idParam(c.req.param('id'));
-  const input = parse(startBoostSchema, await readJson(c));
-  const payment = await withActor(c, async (tx) => {
-    await operatedProfile(tx, id);
-    const [row] = rows<{ id: string }>(
-      await tx.execute(sql`
-        select app.start_product_payment(${id}, 'ownership'::payment_product, ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
-    );
-    return ownPayment(tx, row!.id);
-  });
-  return c.json(payment, 201);
-});
 
 /** Starts paying for a Boost; repeating the same choice returns the open payment. */
 profileBilling.post('/:id/boosts', async (c) => {

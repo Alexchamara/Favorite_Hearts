@@ -136,7 +136,7 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
   const overview = billing.data;
   const open = overview.openPayment;
   const past = overview.history.filter(
-    (payment) => !payment.canResubmit && payment.id !== open?.id && payment.id !== overview.boost.openPayment?.id && payment.id !== overview.ownership?.openPayment?.id,
+    (payment) => !payment.canResubmit && payment.id !== open?.id && payment.id !== overview.boost.openPayment?.id,
   );
   const active = Boolean(usage.data?.active);
   const currency = shownCurrency(overview, profile);
@@ -491,7 +491,7 @@ export function OpenPayment({ payment, anchor = 'open-payment' }: { payment: Pay
   return (
     <section className="m-surface" id={anchor} aria-labelledby={`${anchor}-title`}>
       <span className="m-kicker uppercase">{t(rejected ? 'again.kicker' : 'open.kicker')}</span>
-      <h2 id={`${anchor}-title`}>{t('open.title', { plan: payment.product === 'boost' ? t('boost.name') : payment.product === 'ownership' ? t('ownership.name') : (payment.planName ?? t('open.plan')), amount })}</h2>
+      <h2 id={`${anchor}-title`}>{t('open.title', { plan: payment.product === 'boost' ? t('boost.name') : (payment.planName ?? t('open.plan')), amount })}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{paymentStatusLabels[payment.status]}</p>
 
       {payment.status === 'held' && payment.message && (
@@ -651,8 +651,9 @@ function PaymentHistory({ payments }: { payments: PaymentView[] }) {
                     <span className="m-tag">{paymentStatusLabels[payment.status]}</span>
                   </TableCell>
                   <TableCell className="font-mono">{payment.reference}</TableCell>
-                  <TableCell>
+                  <TableCell className="min-w-64 whitespace-normal">
                     {payment.message && !OPEN.includes(payment.status) ? payment.message : null}
+                    {payment.product === 'ownership' && OPEN.includes(payment.status) && t('ownership.oldFee')}
                     {payment.refundReason && t('history.refund', { reason: refundReasonLabels[payment.refundReason].toLowerCase() })}
                   </TableCell>
                 </TableRow>

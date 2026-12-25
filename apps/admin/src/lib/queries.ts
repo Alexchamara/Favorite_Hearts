@@ -262,7 +262,7 @@ export function useOwnerProfilePlan(profileId: string) {
   return useQuery({ queryKey: keys.ownerProfilePlan(profileId), queryFn: () => api<OwnerProfilePlan>(`/owner/profiles/${profileId}/plan`) });
 }
 
-/** Boost and ownership fee prices, and the promotions running now (owner, 2 Dec 2026). */
+/** Boost prices, and the promotions running now (owner, 2 Dec 2026). */
 export function useProductPrices() {
   return useQuery({ queryKey: keys.productPrices, queryFn: async () => (await api<{ prices: ProductPriceView[] }>('/owner/product-prices')).prices });
 }

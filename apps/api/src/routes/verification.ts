@@ -46,6 +46,7 @@ const caseView = (row: typeof verificationCase.$inferSelect): VerificationCaseVi
   id: row.id,
   documentType: row.documentType,
   status: row.status,
+  withSelfie: row.withSelfie,
   submittedAt: row.submittedAt,
   reviewedAt: row.reviewedAt,
   decisionReason: row.decisionReason,

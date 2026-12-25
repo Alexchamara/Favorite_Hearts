@@ -35,6 +35,9 @@ const statusLabels: Record<PaymentStatus, string> = {
   refunded: 'Refunded',
   cancelled: 'Cancelled by the member',
 };
+/** The unpaid ownership fees were cancelled when taking over became free, not by the member. */
+const statusLabel = (item: Pick<OwnerPaymentItem, 'product' | 'status'>) =>
+  item.product === 'ownership' && item.status === 'cancelled' ? 'Cancelled' : statusLabels[item.status];
 
 const filters: { value: string; label: string }[] = [
   { value: 'waiting', label: 'Needs a decision (to review or held)' },
@@ -53,12 +56,15 @@ const consequenceLabels: Record<(typeof REFUND_CONSEQUENCES)[number], string> = 
   keep_plan: 'Keep the plan',
 };
 
-const approveLabels: Record<OwnerPaymentItem['product'], string> = {
+const approveLabels = {
   plan: 'Approve and start the plan',
   // It starts now, or waits for the one that runs: the line above the button says which.
   boost: 'Approve the Boost',
-  ownership: 'Approve and hand over the profile',
 };
+
+/** Taking a profile over is free since pricing v1.1: a fee that was already sent is returned, never approved. */
+const feeToReturn = (item: Pick<OwnerPaymentItem, 'product' | 'status'>) =>
+  item.product === 'ownership' && (item.status === 'pending_review' || item.status === 'held');
 
 /** What a refund does to something that is not a plan; the owner has no choice to make. */
 const refundEffects = {
@@ -98,7 +104,6 @@ function approvedText(item: OwnerPaymentItem, endsAt: string, startsAt: string):
       ? `Approved. The Boost waits: it runs from ${formatWhen(startsAt)} to ${formatWhen(endsAt)}.`
       : `Approved. The Boost runs until ${formatWhen(endsAt)}.`;
   }
-  if (item.product === 'ownership') return 'Approved. The candidate now runs the profile.';
   return new Date(startsAt) > new Date()
     ? `Approved. The renewal waits: it runs from ${formatWhen(startsAt)} to ${formatWhen(endsAt)}.`
     : `Approved. The plan runs until ${formatWhen(endsAt)}.`;
@@ -197,9 +202,10 @@ export function PaymentsQueue() {
                   <TableCell>{productLabel(item)}</TableCell>
                   <TableCell>{formatMoney(item.amountMinor, item.currency)}</TableCell>
                   <TableCell>
-                    <span className="m-tag">{statusLabels[item.status]}</span>
+                    <span className="m-tag">{statusLabel(item)}</span>
+                    {feeToReturn(item) && <p><strong>Free now: refund it</strong></p>}
                     {(item.status === 'pending_review' || item.status === 'held') && item.proofSubmittedAt && <p>waiting {waitedFor(item.proofSubmittedAt)}</p>}
-                    {(item.status === 'pending_review' || item.status === 'held') && residenceProblem(item) && <p><strong>Check residence</strong></p>}
+                    {(item.status === 'pending_review' || item.status === 'held') && !feeToReturn(item) && residenceProblem(item) && <p><strong>Check residence</strong></p>}
                   </TableCell>
                   <TableCell>
                     <button type="button" className="m-text" onClick={() => setSelected(item)}>
@@ -253,7 +259,7 @@ function PaymentDetail({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <span className="m-tag">{statusLabels[item.status]}</span>
+        <span className="m-tag">{statusLabel(item)}</span>
         <dl className="mt-4 grid gap-2 text-sm">
           {item.product === 'plan' ? (
             <Row label="Plan">
@@ -313,7 +319,7 @@ function PaymentDetail({ id }: { id: string }) {
       </Card>
 
       <Receipts item={item} />
-      {item.residence && item.payer.userId && (
+      {item.residence && item.payer.userId && item.product !== 'ownership' && (
         <Card>
           <h3 className="font-serif text-xl">Where the payer lives</h3>
           <div className="mt-3">
@@ -393,6 +399,19 @@ function Receipts({ item }: { item: OwnerPaymentDetail }) {
 }
 
 function Decisions({ item }: { item: OwnerPaymentDetail }) {
+  if (feeToReturn(item)) {
+    return (
+      <>
+        <Notice tone="warning" title="Refund this payment">
+          Taking over a profile is free now, so this fee cannot be approved. If the transfer is in the real statement, send the
+          money back and record the refund here. If it never arrived, reject the payment. The profile passes to its candidate when their checks are
+          approved, whatever you decide here.
+        </Notice>
+        <RefundForm item={item} />
+        <HoldOrReject item={item} />
+      </>
+    );
+  }
   const open = item.status === 'pending_review' || item.status === 'held';
   if (open) {
     return (
@@ -464,9 +483,7 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
         )}
         {item.product !== 'plan' && (
           <p className="text-sm text-muted-foreground">
-            {item.product === 'boost'
-              ? `${item.boostNow && new Date(item.boostNow.startsAt) > new Date() ? `The Boost waits for the one that runs, and starts on ${formatWhen(item.boostNow.startsAt)}` : 'The Boost starts now'}. It runs for ${item.durationHours ?? '?'} hours.`
-              : 'The profile passes to its candidate now and keeps its plan time. It stays hidden until they publish it.'}
+            {`${item.boostNow && new Date(item.boostNow.startsAt) > new Date() ? `The Boost waits for the one that runs, and starts on ${formatWhen(item.boostNow.startsAt)}` : 'The Boost starts now'}. It runs for ${item.durationHours ?? '?'} hours.`}
           </p>
         )}
         {item.boostNow?.hidden && (
@@ -477,14 +494,16 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
           </Notice>
         )}
         <Button type="submit" className="h-11 self-start" disabled={blocked || !found || settlement.trim().length < 3 || approve.isPending}>
-          {approve.isPending ? 'Approving…' : item.changeNow?.kind === 'renewal' ? 'Approve the renewal' : approveLabels[item.product]}
+          {approve.isPending ? 'Approving…' : item.changeNow?.kind === 'renewal' ? 'Approve the renewal' : approveLabels[item.product as keyof typeof approveLabels]}
         </Button>
       </form>
     </Card>
   );
 }
 
+/** An ownership fee can only be rejected here: more receipts would change nothing. */
 function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
+  const canHold = item.product !== 'ownership';
   const [message, setMessage] = useState('');
   const hold = useMutation({
     mutationFn: () => post(`/owner/payments/${item.id}/hold`, { message }),
@@ -498,7 +517,9 @@ function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
     mutationFn: () => post(`/owner/payments/${item.id}/reject`, { reason: message }),
     onSuccess: async () => {
       toast.success(
-        wrongCurrency(item)
+        !canHold
+          ? 'Rejected. The member sees your reason.'
+          : wrongCurrency(item)
           ? 'Rejected. The member sees your reason and can start a new payment.'
           : 'Rejected. The member sees your reason and can send a new receipt or start a new payment.',
       );
@@ -510,21 +531,23 @@ function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
   const ready = message.trim().length >= 5;
   return (
     <Card>
-      <h3 className="font-serif text-xl">Hold or reject</h3>
+      <h3 className="font-serif text-xl">{canHold ? 'Hold or reject' : 'Reject'}</h3>
       <div className="mt-3 flex flex-col gap-4">
         {error && <Notice tone="error">{errorMessage(error)}</Notice>}
         <TextAreaField
           label="Message to the member"
-          hint="Hold: what you need, for example a clearer receipt. Reject: why the payment cannot be accepted."
+          hint={canHold ? 'Hold: what you need, for example a clearer receipt. Reject: why the payment cannot be accepted.' : 'Why there is nothing to refund, for example that the transfer never arrived.'}
           rows={3}
           maxLength={500}
           value={message}
           onChange={setMessage}
         />
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" className="h-11" disabled={!ready || hold.isPending || reject.isPending} onClick={() => hold.mutate()}>
-            Hold and ask for more
-          </Button>
+          {canHold && (
+            <Button variant="outline" className="h-11" disabled={!ready || hold.isPending || reject.isPending} onClick={() => hold.mutate()}>
+              Hold and ask for more
+            </Button>
+          )}
           <Confirm
             title="Reject this payment?"
             action="Reject payment"
@@ -536,7 +559,7 @@ function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
               </Button>
             }
           >
-            <p>The member sees your reason. {wrongCurrency(item) ? 'They can start a new payment in the right currency.' : 'They can send a new receipt for the same reference, or start a new payment.'}</p>
+            <p>The member sees your reason. {!canHold ? '' : wrongCurrency(item) ? 'They can start a new payment in the right currency.' : 'They can send a new receipt for the same reference, or start a new payment.'}</p>
             <p>Until then this payment is closed.{item.product === 'plan' && ' Any renewal grace it gave ends now.'}</p>
             <p>If you received the money and must return it, refund it instead.</p>
           </Confirm>
@@ -550,7 +573,7 @@ function RefundForm({ item }: { item: OwnerPaymentDetail }) {
   const approved = item.status === 'approved';
   // Only a plan leaves the owner a choice: a refunded Boost always stops, and a profile that changed hands stays put.
   const choosesPlan = approved && item.product === 'plan';
-  const [reason, setReason] = useState<RefundReason | ''>('');
+  const [reason, setReason] = useState<RefundReason | ''>(feeToReturn(item) ? 'fee_removed' : '');
   const [consequence, setConsequence] = useState<(typeof REFUND_CONSEQUENCES)[number] | ''>(choosesPlan ? '' : 'keep_plan');
   const [settlement, setSettlement] = useState('');
   const [message, setMessage] = useState('');
@@ -586,8 +609,9 @@ function RefundForm({ item }: { item: OwnerPaymentDetail }) {
     <Card>
       <h3 className="font-serif text-xl">Refund</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Only for a duplicate payment, a payment made by mistake, or a failure on our side (section 9). Send the money back
-        yourself first; this records it.
+        {feeToReturn(item)
+          ? 'Send the money back yourself first; this records it.'
+          : 'Only for a duplicate payment, a payment made by mistake, or a failure on our side (section 9). Send the money back yourself first; this records it.'}
       </p>
       <div className="mt-3 flex flex-col gap-4">
         {refund.isError && <Notice tone="error">{errorMessage(refund.error)}</Notice>}
@@ -595,7 +619,7 @@ function RefundForm({ item }: { item: OwnerPaymentDetail }) {
           label="Reason"
           value={reason}
           onChange={setReason}
-          options={REFUND_REASONS.map((value) => ({ value, label: refundReasonLabels[value] }))}
+          options={REFUND_REASONS.filter((value) => value !== 'fee_removed' || item.product === 'ownership').map((value) => ({ value, label: refundReasonLabels[value] }))}
         />
         {choosesPlan && (
           <SelectField
@@ -683,7 +707,7 @@ function NoReceiptActions({ item }: { item: OwnerPaymentDetail }) {
     <Card>
       <h3 className="font-serif text-xl">No receipt</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        {item.status === 'cancelled' ? 'The member cancelled this payment before sending a receipt.' : 'The member has not sent a receipt yet.'}{' '}
+        {item.status === 'cancelled' && item.product === 'ownership' ? 'This payment was cancelled before a receipt was sent.' : item.status === 'cancelled' ? 'The member cancelled this payment before sending a receipt.' : 'The member has not sent a receipt yet.'}{' '}
         A payment without a receipt can be deleted; anything with a receipt or a decision stays on record.
       </p>
       <Confirm
@@ -726,10 +750,10 @@ function OwnerNote({ item }: { item: OwnerPaymentDetail }) {
   );
 }
 
-/** What a payment buys, in the owner's words (owner, 2 Dec 2026: plans, Boosts and the ownership fee). */
+/** What a payment buys, in the owner's words (owner, 2 Dec 2026: plans and Boosts; the ownership fee until pricing v1.1). */
 function productLabel(item: Pick<OwnerPaymentItem, 'product' | 'plan' | 'durationHours'>): string {
   if (item.product === 'boost') return `Boost (${item.durationHours ?? '?'} hours)`;
-  if (item.product === 'ownership') return 'Ownership fee';
+  if (item.product === 'ownership') return 'Ownership fee (old)';
   return item.plan.name ?? item.plan.id ?? 'Plan';
 }
 

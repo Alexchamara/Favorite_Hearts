@@ -365,6 +365,20 @@
       "when": 1798177214341,
       "tag": "0051_boost_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798179032266,
+      "tag": "0052_fee_removed_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798179033104,
+      "tag": "0053_free_takeover_rules",
+      "breakpoints": true
     }
   ]
 }

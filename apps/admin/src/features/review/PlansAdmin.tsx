@@ -168,24 +168,19 @@ export function PlansAdmin() {
           ))}
         </div>
       )}
-      <ProductPrices />
+      <BoostPrices />
       <Promotions />
     </div>
   );
 }
 
-const PRODUCTS = [
-  { product: 'boost', title: 'Boost', help: 'A turn in the up to 3 "Boosted" places at the top of a Discover page (default sort only), for the hours set here. 168 hours are 7 days. Boosts included in a plan always run 168 hours.' },
-  { product: 'ownership', title: 'Ownership fee', help: 'What a candidate pays to take a profile over after removing the manager or withdrawing consent.' },
-] as const;
-
-/** The owner's prices for a Boost and for the ownership fee (owner, 2 Dec 2026). Empty removes that currency. */
-function ProductPrices() {
+/** The owner's prices for a Boost (owner, 2 Dec 2026). Empty removes that currency. */
+function BoostPrices() {
   const prices = useProductPrices();
   const rules = useSettings();
   return (
     <section className="mt-8 flex flex-col gap-4" aria-labelledby="product-prices">
-      <h3 id="product-prices">Boost and ownership fee</h3>
+      <h3 id="product-prices">Boost</h3>
       <p>
         New payments use these prices; a payment already started keeps its quote. Leave a price empty to stop selling it in that currency. To stop selling Boosts
         altogether, switch off &ldquo;Sell Boosts&rdquo; on the Rules screen.
@@ -198,36 +193,35 @@ function ProductPrices() {
       ) : prices.isError ? (
         <Notice tone="error">{errorMessage(prices.error)}</Notice>
       ) : (
-        PRODUCTS.map(({ product, title, help }) => (
-          <Card key={product}>
-            <h4 className="font-serif text-xl">{title}</h4>
-            <p className="mt-1 text-sm text-muted-foreground">{help}</p>
-            <div className="mt-4 flex flex-col gap-4">
-              {CURRENCIES.map((currency) => (
-                <ProductPriceRow
-                  key={`${product}-${currency}-${prices.dataUpdatedAt}`}
-                  product={product}
-                  currency={currency}
-                  saved={prices.data.find((p) => p.product === product && p.currency === currency) ?? null}
-                />
-              ))}
-            </div>
-          </Card>
-        ))
+        <Card>
+          <p className="text-sm text-muted-foreground">
+            A turn in the up to 3 &ldquo;Boosted&rdquo; places at the top of a Discover page (default sort only), for the hours set here. 168 hours are 7 days. Boosts
+            included in a plan always run 168 hours.
+          </p>
+          <div className="mt-4 flex flex-col gap-4">
+            {CURRENCIES.map((currency) => (
+              <BoostPriceRow key={`${currency}-${prices.dataUpdatedAt}`} currency={currency} saved={prices.data.find((p) => p.currency === currency) ?? null} />
+            ))}
+          </div>
+        </Card>
       )}
+      <p className="text-sm text-muted-foreground">
+        Taking over a profile is free in every country, so it has no price. A profile passes to its candidate by itself once their phone, selfie and identity
+        document are approved.
+      </p>
     </section>
   );
 }
 
-function ProductPriceRow({ product, currency, saved }: { product: 'boost' | 'ownership'; currency: (typeof CURRENCIES)[number]; saved: ProductPriceView | null }) {
+function BoostPriceRow({ currency, saved }: { currency: (typeof CURRENCIES)[number]; saved: ProductPriceView | null }) {
   const [amount, setAmount] = useState(saved ? moneyInput(saved.amountMinor) : '');
   const [hours, setHours] = useState(saved?.durationHours ? String(saved.durationHours) : '168');
   const save = useMutation({
     mutationFn: () => {
       const amountMinor = amount.trim() ? parseMoney(amount) : null;
-      return put(`/owner/product-prices/${product}/${currency}`, {
+      return put(`/owner/product-prices/boost/${currency}`, {
         amountMinor,
-        ...(product === 'boost' && amountMinor !== null ? { durationHours: Number(hours) } : {}),
+        ...(amountMinor !== null ? { durationHours: Number(hours) } : {}),
       });
     },
     onSuccess: async () => {
@@ -242,11 +236,7 @@ function ProductPriceRow({ product, currency, saved }: { product: 'boost' | 'own
   return (
     <form onSubmit={submit} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
       <TextField label={`Price in ${currency}`} hint={saved ? `Now ${formatMoney(saved.amountMinor, currency)}` : 'Not on sale'} inputMode="decimal" value={amount} onChange={setAmount} />
-      {product === 'boost' ? (
-        <TextField label="Hours" inputMode="numeric" value={hours} onChange={(value) => setHours(value.replace(/\D/g, '').slice(0, 3))} />
-      ) : (
-        <span />
-      )}
+      <TextField label="Hours" inputMode="numeric" value={hours} onChange={(value) => setHours(value.replace(/\D/g, '').slice(0, 3))} />
       <Button type="submit" variant="outline" className="h-11" disabled={save.isPending}>
         Save
       </Button>

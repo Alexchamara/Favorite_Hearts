@@ -2,20 +2,23 @@
  * The candidate's verification workspace (owner, 2 Dec 2026), where the invitation leads once accepted: the
  * candidate's own phone check (Candidate consent verified), then a selfie with their identity document (Candidate
  * verified and Candidate identity verified, once staff approve), then what the manager may do, consent and taking over.
+ * While they take the profile over, what is left to do comes first; once their checks are approved the profile is theirs
+ * and this page leads to it.
  */
 import { Navigate, useParams } from 'react-router';
 import { BadgeStatus } from '@/components/badges';
 import { AppShell, Loading, Notice } from '@/components/layout';
 import { errorMessage } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { useProfile } from '@/lib/queries';
-import { CandidateSide } from '@/features/profile/PeoplePanel';
+import { useBilling, useProfile } from '@/lib/queries';
+import { CandidateSide, TakeoverCard } from '@/features/profile/PeoplePanel';
 import { useLabels } from '@/features/profile/options';
 import { DocumentCheck, PhoneCheck } from '@/features/trust/VerifyPage';
 
 export default function CandidateWorkspace() {
   const { id = '' } = useParams();
   const profile = useProfile(id);
+  const ownership = useBilling(id).data?.ownership;
   const { t } = useI18n();
   const { relationshipLabels } = useLabels();
   if (profile.isPending) {
@@ -49,6 +52,11 @@ export default function CandidateWorkspace() {
           </p>
         </div>
       </div>
+      {ownership && (
+        <div className="mb-6">
+          <TakeoverCard profile={view} ownership={ownership} />
+        </div>
+      )}
       <section className="m-surface m-trust-section" aria-labelledby="workspace-checks">
         <span className="m-kicker uppercase">{t('workspace.checks.kicker')}</span>
         <h2 id="workspace-checks">{t('workspace.checks.title')}</h2>
@@ -58,7 +66,7 @@ export default function CandidateWorkspace() {
             <PhoneCheck />
           </li>
           <li>
-            <DocumentCheck />
+            <DocumentCheck selfieNeeded />
           </li>
         </ol>
         <BadgeStatus states={view.badgeStates} />

@@ -207,6 +207,7 @@ for (const [index, member] of SEED.entries()) {
 
 const PLAN_IDS = ['starter_1m', 'premium_3m', 'premium_6m'];
 const sandboxApp = new Hono();
+let managedCount = 0;
 /**
  * A shortcut for testing: grants a plan directly. The real path is a payment the owner approves in the owner
  * workspace (the owner first enters the payment details; none are pre-filled). Not reachable through the member app.
@@ -243,6 +244,47 @@ sandboxApp.post('/sandbox/profiles', async (c) => {
     }
   }
   return c.json({ added: count, boosted });
+});
+/**
+ * A family-managed profile whose candidate has joined but has no approved checks yet, to try taking it over: both people
+ * log in with the test password. `checked`: the candidate's phone, selfie and document are already approved. `oldFee`: the
+ * candidate sent the ownership fee, with a receipt, before taking over became free (pricing v1.1).
+ */
+sandboxApp.post('/sandbox/managed', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { name?: string; checked?: boolean; oldFee?: boolean };
+  const name = body.name ?? 'Nethmi';
+  const seq = seeded.length + managedCount++;
+  const person = async (who: string, phone: string | null, verified: boolean) => {
+    const id = randomUUID();
+    const email = `${who.toLowerCase().replaceAll(' ', '-')}@sandbox.test`;
+    await db.insert(schema.user).values({ id, name: who, email, emailVerified: true, phoneNumber: phone, phoneNumberVerified: phone !== null });
+    await authContext.internalAdapter.linkAccount({ userId: id, providerId: 'credential', accountId: id, password: memberPasswordHash });
+    await db.insert(schema.memberAccount).values({ userId: id, residenceCountry: 'LK', residenceStatus: 'declared' });
+    if (verified) await db.insert(schema.verificationCase).values({ subjectUserId: id, documentType: 'nic', status: 'approved', withSelfie: true, reviewedAt: new Date() });
+    return { id, email };
+  };
+  const manager = await person(`${name} Mother`, `+9477010${String(seq).padStart(4, '0')}`, true);
+  const candidate = await person(name, body.checked ? `+9477020${String(seq).padStart(4, '0')}` : null, Boolean(body.checked));
+  const [created] = await db
+    .insert(schema.profile)
+    .values({
+      management: 'manager', createdByUserId: manager.id, candidateUserId: candidate.id, candidateConfirmedAt: new Date(), displayName: name, gender: 'woman',
+      birthDate: '1996-04-04', countryCode: 'LK', region: 'Galle', city: 'Galle', occupation: 'Teacher', education: 'bachelors', heightCm: 160,
+      maritalStatus: 'never_married', languages: ['Sinhala', 'English'], bio: 'Sandbox test profile, managed by a parent.', adultDeclaredAt: new Date(),
+    })
+    .returning({ id: schema.profile.id });
+  const profileId = created!.id;
+  await db.insert(schema.profileManager).values({ profileId, managerUserId: manager.id, relationship: 'mother', authorityDeclaredAt: new Date() });
+  await db.insert(schema.privateContact).values({ profileId, person: 'candidate', kind: 'phone', value: `+9477030${String(seq).padStart(4, '0')}` });
+  await db.update(schema.profile).set({ status: 'published' }).where(eq(schema.profile.id, profileId));
+  await db.insert(schema.entitlementEvent).values({ profileId, kind: 'grant', planId: 'premium_6m', startsAt: days(-10), endsAt: days(170), ...termsOf('premium_6m') });
+  if (body.oldFee) {
+    await db.insert(schema.paymentSubmission).values({
+      profileId, payerUserId: candidate.id, product: 'ownership', currency: 'LKR', amountMinor: 150000, reference: `SANDBOX-FEE-${seq}`,
+      channel: 'lkr_bank_transfer', declaredResidenceCountry: 'LK', status: 'pending_review', proofKey: 'sandbox/none', proofSubmittedAt: new Date(),
+    });
+  }
+  return c.json({ profileId, manager: manager.email, candidate: candidate.email });
 });
 sandboxApp.route('/', createApp(deps));
 

@@ -378,15 +378,16 @@ async function candidateAction(
 }
 
 /**
- * Removing the manager (owner, 2 Dec 2026): the manager loses all access now and the profile pauses; the candidate gets
- * it back with an ownership request and the ownership fee (the plan carries over).
+ * Removing the manager: the manager loses all access now and the profile pauses. It becomes the candidate's, for free
+ * (pricing v1.1), as soon as their phone, selfie and identity document are approved: at once if they already are. The
+ * plan and its Boosts stay on it.
  */
 profiles.post('/:id/take-over', async (c) => c.json(await candidateAction('candidate_take_over', c)));
 /** One-click takedown: hidden at once, and only the candidate can lift it (spec I06). */
 profiles.post('/:id/withdraw-consent', async (c) => c.json(await candidateAction('candidate_withdraw_consent', c)));
-/** Consent is no longer restored for free (owner, 2 Dec 2026): answers OWNERSHIP_REQUEST_NEEDED. */
+/** Consent is not simply restored (owner, 2 Dec 2026): answers OWNERSHIP_REQUEST_NEEDED. */
 profiles.post('/:id/restore-consent', async (c) => c.json(await candidateAction('candidate_restore_consent', c)));
-/** The candidate asks for ownership (after withdrawing consent); the fee is paid from Membership's billing routes. */
+/** The candidate asks for the profile after withdrawing consent; it passes to them as after removing the manager. */
 profiles.post('/:id/ownership-request', async (c) => {
   const id = idParam(c.req.param('id'));
   const userId = c.var.user!.id;

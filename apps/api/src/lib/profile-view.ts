@@ -196,6 +196,7 @@ export async function ownProfileView(tx: Tx, id: string, userId: string): Promis
     invitation: isCandidate ? null : await invitationStatus(tx, id),
     missing,
     setupCompletedAt: row.setupCompletedAt,
-    publishPending: Boolean(row.setupCompletedAt) && row.status === 'draft',
+    // Without its manager, it waits for its candidate to take it over, who then publishes it (drizzle/0053).
+    publishPending: Boolean(row.setupCompletedAt) && row.status === 'draft' && (row.management === 'self' || people.manager !== null),
   };
 }

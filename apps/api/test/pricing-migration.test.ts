@@ -64,6 +64,23 @@ before(async () => {
     insert into share_grant (connection_id, owner_profile_id, category, status, decided_at) values
       ('${connectionId}', '${lowId}', 'social', 'granted', now()), ('${connectionId}', '${highId}', 'social', 'requested', null);
   `);
+  // Four candidates who were getting their profile back with the ownership fee of 2 Dec 2026 (0034), before phase pr-6.
+  for (const [n, name] of ['noreceipt', 'receipt', 'ready', 'paid'].entries()) {
+    const id = `00000000-0000-4000-8000-0000000000a${n}`;
+    await client.exec(`
+      insert into auth_user (id, name, email, phone_number, phone_number_verified) values ('${name}', '${name}', '${name}@example.test', '+9477888000${n}', ${name === 'ready'});
+      insert into member_account (user_id, residence_country) values ('${name}', 'LK');
+      insert into verification_case (subject_user_id, document_type, status, with_selfie, reviewed_at) values ('${name}', 'nic', 'approved', true, now());
+      insert into profile (id, management, candidate_user_id, display_name) values ('${id}', '${name === 'paid' ? 'self' : 'manager'}', '${name}', '${name}');`);
+    const status = { noreceipt: 'awaiting_proof', receipt: 'pending_review', ready: 'pending_review', paid: 'approved' }[name];
+    await client.exec(`
+      insert into payment_submission (profile_id, payer_user_id, product, currency, amount_minor, reference, channel, status, proof_key, settlement_ref, reviewed_at)
+        values ('${id}', '${name}', 'ownership', 'LKR', 150000, 'FHFEE-${name}', 'lkr_bank_transfer', '${status}',
+                ${status === 'awaiting_proof' ? 'null' : `'k'`}, ${name === 'paid' ? `'FEE-1'` : 'null'}, ${name === 'paid' ? 'now()' : 'null'});
+      insert into ownership_request (profile_id, candidate_user_id, reason, status, decided_at, payment_submission_id)
+        select '${id}', '${name}', 'manager_removed', '${name === 'paid' ? 'approved' : 'open'}', ${name === 'paid' ? 'now()' : 'null'}, id
+          from payment_submission where reference = 'FHFEE-${name}';`);
+  }
   [eventBefore] = (await rows('select id, seq, starts_at, ends_at, daily_request_cap, monthly_request_cap from entitlement_event')) as [Record<string, unknown>];
   await migrate(db, { migrationsFolder: migrations });
 });
@@ -83,7 +100,7 @@ describe('moving a database in use to pricing v1.1', () => {
     assert.deepEqual(starter.map((r) => Object.values(r)), [[300000, false], [250000, false], [199000, true]]);
     assert.deepEqual(
       (await rows(`select product, currency, amount_minor, duration_hours, effective_to is null as current from product_price_version order by product, currency, effective_from`)).map((r) => Object.values(r)),
-      [['boost', 'LKR', 70000, 24, false], ['boost', 'LKR', 69900, 168, true], ['boost', 'USD', 500, 168, true], ['ownership', 'LKR', 150000, null, true]],
+      [['boost', 'LKR', 70000, 24, false], ['boost', 'LKR', 69900, 168, true], ['boost', 'USD', 500, 168, true], ['ownership', 'LKR', 150000, null, false]],
     );
   });
 
@@ -103,7 +120,7 @@ describe('moving a database in use to pricing v1.1', () => {
 
   test('a country given at an earlier checkout counts as declared, and PayPal waits for the owner’s confirmation', async () => {
     assert.deepEqual(
-      (await rows('select user_id, residence_country, residence_status, residence_confirmed_at from member_account order by user_id')).map((r) => Object.values(r)),
+      (await rows('select user_id, residence_country, residence_status, residence_confirmed_at from member_account where user_id in (\'payer\', \'unasked\') order by user_id')).map((r) => Object.values(r)),
       [['payer', 'GB', 'declared', null], ['unasked', null, null, null]],
     );
     assert.deepEqual(await rows(`select enabled, instructions from payment_channel_setting where channel = 'paypal'`), [{ enabled: false, instructions: 'TEST ONLY PayPal details' }]);
@@ -111,7 +128,7 @@ describe('moving a database in use to pricing v1.1', () => {
 
   test('payments already open keep their price and length', async () => {
     assert.deepEqual(
-      (await rows('select reference, amount_minor, term_months, term_days, duration_hours, product_price_version_id from payment_submission order by reference')).map((r) => Object.values(r)),
+      (await rows('select reference, amount_minor, term_months, term_days, duration_hours, product_price_version_id from payment_submission where product::text <> \'ownership\' order by reference')).map((r) => Object.values(r)),
       [['FHOLDBOOST', 70000, null, null, 24, null], ['FHOLDPLAN', 850000, 3, null, null, null], ['FHPAIDBOOST', 70000, null, null, 24, null]],
     );
   });
@@ -131,5 +148,18 @@ describe('moving a database in use to pricing v1.1', () => {
       [['boost', 'paid', 24, null], ['featured', null, 168, null]],
     );
     assert.deepEqual(await rows(`select value from platform_setting where key = 'boost_enabled'`), [{ value: 1 }]);
+  });
+
+  test('pr-6: open requests go on for free; an unpaid fee is cancelled, one with a receipt waits to be refunded, a past one stays', async () => {
+    assert.deepEqual(
+      (await rows(`select reference, status, settlement_ref from payment_submission where product = 'ownership' order by reference`)).map((r) => Object.values(r)),
+      [['FHFEE-noreceipt', 'cancelled', null], ['FHFEE-paid', 'approved', 'FEE-1'], ['FHFEE-ready', 'pending_review', null], ['FHFEE-receipt', 'pending_review', null]],
+    );
+    // Only the candidate whose phone, selfie and document were all approved has the profile now.
+    assert.deepEqual(
+      (await rows(`select r.candidate_user_id as who, r.status, p.management from ownership_request r join profile p on p.id = r.profile_id order by 1`)).map((r) => Object.values(r)),
+      [['noreceipt', 'open', 'manager'], ['paid', 'approved', 'self'], ['ready', 'approved', 'self'], ['receipt', 'open', 'manager']],
+    );
+    assert.deepEqual(await rows(`select recipient_user_id as who from notification_outbox where template = 'ownership_approved'`), [{ who: 'ready' }]);
   });
 });

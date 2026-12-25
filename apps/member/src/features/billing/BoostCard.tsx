@@ -9,7 +9,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Rocket } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
-import { INCLUDED_BOOST_HOURS, type BillingOverview, type IncludedBoosts, type PaymentView, type ProfileView, type PromotionView } from '@fh/shared';
+import { INCLUDED_BOOST_HOURS, type BillingOverview, type BoostOverview, type IncludedBoosts, type PaymentView, type ProfileView, type PromotionView } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
 import { CheckboxField } from '@/components/form/fields';
 import { Notice } from '@/components/layout';
@@ -94,12 +94,11 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
           )}
         </>
       )}
-      <ProductCheckout
+      <BoostCheckout
         open={open}
         onClose={() => setOpen(false)}
         overview={overview}
         profile={profile}
-        path="boosts"
         prices={boost.prices}
         title={t('boost.checkout.title')}
         body={t('boost.checkout.body')}
@@ -117,7 +116,7 @@ export function BoostCard({ profile, overview }: { profile: ProfileView; overvie
             <li>{t('boost.rule.ends')}</li>
           </ul>
         </Notice>
-      </ProductCheckout>
+      </BoostCheckout>
     </section>
   );
 }
@@ -175,13 +174,12 @@ function IncludedInPlan({ profileId, included, waits }: { profileId: string; inc
   );
 }
 
-/** A Boost's or the ownership fee's checkout: where you live (asked once; it decides the currency), how you pay, and the refund terms. */
-export function ProductCheckout({
+/** A Boost's checkout: where you live (asked once; it decides the currency), how you pay, and the refund terms. */
+function BoostCheckout({
   open,
   onClose,
   overview,
   profile,
-  path,
   prices,
   title,
   body,
@@ -192,8 +190,7 @@ export function ProductCheckout({
   onClose: () => void;
   overview: BillingOverview;
   profile: ProfileView;
-  path: 'boosts' | 'ownership-payments';
-  prices: { currency: string; amountMinor: number; durationHours?: number }[];
+  prices: BoostOverview['prices'];
   title: string;
   body: string;
   anchor: string;
@@ -204,7 +201,7 @@ export function ProductCheckout({
   const [channel, setChannel] = useState<PaymentChannel | ''>('');
   const [termsRead, setTermsRead] = useState(false);
   const start = useMutation({
-    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/${path}`, { channel, confirmRefundTerms: true }),
+    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/boosts`, { channel, confirmRefundTerms: true }),
     onSuccess: async () => {
       await refreshBilling();
       toast.success(say('checkout.ready'));
@@ -252,16 +249,14 @@ export function ProductCheckout({
               <ResidenceSummary residence={residence} />
               {price ? (
                 <p className="text-sm">
-                  {price.durationHours
-                    ? rich(
-                        'boost.checkout.price',
-                        { strong: (words) => <strong>{words}</strong> },
-                        { price: formatMoney(price.amountMinor, price.currency), duration: boostLength(t, price.durationHours) },
-                      )
-                    : rich('ownership.price', { strong: (words) => <strong>{words}</strong> }, { price: formatMoney(price.amountMinor, price.currency) })}
+                  {rich(
+                    'boost.checkout.price',
+                    { strong: (words) => <strong>{words}</strong> },
+                    { price: formatMoney(price.amountMinor, price.currency), duration: boostLength(t, price.durationHours) },
+                  )}
                 </p>
               ) : (
-                <Notice>{t(path === 'boosts' ? 'boost.noPrice' : 'ownership.noPrice', { currency })}</Notice>
+                <Notice>{t('boost.noPrice', { currency })}</Notice>
               )}
               {children}
               <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />

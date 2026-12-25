@@ -301,7 +301,7 @@ owner.get('/payments/:id', async (c) => {
       .from(paymentProof)
       .where(eq(paymentProof.paymentId, id))
       .orderBy(paymentProof.uploadedAt);
-    // Plans only: a Boost and the ownership fee have no plan to compare, and their approval makes its own checks.
+    // Plans only: a Boost and an old ownership fee have no plan to compare, and their approval makes its own checks.
     let changeNow: PlanChange | null = null;
     if (item.product === 'plan' && item.profile.id && ['awaiting_proof', 'pending_review', 'held'].includes(item.status)) {
       changeNow = await planChange(tx, item.profile.id, item.plan.id!, id);
@@ -534,7 +534,7 @@ owner.post('/profiles/:id/plan/grant', async (c) => {
   return c.json({ current }, 201);
 });
 
-// --- Boost, Featured and the ownership fee (owner, 2 Dec 2026) -----------------------------------------------------
+// --- Boost and Featured (owner, 2 Dec 2026) ---------------------------------------------------------------------------
 
 owner.get('/product-prices', async (c) => {
   const prices = await withActor(c, async (tx): Promise<ProductPriceView[]> =>
@@ -556,10 +556,10 @@ owner.get('/product-prices', async (c) => {
 });
 
 owner.put('/product-prices/:product/:currency', async (c) => {
-  const product = parse(z.enum(['boost', 'ownership']), c.req.param('product'));
+  const product = parse(z.enum(['boost']), c.req.param('product'));
   const currency = parse(z.enum(CURRENCIES), c.req.param('currency'));
   const input = parse(productPriceSchema, await readJson(c));
-  if (product === 'boost' && input.amountMinor !== null && !input.durationHours) {
+  if (input.amountMinor !== null && !input.durationHours) {
     fail(400, 'VALIDATION', 'api.validation', { durationHours: 'validation.staff.boostHours' });
   }
   await withActor(c, async (tx) => {

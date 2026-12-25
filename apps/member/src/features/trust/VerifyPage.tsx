@@ -232,16 +232,17 @@ function VerifiedMark() {
 
 /**
  * `title`: whose document it is, on Trust & access (owner's review notes, 7 Dec 2026); elsewhere "Identity document".
- * `marked`: a checkmark in the card's top-left corner once approved (Trust & access).
+ * `marked`: a checkmark in the card's top-left corner once approved (Trust & access). `selfieNeeded`: a candidate's check
+ * needs a selfie, so a document approved without one (before 2 Dec 2026) can be sent again.
  */
-export function DocumentCheck({ title, marked = false }: { title?: string; marked?: boolean } = {}) {
+export function DocumentCheck({ title, marked = false, selfieNeeded = false }: { title?: string; marked?: boolean; selfieNeeded?: boolean } = {}) {
   const cases = useMyCases();
   const { t } = useI18n();
   const { caseStatusLabels, documentLabels } = useLabels();
   if (cases.isPending) return <Loading />;
   const list = cases.data ?? [];
   const pending = list.some((c) => c.status === 'pending');
-  const approved = list.some((c) => c.status === 'approved');
+  const approved = list.some((c) => c.status === 'approved' && (c.withSelfie || !selfieNeeded));
 
   return (
     <Card>
@@ -262,6 +263,7 @@ export function DocumentCheck({ title, marked = false }: { title?: string; marke
           ))}
         </ul>
       )}
+      {selfieNeeded && !approved && !pending && list.some((c) => c.status === 'approved') && <p className="mt-4 text-sm">{t('verify.document.selfieNeeded')}</p>}
       {pending ? <p className="mt-4 text-sm text-muted-foreground">{t('verify.document.pending')}</p> : approved ? null : <DocumentUpload />}
     </Card>
   );
