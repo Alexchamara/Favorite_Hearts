@@ -5,6 +5,7 @@
  * 30 Oct 2026: the candidate decides); banned addresses; the retention sweep; and the member's data export.
  */
 import assert from 'node:assert/strict';
+import { REFUND_TERMS_VERSION } from '@fh/shared';
 import { before, describe, test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 import { and, eq, sql } from 'drizzle-orm';
@@ -122,6 +123,7 @@ async function approvedPayment(m: Member, settlementRef: string) {
       planId: 'starter_1m',
       channel: 'lkr_bank_transfer',
       confirmRefundTerms: true,
+      refundTermsVersion: REFUND_TERMS_VERSION,
     }),
     201,
   );
@@ -376,6 +378,7 @@ describe('deleting an account (section 8)', () => {
         planId: 'premium_3m',
         channel: 'lkr_bank_transfer',
         confirmRefundTerms: true,
+        refundTermsVersion: REFUND_TERMS_VERSION,
         confirmLostDays: true,
       }),
       201,

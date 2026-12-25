@@ -23,6 +23,7 @@ import {
   type OwnershipOverview,
   type PaymentView,
   type PromotionView,
+  type PublicCatalogue,
   type ResidenceView,
 } from '@fh/shared';
 import { memberAccount } from '../db/schema/members.ts';
@@ -51,12 +52,34 @@ const residenceView = (account: typeof memberAccount.$inferSelect | undefined): 
 export const plans = new Hono<AppEnv>();
 
 plans.get('/', async (c) => {
-  const catalogue = await withActor(c, async (tx) => {
+  const { shortlist_limit: freeShortlistLimit, boost_enabled: boostsOnSale } = c.var.rules;
+  const catalogue = await withActor(c, async (tx): Promise<PublicCatalogue> => {
     const { plans: list, prices } = await planRows(tx, true);
-    return list.map((p) => planView(p, prices)).filter((p) => p.prices.length > 0);
+    const boost = boostsOnSale ? await boostPrices(tx) : [];
+    return {
+      plans: list.map((p) => planView(p, prices)).filter((p) => p.prices.length > 0),
+      freeShortlistLimit,
+      boost: boost.length > 0 ? { prices: boost } : null,
+    };
   });
-  return c.json({ plans: catalogue });
+  return c.json(catalogue);
 });
+
+/** A Boost's prices on sale now; closed versions are history. */
+async function boostPrices(tx: Tx): Promise<BoostOverview['prices']> {
+  const prices = await tx
+    .select()
+    .from(productPriceVersion)
+    .where(and(eq(productPriceVersion.product, 'boost'), isNull(productPriceVersion.effectiveTo)))
+    .orderBy(asc(productPriceVersion.currency));
+  return prices.map((p) => ({ currency: p.currency, amountMinor: p.amountMinor, durationHours: p.durationHours ?? 0 }));
+}
+
+/** The member confirms the terms on their screen, so an app loaded before they changed has to load again. */
+function currentTerms(shown: string | undefined): string {
+  if (shown !== REFUND_TERMS_VERSION) fail(409, 'REFUND_TERMS_CHANGED', 'api.rule.refundTermsChanged');
+  return REFUND_TERMS_VERSION;
+}
 
 /** Mounted under /profiles, whose requireMember guard covers these routes. */
 export const profileBilling = new Hono<AppEnv>();
@@ -110,12 +133,6 @@ const OPEN_STATUSES: string[] = ['awaiting_proof', 'pending_review', 'held'];
 
 /** The Boost card (owner, 2 Dec 2026): price, whether it can be bought, what runs and waits, what the plan includes, and what is being paid. */
 async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['openPayment']): Promise<BoostOverview> {
-  // On sale now; closed versions are history.
-  const prices = await tx
-    .select()
-    .from(productPriceVersion)
-    .where(and(eq(productPriceVersion.product, 'boost'), isNull(productPriceVersion.effectiveTo)))
-    .orderBy(asc(productPriceVersion.currency));
   const [state] = rows<{ blocked: BoostOverview['blocked']; included: (IncludedBoosts & { termId: string }) | null }>(
     await tx.execute(sql`select app.boost_sale_blocked(${id}) as blocked, app.included_boosts(${id}) as included`),
   );
@@ -126,7 +143,7 @@ async function boostOverview(tx: Tx, id: string, openPayment: BoostOverview['ope
     .where(and(eq(profilePromotion.profileId, id), eq(profilePromotion.kind, 'boost'), isNull(profilePromotion.endedAt), gt(profilePromotion.endsAt, new Date())))
     .orderBy(asc(profilePromotion.startsAt));
   return {
-    prices: prices.map((p) => ({ currency: p.currency, amountMinor: p.amountMinor, durationHours: p.durationHours ?? 0 })),
+    prices: await boostPrices(tx),
     blocked: state?.blocked ?? null,
     included: included ? { total: included.total, left: included.left, useBy: included.useBy, startsAt: included.startsAt, blocked: included.blocked } : null,
     promotions: promotions.map((p) => ({ id: p.id, kind: p.kind, source: p.source, startsAt: p.startsAt.toISOString(), endsAt: p.endsAt.toISOString() })),
@@ -151,7 +168,7 @@ profileBilling.post('/:id/boosts', async (c) => {
     await operatedProfile(tx, id);
     const [row] = rows<{ id: string }>(
       await tx.execute(sql`
-        select app.start_product_payment(${id}, 'boost'::payment_product, ${input.channel}::payment_channel, ${REFUND_TERMS_VERSION}) as id`),
+        select app.start_product_payment(${id}, 'boost'::payment_product, ${input.channel}::payment_channel, ${currentTerms(input.refundTermsVersion)}) as id`),
     );
     return ownPayment(tx, row!.id);
   });
@@ -185,7 +202,7 @@ profileBilling.post('/:id/payments', async (c) => {
     const [row] = rows<{ id: string }>(
       await tx.execute(sql`
         select app.start_payment(${id}, ${input.planId}, ${input.channel}::payment_channel,
-          ${REFUND_TERMS_VERSION}, ${input.confirmLostDays ?? false}) as id`),
+          ${currentTerms(input.refundTermsVersion)}, ${input.confirmLostDays ?? false}) as id`),
     );
     return ownPayment(tx, row!.id);
   });

@@ -7,6 +7,7 @@
  * expiry warnings and their emails, and the Turnstile bot check.
  */
 import assert from 'node:assert/strict';
+import { REFUND_TERMS_VERSION } from '@fh/shared';
 import { before, describe, test } from 'node:test';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import sharp from 'sharp';
@@ -94,6 +95,7 @@ const start = (m: Member, planId: string, extra: Record<string, unknown> = {}) =
     planId,
     channel: 'lkr_bank_transfer',
     confirmRefundTerms: true,
+    refundTermsVersion: REFUND_TERMS_VERSION,
     ...extra,
   });
 const uploadReceipt = (m: Member | Client, paymentId: string, form = receiptForm()) =>
@@ -180,6 +182,24 @@ describe('the plan catalogue (section 2)', () => {
       plans.map((p: { termDays: number; shortlistLimit: number | null; includedBoosts: number }) => [p.termDays, p.shortlistLimit, p.includedBoosts]),
       [[30, 20, 0], [90, null, 1], [180, null, 2]],
     );
+  });
+
+  test('beside the plans, the pricing page gets what is free and the Boost, which goes while Boosts are not on sale', async () => {
+    const shown = async () => ok(await t.client().get('/api/v1/plans'));
+    const before = await shown();
+    assert.equal(before.freeShortlistLimit, 10);
+    assert.deepEqual(before.boost, {
+      prices: [
+        { currency: 'LKR', amountMinor: 69900, durationHours: 168 },
+        { currency: 'USD', amountMinor: 500, durationHours: 168 },
+      ],
+    });
+    ok(await owner.put('/api/admin/settings/boost_enabled', { value: 0, reason: 'Testing the pricing page' }));
+    ok(await owner.put('/api/admin/settings/shortlist_limit', { value: 12, reason: 'Testing the pricing page' }));
+    const after = await shown();
+    assert.deepEqual([after.boost, after.freeShortlistLimit, after.plans.length], [null, 12, 3]);
+    ok(await owner.put('/api/admin/settings/boost_enabled', { value: 1, reason: 'Testing the pricing page' }));
+    ok(await owner.put('/api/admin/settings/shortlist_limit', { value: 10, reason: 'Testing the pricing page' }));
   });
 });
 
@@ -323,6 +343,23 @@ describe('the owner manages plans (owner decision, 29 Oct 2026: full control)', 
 });
 
 describe('starting a payment (sections 2, 3, 9)', () => {
+  test('refund terms: the payer confirms the version on their screen; an app loaded before they changed has to load again', async () => {
+    const m = await publishedMember('terms@example.test', 'Tharu');
+    for (const shown of [undefined, 'refund-v1']) {
+      rejected(await start(m, 'starter_1m', { refundTermsVersion: shown }), 409, 'REFUND_TERMS_CHANGED');
+      const boost = await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: shown });
+      rejected(boost, 409, 'REFUND_TERMS_CHANGED');
+    }
+    const payment = ok(await start(m, 'starter_1m'), 201);
+    const stored = () => scalar<string>(sql`select refund_terms_version as v from payment_submission where id = ${payment.id}`);
+    assert.equal(await stored(), 'refund-v2');
+    // Started before the change: it keeps the version its payer confirmed, also when the same order is opened again.
+    await t.db.execute(sql`update payment_submission set refund_terms_version = 'refund-v1' where id = ${payment.id}`);
+    assert.equal(ok(await start(m, 'starter_1m'), 201).id, payment.id);
+    assert.equal(await stored(), 'refund-v1');
+    ok(await m.client.post(`/api/v1/payments/${payment.id}/cancel`));
+  });
+
   test('the price follows the declared residence, and the channel must carry that currency', async () => {
     rejected(await start(chathu, 'starter_1m', { confirmRefundTerms: false }), 400, 'VALIDATION');
     await livesIn(chathu, 'GB');
@@ -353,11 +390,11 @@ describe('starting a payment (sections 2, 3, 9)', () => {
     const dilan = await t.client().signIn('dilan@example.test', 'Dilan');
     const draft = ok(await dilan.post('/api/v1/profiles', { management: 'self', adultDeclared: true }), 201);
     rejected(
-      await dilan.post(`/api/v1/profiles/${draft.id}/payments`, { planId: 'starter_1m', channel: 'lkr_bank_transfer', confirmRefundTerms: true }),
+      await dilan.post(`/api/v1/profiles/${draft.id}/payments`, { planId: 'starter_1m', channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION }),
       409,
       'PROFILE_NOT_PUBLISHED',
     );
-    rejected(await amal.client.post(`/api/v1/profiles/${chathu.profileId}/payments`, { planId: 'starter_1m', channel: 'lkr_bank_transfer', confirmRefundTerms: true }), 404, 'NOT_FOUND');
+    rejected(await amal.client.post(`/api/v1/profiles/${chathu.profileId}/payments`, { planId: 'starter_1m', channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION }), 404, 'NOT_FOUND');
     const { openPayment } = await billing(chathu);
     rejected(await amal.client.get(`/api/v1/payments/${openPayment.id}`), 404, 'NOT_FOUND');
     rejected(await uploadReceipt(amal, openPayment.id), 404, 'NOT_FOUND');
@@ -918,7 +955,7 @@ describe('a rejected order can be sent again (pricing v1.1)', () => {
 
   test('a rejected Boost can be sent again too', async () => {
     const m = await publishedMember('boostagain@example.test', 'Boostagain');
-    const payment = ok(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true }), 201);
+    const payment = ok(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION }), 201);
     ok(await uploadReceipt(m, payment.id), 201);
     await reject(payment.id);
     assert.equal(ok(await uploadReceipt(m, payment.id), 201).status, 'pending_review');
@@ -935,7 +972,7 @@ describe('country of residence (owner, 25 Dec 2026: declared, then confirmed at 
     const m = await publishedMember('nochoice@example.test', 'Nochoice');
     for (const extra of [{ residenceCountry: 'GB' }, { country: 'GB' }, { currency: 'USD' }, { residenceCountry: 'GB', channel: 'wise' }]) {
       rejected(await start(m, 'starter_1m', extra), 400, 'VALIDATION');
-      rejected(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, ...extra }), 400, 'VALIDATION');
+      rejected(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION, ...extra }), 400, 'VALIDATION');
     }
     rejected(await start(m, 'starter_1m', { channel: 'wise' }), 400, 'CHANNEL_CURRENCY');
     assert.equal(ok(await start(m, 'starter_1m'), 201).currency, 'LKR');
@@ -985,7 +1022,7 @@ describe('country of residence (owner, 25 Dec 2026: declared, then confirmed at 
     assert.deepEqual([asked.country, asked.status, asked.requestedCountry], ['LK', 'change_requested', 'GB'], 'the stored country stays');
     rejected(await change(m, 'FR'), 409, 'RESIDENCE_CHANGE_WAITING');
     rejected(await approveOnly(payment.id, 'BOC RES-2'), 409, 'RESIDENCE_UNCONFIRMED');
-    rejected(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true }), 409, 'RESIDENCE_CHANGE_WAITING');
+    rejected(await m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION }), 409, 'RESIDENCE_CHANGE_WAITING');
 
     const { requests } = ok(await owner.get('/api/admin/owner/residence-requests'));
     const userId = await userIdOf(m);
@@ -1281,7 +1318,7 @@ describe('Turnstile bot check on the server (D7)', () => {
 
 describe('Boost and Featured (owner, 2 Dec 2026)', () => {
   const boost = (m: Member, extra: Record<string, unknown> = {}) =>
-    m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, ...extra });
+    m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION, ...extra });
 
   test('a Boost is paid like a plan, approved once by the owner, and runs for the hours quoted', async () => {
     const m = await publishedMember('boost@example.test', 'Boosty');
@@ -1382,7 +1419,7 @@ describe('Discover tiers, filters and cards (owner, 2 Dec 2026)', () => {
     const boosted = await publishedMember('boost6@example.test', 'Boostie', { values: ['family', 'honesty'] });
     const featured = await publishedMember('feat6@example.test', 'Feata');
     const payment = ok(
-      await boosted.client.post(`/api/v1/profiles/${boosted.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true }),
+      await boosted.client.post(`/api/v1/profiles/${boosted.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION }),
       201,
     );
     ok(await uploadReceipt(boosted, payment.id), 201);

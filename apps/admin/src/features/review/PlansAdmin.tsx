@@ -113,11 +113,11 @@ function PlanFields({ draft, onChange, errors }: { draft: Draft; onChange: (draf
         error={errors.level}
       />
       <TextField label="Position in the list" hint="Lower comes first." inputMode="numeric" value={draft.sortOrder} onChange={(value) => set('sortOrder')(whole(value).slice(0, 3))} error={errors.sortOrder} />
-      <TextField label="Length in days" hint="Exact 24-hour days from approval." inputMode="numeric" value={draft.termDays} onChange={(value) => set('termDays')(whole(value).slice(0, 3))} error={errors.termDays} />
-      <TextField label="Requests a day" inputMode="numeric" value={draft.dailyRequestCap} onChange={(value) => set('dailyRequestCap')(whole(value).slice(0, 3))} error={errors.dailyRequestCap} />
+      <TextField label="Length in days" hint="Exact 24-hour days." inputMode="numeric" value={draft.termDays} onChange={(value) => set('termDays')(whole(value).slice(0, 3))} error={errors.termDays} />
+      <TextField label="Interests a day" inputMode="numeric" value={draft.dailyRequestCap} onChange={(value) => set('dailyRequestCap')(whole(value).slice(0, 3))} error={errors.dailyRequestCap} />
       <TextField
-        label="Requests a month (optional)"
-        hint="Empty: no monthly limit, shown as “unlimited (fair use)”."
+        label="Interests in 30 days (optional)"
+        hint="Empty: only the daily limit, shown as “Up to 30 interests a day”."
         inputMode="numeric"
         value={draft.monthlyRequestCap}
         onChange={(value) => set('monthlyRequestCap')(whole(value))}

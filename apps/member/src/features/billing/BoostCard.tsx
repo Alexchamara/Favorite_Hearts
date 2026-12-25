@@ -9,7 +9,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Rocket } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
-import { INCLUDED_BOOST_HOURS, type BillingOverview, type BoostOverview, type IncludedBoosts, type PaymentView, type ProfileView, type PromotionView } from '@fh/shared';
+import { INCLUDED_BOOST_HOURS, REFUND_TERMS_VERSION, type BillingOverview, type BoostOverview, type IncludedBoosts, type PaymentView, type ProfileView, type PromotionView } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
 import { CheckboxField } from '@/components/form/fields';
 import { Notice } from '@/components/layout';
@@ -201,7 +201,7 @@ function BoostCheckout({
   const [channel, setChannel] = useState<PaymentChannel | ''>('');
   const [termsRead, setTermsRead] = useState(false);
   const start = useMutation({
-    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/boosts`, { channel, confirmRefundTerms: true }),
+    mutationFn: () => post<PaymentView>(`/profiles/${profile.id}/boosts`, { channel, confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION }),
     onSuccess: async () => {
       await refreshBilling();
       toast.success(say('checkout.ready'));
@@ -258,6 +258,7 @@ function BoostCheckout({
               ) : (
                 <Notice>{t('boost.noPrice', { currency })}</Notice>
               )}
+              {price && <p className="text-xs text-muted-foreground">{t('plan.beforeFees')}</p>}
               {children}
               <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
               <RefundTermsBox />

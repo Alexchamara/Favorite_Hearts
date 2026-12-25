@@ -1,6 +1,6 @@
 ---
-// Pricing (Stage 5b, OWNER-DECISIONS sections 1–3 and 9). The plan cards come from the live catalogue the owner
-// manages in the app (assets/js/pricing.js), so no price is written into this page.
+// Pricing (Stage 5b, OWNER-DECISIONS sections 1–3, 5a and 9). The cards (Free, the plans, and the Boost below them) come
+// from the live catalogue the owner manages in the app (assets/js/pricing.js), so no price is written into this page.
 import Header from '../../../components/Header.astro';
 import Navigation from '../../../components/Navigation.astro';
 import Footer from '../../../components/Footer.astro';
@@ -68,6 +68,18 @@ const questions = [
   {
     q: t('web.pricing.q7'),
     a: t('web.pricing.a7'),
+  },
+  {
+    q: t('web.pricing.q11'),
+    a: t('web.pricing.a11'),
+  },
+  {
+    q: t('web.pricing.q12'),
+    a: t('web.pricing.a12'),
+  },
+  {
+    q: t('web.pricing.q13'),
+    a: t('web.pricing.a13'),
   },
   {
     q: t('web.pricing.q8'),
@@ -145,7 +157,12 @@ const questions = [
 <div class="pricing-dashes" aria-label={t('web.pricing.plansNavigation')}>
 </div>
 </div>
-<p class="plan-template-note">{t('web.pricing.eachProfileHasIts')}</p>
+<div class="plan-extra" data-boost hidden></div>
+<ul class="plan-notes">
+<li>{t('web.pricing.eachProfileHasIts')}</li>
+<li>{t('web.pricing.pricesBeforeFees')}</li>
+<li>{t('web.pricing.noPromise')}</li>
+</ul>
 </section>
 <section class="section resource-band" data-theme="dark">
 <p class="label">{t('web.pricing.howPayingWorks')}</p>

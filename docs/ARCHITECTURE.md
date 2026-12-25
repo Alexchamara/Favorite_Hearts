@@ -346,7 +346,8 @@ Server side (4a). The rules live in `drizzle/0009_payment_rules.sql`; the routes
   with the details before and after. PayPal also needs the owner's recorded confirmation of its terms and receiving
   route, again after each change of its details.
 - **A payment's life.**
-  1. The member starts it (`start_payment`). They confirm the refund terms (`refund-v1`) and, for an upgrade or a
+  1. The member starts it (`start_payment`). They confirm the refund terms (`refund-v2`; the app
+     sends the version it showed, and an old one is refused) and, for an upgrade or a
      renewal, the days they lose. They get a unique reference: `FH` and 6 characters, without 0/O or 1/I/L.
   2. They add receipt images (`attach_payment_proof`). These are re-encoded by sharp into the private bucket, at most
      5, and every one is kept.

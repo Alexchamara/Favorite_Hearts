@@ -9,8 +9,12 @@ import { CURRENCIES, PAYMENT_CHANNELS, PLAN_TIERS, REFUND_REASONS } from './doma
 export const RENEWAL_WINDOW_DAYS = 7;
 /** Owner, 25 Dec 2026: 72 hours from the end of the plan, only while a renewal receipt sent before that end waits. */
 export const RENEWAL_GRACE_DAYS = 3;
-/** Version of the refund terms a payer confirms at the payment step (§9). */
-export const REFUND_TERMS_VERSION = 'refund-v1';
+/**
+ * Version of the refund terms a payer confirms at the payment step (§9). `refund-v2` (25 Dec 2026, pricing v1.1): renewals
+ * start when the current term ends, an upgrade also loses a waiting renewal, and Boosts are covered. Payments started
+ * under `refund-v1` keep it.
+ */
+export const REFUND_TERMS_VERSION = 'refund-v2';
 /** Receipts kept per payment: a replacement never deletes the earlier one. */
 export const MAX_PAYMENT_PROOFS = 5;
 
@@ -58,12 +62,16 @@ export const declineResidenceSchema = z.object({ reason: text(5, 500, 'validatio
 
 // --- Members --------------------------------------------------------------------------------------------
 
+/** The version of the terms on the member's screen. An app loaded before the terms changed sends an older one, or none. */
+const refundTermsVersion = z.string().max(40).optional();
+
 export const startPaymentSchema = z
   .object({
     planId: z.string().min(1, 'validation.choosePlan'),
     channel: z.enum(PAYMENT_CHANNELS, { error: 'validation.paymentChannel' }),
     /** §9: no refunds once a plan is active, except duplicate or mistaken payments and failures on our side. */
     confirmRefundTerms: z.literal(true, { error: 'validation.confirmRefundTerms' }),
+    refundTermsVersion,
     /** An upgrade starts on approval, so the unused days of the current plan (and of a waiting renewal) are lost. */
     confirmLostDays: z.boolean().optional(),
     /** The number of days the member was shown; refused if more would be lost by now. */
@@ -76,6 +84,7 @@ export const startBoostSchema = z
   .object({
     channel: z.enum(PAYMENT_CHANNELS, { error: 'validation.paymentChannel' }),
     confirmRefundTerms: z.literal(true, { error: 'validation.confirmRefundTerms' }),
+    refundTermsVersion,
   })
   .strict();
 

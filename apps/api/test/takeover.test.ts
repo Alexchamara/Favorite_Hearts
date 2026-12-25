@@ -262,7 +262,7 @@ describe('fees sent before taking over became free', () => {
     await assert.rejects(
       t.db.transaction(async (tx) => {
         await tx.execute(sql`select set_config('app.user_id', ${m.candidateId}, true)`);
-        await tx.execute(sql`select app.start_product_payment(${m.profileId}, 'ownership', 'lkr_bank_transfer', 'refund-v1')`);
+        await tx.execute(sql`select app.start_product_payment(${m.profileId}, 'ownership', 'lkr_bank_transfer', 'refund-v2')`);
       }),
       (error: { cause?: Error }) => /product_unavailable/.test(String(error.cause?.message)),
     );

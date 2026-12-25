@@ -190,6 +190,7 @@ export function notificationEmail(
           say('email.planExpiring.ends'),
           say('email.planExpiring.afterwards'),
           say(payload.renewalPending === true ? 'email.renewalPending' : 'email.planExpiring.renew'),
+          say('email.planExpiring.boosts'),
         ],
         { date: dateIn(language, String(payload.endsAt), 'whenLong') },
       );

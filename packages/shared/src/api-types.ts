@@ -432,6 +432,15 @@ export type PlanView = {
   prices: PlanPrice[];
 };
 
+/** What the website's pricing page shows (public): the plans on sale, and beside them what is free and the Boost. */
+export type PublicCatalogue = {
+  plans: PlanView[];
+  /** Profiles a member without a plan can save. */
+  freeShortlistLimit: number;
+  /** Null while Boosts are not on sale. */
+  boost: { prices: { currency: Currency; amountMinor: number; durationHours: number }[] } | null;
+};
+
 /** Money per currency, in minor units. */
 export type MoneyAmount = { currency: Currency; amountMinor: number };
 

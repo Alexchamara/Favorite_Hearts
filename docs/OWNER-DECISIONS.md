@@ -6,7 +6,7 @@ This file overrides anything that conflicts with it in the demo, the pricing pag
 
 ## Pricing v1.1 (24 and 25 Dec 2026)
 
-The owner's "Approved Specification v1.1" and six answers. **This section overrides anything below that conflicts with it.** The code follows it phase by phase; `docs/PRICING-V1.1-PLAN.md` shows which phases are done, and until a phase is done the app still follows the older rule.
+The owner's "Approved Specification v1.1" and six answers, in short. Sections 1 to 5a, 9 and 10 below were rewritten to match on 25 Dec 2026; if anything still differs, this section counts. How each rule was built is in `docs/PRICING-V1.1-PLAN.md`.
 
 - **Prices:** Starter 30 days LKR 1,990 / USD 15; Premium 90 days LKR 4,990 / USD 39 with 1 boost; Premium 180 days LKR 8,490 / USD 69 with 2 boosts; Boost 168 hours LKR 699 / USD 5. Days are exact 24-hour periods.
 - **Limits:** shortlist 10 (Free), 20 (Starter), unlimited (Premium). Premium interests are "Up to 30 interests a day", never "unlimited".
@@ -26,30 +26,36 @@ The owner's "Approved Specification v1.1" and six answers. **This section overri
 - Matrimony only. No dating, no chat. Horoscope features are out of scope for launch (the "how important is horoscope matching" preference field stays). Members may switch on "Open to horoscope discussions", shown as a tag on their profile; no birth details are collected (2 Dec 2026).
 - Creating and publishing a profile is free, once verification is complete (see section 5).
 - Payment unlocks sending requests, seeing who sent interest, and accepting requests.
-- Unpaid verified members can browse all published profiles and receive interests, but sender identities stay blurred, they cannot send requests, and they see no contact details.
+- Members without a plan can browse all published profiles, save up to 10, and receive interests. Of received interests they see only how many there are: no name, age, occupation, photo or time (25 Dec 2026). They cannot send or accept interests, and they see no contact details.
 - The old pricing page, FAQ text and terms that say a paid subscription is needed to publish are wrong and must be replaced. The old Essential/Signature/Premier tiers and their human services (profile presentation help, personal profile review, priority support, onboarding guidance) are dropped.
 
 ### 2. Plans and prices
 
-| Plan | Length | Limits | Local price | Diaspora price |
-| --- | --- | --- | --- | --- |
-| Starter | 1 month | 5 requests/day, 30/month | LKR 3,000 | USD 20 |
-| Premium | 3 months | "Unlimited", fair-use cap 30/day | LKR 8,500 | USD 55 |
-| Premium | 6 months | "Unlimited", fair-use cap 30/day | LKR 15,000 | USD 100 |
+| Plan | Length | Interests | Shortlist | Boosts included | Sri Lanka | Abroad |
+| --- | --- | --- | --- | --- | --- | --- |
+| Free | No limit | Receives only; sees how many | 10 | None | LKR 0 | USD 0 |
+| Starter | 30 days | Up to 5 a day, 30 in 30 days | 20 | None | LKR 1,990 | USD 15 |
+| Premium 3 months | 90 days | Up to 30 a day | No limit | 1 | LKR 4,990 | USD 39 |
+| Premium 6 months | 180 days | Up to 30 a day | No limit | 2 | LKR 8,490 | USD 69 |
+| Boost (an extra, not a plan) | 168 hours | None | None | | LKR 699 | USD 5 |
 
+These replace the prices of 19 October 2026 (25 Dec 2026).
+
+- A day of a plan is exactly 24 hours, not a calendar day. The daily count of interests starts again at midnight, Sri Lanka time.
 - Store money in minor units with currency and a price version. Prices must be configurable, never hard-coded.
-- Advertise Premium as "unlimited requests (fair use applies)" and state the real daily cap in the terms.
-- Who gets which price: the member selects their country of residence. Staff compare it with the payment source (local LKR bank transfer vs international transfer, Wise or PayPal) and with the verified document. A Sri Lankan NIC does not show residence, so any mismatch is a flag for staff review, not an automatic rejection.
+- Premium is advertised as "Up to 30 interests a day", never as "unlimited".
+- Plans and Boosts give the features described. Nothing may promise matches, views, replies or connections.
+- Who gets which price: the country the paying member lives in. Sri Lanka pays LKR, everywhere else USD. The member declares it at registration and the owner confirms it when reviewing the first payment, against the payment source and the documents already on file. Members cannot switch currency; they can ask for a change with a reason, and the owner decides. A Sri Lankan NIC does not show residence, so a mismatch is a question for the owner, not an automatic rejection. Collect only the evidence needed.
 - Each profile has its own plan and its own limits. A manager running several profiles buys a plan per profile.
 
 ### 3. Plan rules
 
 - No automatic renewal. Payment is manual (see section 9).
-- Replacing a plan: a new plan replaces the current one immediately, but only as an upgrade (Starter to Premium). Downgrades are blocked while a plan is active. Unused days on the old plan are lost, and the member must see a clear warning stating exactly what they lose before paying.
-- Renewing the same tier is allowed only in the last 7 days of the current plan. The new term is counted from the approval date, even if the old plan has already expired.
-- When a plan expires, the member can no longer see anyone's contact details or social handles, including existing connections. Connections stay on record, and details reappear on renewal.
+- Upgrading (Starter to Premium): the new plan replaces the current one when the payment is approved. The unused days, and those of a waiting renewal, are lost. Before paying, the member sees how many days that is and what they are worth, and confirms it. Downgrades are blocked while a plan is active.
+- Renewing is allowed in the last 7 days of a plan. The new term starts when the current one ends, so no days are lost. Both Premium plans are one tier, so one can be renewed with the other. Only one renewal can wait. If the payment is approved after the plan and its grace have ended, the term counts from the approval.
+- When a plan expires, the member can no longer see anyone's contact details, social links or unblurred photos, including existing connections. Connections stay on record and can still be opened and ended, and details reappear on renewal. Included Boosts that were not started are lost.
 - Show members a clear expiry warning before it happens, with the date and what will be hidden.
-- [RECOMMENDED, NOT YET DECIDED] Keep access active for up to 3 days while a renewal with proof is pending, so slow staff review does not penalise a member who paid on time.
+- Renewal grace: if the renewal receipt was sent before the plan ended, paid access continues for up to 72 hours from the original end while it is in review. A rejection ends it at once, with the reason. After 72 hours access stops until approval. A receipt sent after the end gives no grace, and a first purchase or an upgrade has none.
 
 ### 4. Requests and connections
 
@@ -59,9 +65,11 @@ The owner's "Approved Specification v1.1" and six answers. **This section overri
 - [RECOMMENDED, NOT YET DECIDED] Cap re-sends at 2 attempts per pair, and the receiver can always block.
 - ~~After both accept, all contact details and social handles are shared by default.~~ Replaced 2 Dec 2026: nothing is shared when two members match. Contact details and social handles are two separate permissions: either side asks for each one, and the other side (the candidate once joined, otherwise the manager) grants or declines each, and can withdraw it later. Connections made before this change keep sharing both, as if granted.
 - Changed 7 Dec 2026 (owner's review notes, D-R1): contact details are shared with both sides as soon as they accept each other, with no ask or grant. Social handles stay a separate permission, asked for and granted as above. Connections made before this change keep what they have, and an expired plan still hides both (section 3). Because contact details are shared again by default, lawyer item 2 (an unconfirmed candidate's details shared on the manager's word) applies to them in full.
-- Granting applies equally to profiles whose candidate has not confirmed yet, so unconfirmed candidates have their details shared on the manager's word. This is a high-risk decision: the lawyer must approve it, the guardian must confirm in the terms that they have the candidate's permission, the log must record exactly what was shared and when, and the candidate gets a one-click takedown once they appear.
+- Changed 25 Dec 2026: social links are no longer asked for or granted per connection. Each profile has one switch, "Show my social media links to mutual connections", off at first. It applies to all current and future connections, and never before both accept. The candidate controls it once they have joined, otherwise the manager.
+- Each time a member opens a connection's contact details or full gallery, it is recorded: who, whose profile, which kinds of details and when, never the details themselves. Only the owner can read this record (25 Dec 2026).
+- Sharing contact details applies equally to profiles whose candidate has not confirmed yet, so unconfirmed candidates have their details shared on the manager's word. This is a high-risk decision: the lawyer must approve it, the guardian must confirm in the terms that they have the candidate's permission, the log must record exactly what was shared and when, and the candidate gets a one-click takedown once they appear.
 - A candidate's phone number on a guardian-managed profile does not need to be verified, but it must be labelled "not verified by candidate" until the candidate confirms.
-- Sender blur is enforced on the server. The browser never receives the sender's identity before payment, and styling-only blur is not acceptable.
+- Hiding senders is enforced on the server. Without a plan, the browser receives only the number of interests, nothing about who sent them.
 
 ### 5. Profiles, managers and verification
 
@@ -89,12 +97,14 @@ Signup: by SMS or by email, the member's choice.
 
 ### 5a. Discovery, promotion and comparison (2 Dec 2026)
 
-- Boost: a member pays by bank transfer and receipt, like a plan, and the owner approves it. A boost lasts a set time and lifts the profile above standard profiles in Discover, with a "Boosted" badge. The owner sets the price and length in admin (default LKR 700 for 24 hours). One boost at a time; the profile must be published and verified.
-- Featured: the owner picks profiles to feature for 7 days, free. They appear in a carousel at the top of Discover with a "Featured" badge. Standard profiles show no badge.
-- Discover order: Featured carousel, active filters, boosted profiles, then standard profiles.
+- Boost (25 Dec 2026, replacing the 24-hour Boost of 2 Dec 2026): 168 hours, paid like a plan and approved by the owner, or included in a Premium plan and started by the member before the plan ends. It works with or without a plan, for a published and verified profile. One can run and one can wait.
+- Boosted places: up to 3 on a Discover page, labelled "Boosted", in the default order only, and only for members whose filters the profile matches. Boosted profiles take turns, so no profile is always shown.
+- Boost time keeps running while the profile is paused. Engaged or married, deletion, or an upheld report ends a Boost without a refund. Time lost to a report that was dismissed, or to a suspension that was lifted, is given back. The owner can switch Boost sales off and sets the price in admin.
+- Featured: the owner picks profiles to feature for 7 days. It is free, needs no plan and cannot be bought. They appear in a carousel at the top of Discover with a "Featured" badge. Standard profiles show no badge. Featured and Boosted are always shown and described as two different things.
+- Discover order: Featured carousel, active filters, then the list with its boosted places.
 - Profile cards show "Online" (active in the last 5 minutes), "Recently active" (last 7 days) or "Newly joined" (first published in the last 7 days); never the exact time. Lawyer to confirm showing activity.
-- Shared values score: shared values divided by all values either side chose, as a percentage; "Not enough information" when either side chose none.
-- Compare: up to 3 profiles at once, with a quick summary and a per-profile breakdown against the member's own choices.
+- No scores or percentages anywhere (25 Dec 2026, replacing the shared values score). Discover keeps the five orders that need no score; a new order needs the owner's approval.
+- Compare: up to 3 profiles at once, with match, partly or different for each topic, against the member's own choices. No total.
 - Manager tags read "Self-managed" or "Managed by mother" (father, guardian, family member, authorized person).
 
 ### 6. Profile fields and sensitive data
@@ -132,8 +142,12 @@ Signup: by SMS or by email, the member's choice.
 - Each member gets a unique payment reference. A plan activates only after staff match the payment to the reference in the actual bank or Wise statement, not just the uploaded image.
 - Only the owner approves payments. The backup reviewer has no access to payment screens. This is enforced by permissions in the database, not by hidden buttons.
 - Approval must be transactional and idempotent. A duplicate approval can never activate a plan twice.
+- PayPal stays off until the owner has confirmed the account terms and the receiving route; the confirmation is recorded (25 Dec 2026).
+- A rejected payment can be sent again with a new receipt, on the same reference and at the same price, unless another payment was started or the plan change is no longer allowed (25 Dec 2026).
+- Prices are before any bank or currency conversion fees; the member pays those. The pricing page, the checkout and the terms say so.
 - PayPal-style payments can be disputed later. The terms must say what happens to the plan if that occurs.
-- Refunds: none once a plan is activated, except duplicate payments, mistaken payments, and failures on our side. Say this on the pricing page and at the payment step, and have the member confirm they read it. If a member is suspended for breaking the rules, remaining time is lost, and the terms say so.
+- Refunds: none once a plan or Boost is active, except duplicate payments, mistaken payments, and failures on our side. Say this on the pricing page and at the payment step, and have the member confirm they read it. If a member is suspended for breaking the rules, remaining time is lost, and the terms say so.
+- Refund terms `refund-v2` (25 Dec 2026) add: a renewal starts when the current plan ends; an upgrade loses the unused days of the current plan and of a waiting renewal; included Boosts not started before the plan ends are lost; engaged or married, or deleting the profile, ends the plan and its Boosts; an upheld report ends a Boost. Payments made under `refund-v1` keep it. The lawyer has to approve these terms.
 - Do not invent bank details. The owner supplies real ones.
 
 ### 10. Staff, support and launch
@@ -158,7 +172,7 @@ Signup: by SMS or by email, the member's choice.
 - Discover and after log-in (decided 12 Nov 2026, replacing "only verified members browse" of 29 Oct 2026): every signed-in member can browse Discover and open published profiles without verification. Photos stay blurred and contact details private until both accept, as before. Publishing still needs the phone verified by SMS and the identity document reviewed, so sending requests and filing reports still need verification. After a new account is confirmed, the member goes straight to creating their profile; after every log-in, to Discover.
 - Support channels: email, WhatsApp (WhatsApp Business app, two-step verification on) and phone, all on a new dedicated SIM. The site lists the official numbers and states that staff never ask for passwords or verification codes.
 - Contact us in the app (7 Dec 2026, D-R3): the call and email cards show the number and address. Facebook, YouTube and TikTok cards always show with their logos after Email; each button reads "Coming soon" until the owner supplies the page's URL (`apps/website/site.config.json`). The "Help and policies" links are removed from that page.
-- Floating menu (7 Dec 2026, owner's review notes): Interests and Connected are locked until the member's checks are done (phone and identity document). Once verified, Interests opens; without a plan the member cannot send interests and received ones stay blurred, as above. Connected stays locked until the member has an active plan. Shortlist, Connected and Interests show counts (saved profiles, connections, interests sent).
+- Floating menu (7 Dec 2026, owner's review notes): Interests and Connected are locked until the member's checks are done (phone and identity document). Once verified, both open. Without a plan the member cannot send interests and sees only how many were received, as above; Connected lists the connections without their contact details (25 Dec 2026; it used to stay locked until the member had a plan). Shortlist, Connected and Interests show counts (saved profiles, connections, interests sent).
 - Launch: open to everyone from day one. The site will look empty at first. Fake profiles or invented testimonials are forbidden. Plan a real founding group before opening if possible, and load-test before launch.
 - Languages: English and Sinhala at launch. Tamil is hidden (not deleted) until fully translated. A trusted native Sinhala speaker reviews all Sinhala text before launch. Export all text to a spreadsheet (English and Sinhala columns) so the reviewer never touches code. Terms and privacy wording in Sinhala also go to the lawyer, and one language is named the official version.
 

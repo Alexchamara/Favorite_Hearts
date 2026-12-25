@@ -4,6 +4,7 @@
  * owner's switch, and the places in Discover (at most three a page, nobody twice, everyone in turn).
  */
 import assert from 'node:assert/strict';
+import { REFUND_TERMS_VERSION } from '@fh/shared';
 import { before, describe, test } from 'node:test';
 import { eq, sql } from 'drizzle-orm';
 import sharp from 'sharp';
@@ -67,7 +68,7 @@ async function plan(m: Member, includedBoosts: number, endsAt = inDays(60), plan
 }
 const overview = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/billing`)).boost;
 const usage = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/plan`));
-const order = (m: Member) => m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true });
+const order = (m: Member) => m.client.post(`/api/v1/profiles/${m.profileId}/boosts`, { channel: 'lkr_bank_transfer', confirmRefundTerms: true, refundTermsVersion: REFUND_TERMS_VERSION });
 const startIncluded = (m: Member, left: number) => m.client.post(`/api/v1/profiles/${m.profileId}/boosts/included`, { left });
 const receipt = (m: Member, paymentId: string) => {
   const form = new FormData();

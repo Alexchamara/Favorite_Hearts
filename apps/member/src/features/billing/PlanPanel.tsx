@@ -10,6 +10,7 @@ import { ArrowRight, Check, Clock, Copy, Crown, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   MAX_PAYMENT_PROOFS,
+  REFUND_TERMS_VERSION,
   type BillingOverview,
   type PaymentView,
   type PlanOption,
@@ -209,6 +210,9 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
           </div>
         )}
         <p className="m-small-print">{t('plan.plans.intro')}</p>
+        <p className="m-small-print">
+          {t('plan.beforeFees')} {t('plan.noPromise')}
+        </p>
       </section>
       <BoostCard profile={profile} overview={overview} />
       {overview.residence && <ResidenceSummary residence={overview.residence} card />}
@@ -247,7 +251,7 @@ function changeText(t: Translate, option: PlanOption): string {
 /** The demo's plan card: tier kicker, name, what it is, the price, the term, the action, and what it unlocks. */
 function PlanChoice({ option, index, currency, blockedByOpen, onChoose }: { option: PlanOption; index: number; currency: string; blockedByOpen: boolean; onChoose: () => void }) {
   const { t } = useI18n();
-  const { limitsText, termText } = useBillingLabels();
+  const { limitsText, shortlistText, termText } = useBillingLabels();
   const blocked = option.change.kind === 'blocked';
   const featured = index === 1;
   const price = option.prices.find((p) => p.currency === currency) ?? option.prices[0];
@@ -279,7 +283,7 @@ function PlanChoice({ option, index, currency, blockedByOpen, onChoose }: { opti
       </button>
       {blockedByOpen && !blocked && <small>{t('plan.finishOpen')}</small>}
       <ul>
-        {[limitsText(option), t('membership.feature.interested'), t('membership.feature.accept'), t('membership.feature.contact'), ...(option.includedBoosts > 0 ? [t('membership.feature.boosts', { count: option.includedBoosts })] : [])].map((feature) => (
+        {[limitsText(option), t('membership.feature.interested'), t('membership.feature.accept'), t('membership.feature.contact'), shortlistText(option), ...(option.includedBoosts > 0 ? [t('membership.feature.boosts', { count: option.includedBoosts })] : [])].map((feature) => (
           <li key={feature}>
             <Check size={16} aria-hidden="true" />
             {feature}
@@ -312,6 +316,7 @@ function CheckoutDialog({
         planId: option!.id,
         channel,
         confirmRefundTerms: true,
+        refundTermsVersion: REFUND_TERMS_VERSION,
         confirmLostDays: daysLost,
         ...(option!.change.lostDays > 0 ? { lostDaysShown: option!.change.lostDays } : {}),
       }),
@@ -348,7 +353,7 @@ function CheckoutDialog({
             <span className="m-kicker uppercase">{t('checkout.kicker')}</span>
             <DialogTitle>{t('checkout.closer')}</DialogTitle>
             <DialogDescription>
-              {t('checkout.title', { plan: option.name, term: termText(option.termDays) })} {changeText(t, option)}
+              {t('checkout.title', { plan: option.name, term: termText(option.termDays) })}. {changeText(t, option)}
             </DialogDescription>
           </DialogHeader>
           {/* The demo's three steps: transfer, upload the receipt, our review. */}
@@ -377,6 +382,7 @@ function CheckoutDialog({
               ) : (
                 <Notice>{t('checkout.noPrice', { currency })}</Notice>
               )}
+              {price && <p className="text-xs text-muted-foreground">{t('plan.beforeFees')}</p>}
               <ChannelChoice methods={methods} currency={currency} channel={channel} onChange={setChannel} />
               <RefundTermsBox />
               <CheckboxField checked={termsRead} onChange={setTermsRead} label={t('checkout.termsRead')} />

@@ -198,8 +198,8 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | pr-4 | Privacy, scores, social switch | Done 25 Dec 2026 |
 | pr-5 | Boosts | Done 25 Dec 2026 |
 | pr-6 | Free takeover | Done 25 Dec 2026 |
-| pr-7 | Words, website and terms | Next |
-| pr-8 | Full check | |
+| pr-7 | Words, website and terms | Done 25 Dec 2026 |
+| pr-8 | Full check | Next |
 
 ### pr-0: Fix payment approval
 
@@ -395,6 +395,21 @@ As built (25 Dec 2026, migrations 0052 and 0053, not applied to Neon):
 - Sinhala: changed texts go on the existing waiting list for the translator.
 - Keep Featured and Boost clearly apart, and promise nothing for either.
 - Rewrite the affected sections of `OWNER-DECISIONS.md`; until then its v1.1 section overrides them.
+
+As built (25 Dec 2026, migration 0054, not applied to Neon):
+
+- The public price list (`GET /api/v1/plans`) also gives the Free shortlist limit and the Boost price, so the pricing page
+  follows the admin site. While "Sell Boosts" is off, the page shows no Boost.
+- Free is the first card. Boost is a box under the plans, not a fifth card, so nobody takes it for a plan.
+- `refund-v2` is written by the database (migration 0054). The app sends the version it showed; the server refuses an old
+  or missing one (`REFUND_TERMS_CHANGED`) and asks the member to reload. Payments made before keep `refund-v1`.
+- The terms have a new section 10, "Boosts and Featured profiles", so refunds is section 11 and the rest move by one. The
+  privacy policy says that viewings are recorded. Both are still drafts for the lawyer (`docs/LEGAL-REVIEW.md`).
+- Sinhala: where the old Sinhala stated a rule that no longer holds, it was removed and English shows until the
+  translation comes. Where it is still true, it stays. All of it is on the waiting list
+  (`packages/shared/src/i18n/waiting/si.json`).
+- The expiry email names Boosts that would be lost.
+- Found, not changed: the terms and help still say "up to 3 profiles" for a manager and describe signing in with a code.
 
 ### pr-8: Full check
 

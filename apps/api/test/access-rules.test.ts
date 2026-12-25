@@ -620,7 +620,7 @@ describe('staff (sections 9, 10)', () => {
       // The same statement line cannot pay for a second payment.
       await enableBankTransfer(as);
       const second = await as(bob, (tx) =>
-        call<string>(tx, sql`select app.start_payment(${P.B}, 'premium_3m', 'lkr_bank_transfer', 'refund-v1', true) as result`),
+        call<string>(tx, sql`select app.start_payment(${P.B}, 'premium_3m', 'lkr_bank_transfer', 'refund-v2', true) as result`),
       );
       await as(bob, (tx) => tx.execute(sql`select app.attach_payment_proof(${second}, 'payment-proofs/test/b1')`));
       await denied(approve(second, 'boc 2026-10-28 001'), /payment_settlement_used/);
@@ -642,7 +642,7 @@ describe('staff (sections 9, 10)', () => {
       await denied(as(alice, (tx) => tx.insert(s.paymentSubmission).values(newPayment({ amountMinor: 100 }))), RLS);
       await enableBankTransfer(as);
       const id = await as(carol, (tx) =>
-        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'lkr_bank_transfer', 'refund-v1', false) as result`),
+        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'lkr_bank_transfer', 'refund-v2', false) as result`),
       );
       const [row] = await as(carol, (tx) => tx.select().from(s.paymentSubmission).where(eq(s.paymentSubmission.id, id)));
       assert.equal(row?.priceVersionId, starterLocal.id);
@@ -650,7 +650,7 @@ describe('staff (sections 9, 10)', () => {
       assert.match(row?.reference ?? '', /^FH[2-9A-HJKMNP-Z]{6}$/);
       assert.equal((await as(bob, (tx) => tx.select().from(s.paymentSubmission).where(eq(s.paymentSubmission.id, id)))).length, 0);
       await denied(
-        as(carol, (tx) => tx.execute(sql`select app.start_payment(${P.B}, 'starter_1m', 'lkr_bank_transfer', 'refund-v1', false)`)),
+        as(carol, (tx) => tx.execute(sql`select app.start_payment(${P.B}, 'starter_1m', 'lkr_bank_transfer', 'refund-v2', false)`)),
         /payment_not_allowed/,
       );
     }));
@@ -659,7 +659,7 @@ describe('staff (sections 9, 10)', () => {
     scenario(async (as) => {
       await enableBankTransfer(as);
       const id = await as(carol, (tx) =>
-        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'lkr_bank_transfer', 'refund-v1', false) as result`),
+        call<string>(tx, sql`select app.start_payment(${P.C}, 'starter_1m', 'lkr_bank_transfer', 'refund-v2', false) as result`),
       );
       const direct = await as(carol, (tx) =>
         tx.update(s.paymentSubmission).set({ status: 'pending_review', proofKey: 'payment-proofs/c1' }).where(eq(s.paymentSubmission.id, id)).returning(),

@@ -52,8 +52,9 @@ body .menu-toggle span{transition:transform .45s var(--fh-ease)}
 .pricing-track>article{box-sizing:border-box;flex:0 0 calc((100% - 3rem)/3);min-width:0;margin:0;scroll-snap-align:start;overflow-wrap:break-word}
 .pricing-track.dragging{scroll-snap-type:none;scroll-behavior:auto;cursor:grabbing;user-select:none}
 .pricing-track .plan-card{border:1px solid #d8cdb8;background:#f6f0e4;border-radius:var(--fh-radius);padding:clamp(1.5rem,2.3vw,2rem);color:#262117;box-shadow:0 5px 12px #19191906}
-.pricing-track .plan-card:nth-child(2){background:#eee7f3;border-color:#c9b7d5;color:#321638}
-.pricing-track .plan-card:nth-child(3){background:#321638;border-color:#513457;color:#fff}
+.pricing-track .plan-card:first-child{background:#fff}
+.pricing-track .plan-card:nth-child(3){background:#eee7f3;border-color:#c9b7d5;color:#321638}
+.pricing-track .plan-card:nth-child(4){background:#321638;border-color:#513457;color:#fff}
 .plan-topline{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.75rem}.plan-topline .label{margin:0;font:500 .875rem/1.4 var(--fh-sans);color:inherit}
 .plan-icon{width:2.75rem;height:2.75rem;border:1px solid currentColor;opacity:.85;display:grid;place-items:center;border-radius:50%;flex-shrink:0}.plan-icon svg{width:1.4rem;height:1.4rem;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .pricing-track .plan-card h3{font:400 2.125rem/1.15 var(--fh-serif);min-height:0;margin:0 0 .75rem;letter-spacing:-.025em}
@@ -61,9 +62,17 @@ body .menu-toggle span{transition:transform .45s var(--fh-ease)}
 .pricing-track .plan-price{font:400 clamp(2.5rem,3.2vw,3.25rem)/1.1 var(--fh-sans);letter-spacing:-.04em;white-space:nowrap;margin:0;display:flex;align-items:baseline;gap:.5rem}
 .plan-card .plan-currency{font-size:.875rem;letter-spacing:0;color:inherit}.plan-card .plan-period{font-size:.75rem;color:inherit;opacity:.75;margin:.75rem 0 1.5rem}
 .plan-card ul{margin:0 0 1.75rem;padding:0;list-style:none}.plan-card li{position:relative;font-size:.875rem;line-height:1.6;padding:.875rem 0 .875rem 1.5rem;border-color:#b7a78b66}.plan-card li:before{content:'✓';position:absolute;left:0;color:inherit}
-.plan-card:nth-child(2) li{border-color:#a28aad55}.plan-card:nth-child(3) li{border-color:#ffffff2e}.plan-card .plan-selection{color:inherit;font-size:.75rem;line-height:1.5;opacity:.85}
+.plan-card:nth-child(3) li{border-color:#a28aad55}.plan-card:nth-child(4) li{border-color:#ffffff2e}.plan-card .plan-selection{color:inherit;font-size:.75rem;line-height:1.5;opacity:.85}
 .pricing-track .resource-card{background:#242424;border:1px solid #5c505f;border-radius:var(--fh-radius);padding:2rem}.pricing-track .resource-card h3{font-size:var(--fh-text-card);line-height:1.2}.pricing-track .resource-card p{font-size:1rem;line-height:1.65}.step-icon{width:2rem;height:2rem;fill:none;stroke:#d7b7e0;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;display:block;margin-bottom:1.5rem}
 .pricing-dashes{display:flex;gap:.5rem;margin-top:.5rem}.pricing-dashes button{width:2rem;height:2.75rem;min-height:2.75rem;padding:1.25rem 0;border:0;background:none;transition:width var(--fh-motion)}.pricing-dashes button span{height:3px;display:block;border-radius:4px;background:#aaa}.pricing-dashes button[aria-current=true]{width:3rem}.pricing-dashes button[aria-current=true] span{background:#71377d}.resource-band .pricing-dashes button[aria-current=true] span{background:#d7b7e0}
+/* The Boost: across the page below the plans, so it is not taken for one of them. */
+.plan-extra{display:grid;grid-template-columns:1.1fr 1.6fr .9fr;gap:2rem 3rem;align-items:center;margin-top:1.5rem;padding:clamp(1.5rem,2.3vw,2rem);border:1px dashed #a86800;border-radius:var(--fh-radius);background:#fffaf0;color:#262117}
+.plan-extra-head{display:flex;align-items:center;gap:1rem;margin-bottom:.75rem}.plan-extra h3{font:400 2.125rem/1.15 var(--fh-serif);margin:0;letter-spacing:-.025em}.plan-extra .plan-icon{color:#a86800}.plan-extra .plan-tagline{margin:0;min-height:0}
+.plan-extra ul{margin:0;padding:0;list-style:none}.plan-extra li{position:relative;font-size:.875rem;line-height:1.6;padding:.375rem 0 .375rem 1.5rem}.plan-extra li:before{content:'–';position:absolute;left:0}
+.plan-extra .plan-price{font:400 clamp(2rem,2.6vw,2.5rem)/1.1 var(--fh-sans);letter-spacing:-.04em;white-space:nowrap;margin:0;display:flex;align-items:baseline;gap:.5rem}.plan-extra .plan-currency{font-size:.875rem;letter-spacing:0;color:inherit}.plan-extra .plan-period{font-size:.75rem;color:inherit;opacity:.75;margin:.75rem 0}.plan-extra .plan-selection{color:inherit;font-size:.75rem;line-height:1.5;opacity:.85;margin:0}
+.plan-notes{margin:1.875rem 0 0;padding:0 0 0 1.125rem;max-width:850px;font-size:.875rem;line-height:1.65;color:#555}.plan-notes li+li{margin-top:.375rem}
+@media(max-width:899px){.plan-extra{grid-template-columns:minmax(0,1fr);gap:1.25rem}}
+@media(min-width:1200px){.plans-grid.pricing-track{gap:1.25rem}.plans-grid.pricing-track>article{flex-basis:calc((100% - 3.75rem)/4);padding:1.5rem}.plans-grid.pricing-track .plan-card h3{font-size:1.6875rem}.plans-grid.pricing-track .plan-price{font-size:clamp(2.25rem,2.9vw,2.75rem)}}
 @media(max-width:1099px){.pricing-track>article{flex-basis:calc((100% - 1.5rem)/2)}}
 @media(max-width:639px){.pricing-track{gap:1rem}.pricing-track>article{flex-basis:100%}.pricing-track .plan-card,.pricing-track .resource-card{padding:1.75rem}.plan-tagline{min-height:0}.currency-control{gap:.75rem;font-size:.8125rem}.plan-topline{margin-bottom:1.5rem}body .section{padding-left:1.25rem;padding-right:1.25rem}.contact-grid{grid-template-columns:minmax(0,1fr)}.resource-split,.resource-end{grid-template-columns:minmax(0,1fr)}.copyright{gap:1rem}.contact-phone{font-size:2.125rem!important}.resource-actions{min-width:0}.resource-actions .pill{min-width:0;max-width:100%}}
 @media(min-width:1600px){footer{padding-left:max(var(--fh-gutter),calc((100vw - 1400px)/2));padding-right:max(var(--fh-gutter),calc((100vw - 1400px)/2))}}

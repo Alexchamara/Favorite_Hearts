@@ -75,6 +75,7 @@ const sections: LegalSection[] = [
       legal('web.terms.connections.2'),
       legal('web.terms.connections.3'),
       legal('web.terms.connections.4'),
+      legal('web.terms.connections.5', { link: `<a href="${path('/privacy/')}">` }),
     ],
   },
   {
@@ -85,6 +86,8 @@ const sections: LegalSection[] = [
       legal('web.terms.plans.2', { link: `<a href="${path('/pricing/')}">` }),
       legal('web.terms.plans.3'),
       legal('web.terms.plans.4'),
+      legal('web.terms.plans.5'),
+      legal('web.terms.plans.6'),
     ],
   },
   {
@@ -102,7 +105,20 @@ const sections: LegalSection[] = [
     body: [
       legal('web.terms.changes.1'),
       legal('web.terms.changes.2'),
+      legal('web.terms.changes.4'),
       legal('web.terms.changes.3'),
+    ],
+  },
+  {
+    id: 'boosts',
+    title: t('web.terms.boosts.title'),
+    body: [
+      legal('web.terms.boosts.1'),
+      legal('web.terms.boosts.2'),
+      legal('web.terms.boosts.3'),
+      legal('web.terms.boosts.4'),
+      legal('web.terms.boosts.5'),
+      legal('web.terms.boosts.6'),
     ],
   },
   {
@@ -183,7 +199,7 @@ const sections: LegalSection[] = [
   heading={t('web.terms.title')}
   description={t('web.terms.description')}
   lead={t('web.terms.lead')}
-  updated={date(31, 10, 2026)}
+  updated={date(25, 12, 2026)}
   sections={sections}
   other={{ href: path('/privacy/'), label: t('web.privacy.title') }}
 />

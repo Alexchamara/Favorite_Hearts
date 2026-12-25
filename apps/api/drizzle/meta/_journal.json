@@ -379,6 +379,13 @@
       "when": 1798179033104,
       "tag": "0053_free_takeover_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798181651448,
+      "tag": "0054_refund_terms_v2",
+      "breakpoints": true
     }
   ]
 }

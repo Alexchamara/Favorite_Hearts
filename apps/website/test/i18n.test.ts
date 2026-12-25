@@ -22,7 +22,7 @@ describe('website texts', () => {
     // A real key with a link, bold and a line break.
     assert.equal(
       html('web.help.payments.a3', { link: '<a href="/pricing/">', link2: '<a href="/terms/">' }),
-      'There are no refunds once a plan is active, except for a duplicate payment, a payment made by mistake, or a failure on our side. The details are on the <a href="/pricing/">pricing page</a> and in our <a href="/terms/">terms</a>.',
+      'There are no refunds once a plan or Boost is active, except for a duplicate payment, a payment made by mistake, or a failure on our side. The details are on the <a href="/pricing/">pricing page</a> and in our <a href="/terms/">terms</a>.',
     );
     assert.match(html('web.legal.draft'), /^<strong>Draft for legal review\.<\/strong> This text/);
     assert.equal(html('web.home.yourPersonYourForever'), 'Your person.<br>Your forever.');
@@ -83,6 +83,6 @@ describe('website texts', () => {
       assert.ok(`web.category.${category}` in en, category);
     }
     for (const category of CATEGORIES) assert.ok(`web.category.${category}` in en, category);
-    for (const key of ['web.js.help.found', 'web.js.pricing.days']) assert.ok(`${key}_one` in en && `${key}_other` in en, key);
+    for (const key of ['web.js.help.found', 'web.js.pricing.days', 'web.js.pricing.shortlist', 'web.js.pricing.boosts']) assert.ok(`${key}_one` in en && `${key}_other` in en, key);
   });
 });
