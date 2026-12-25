@@ -3,7 +3,7 @@
  * the plan catalogue and the owner's control of it, the owner's own payment details, starting a payment (unique
  * reference, price by declared residence), receipt images, the owner's queue with the residence flag, approval
  * against a statement line (once, even when repeated or simultaneous), plan levels (upgrade, renewal window,
- * downgrade), the 3-day renewal grace, hold, rejection, refunds, manual grant and revoke, takeover carry-over,
+ * downgrade), waiting renewals, the 72-hour renewal grace, hold, rejection, refunds, manual grant and revoke, takeover carry-over,
  * expiry warnings and their emails, and the Turnstile bot check.
  */
 import assert from 'node:assert/strict';
@@ -15,6 +15,7 @@ import { entitlementEvent, paymentSubmission, productPriceVersion } from '../src
 import { auditEvent, notificationOutbox } from '../src/db/schema/operations.ts';
 import { sendNotifications } from '../src/jobs/notifications.ts';
 import { queueExpiryWarnings } from '../src/jobs/plan-expiry.ts';
+import { notificationEmail } from '../src/messaging/templates.ts';
 import type { EmailMessage, Messenger } from '../src/messaging/messenger.ts';
 import { Client, createTestApp, latestCode, latestInvitationToken, staffBrowser, TEST_PASSWORD, type AdminClient, type Res } from './harness.ts';
 
@@ -109,7 +110,7 @@ const approve = (paymentId: string, settlementRef: string) =>
 const usage = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/plan`));
 const billing = async (m: Member) => ok(await m.client.get(`/api/v1/profiles/${m.profileId}/billing`));
 const option = (overview: { options: { id: string; change: unknown }[] }, planId: string) =>
-  overview.options.find((o) => o.id === planId)!.change as { kind: string; reason: string | null; lostDays: number; renewalOpensAt: string | null };
+  overview.options.find((o) => o.id === planId)!.change as { kind: string; reason: string | null; lostDays: number; lostValues: { currency: string; amountMinor: number }[]; renewalOpensAt: string | null; startsAt: string | null };
 const ownershipBody = { residenceCountry: 'LK', channel: 'lkr_bank_transfer', confirmRefundTerms: true };
 const sendRequest = (from: Member, to: Member) =>
   from.client.post(`/api/v1/profiles/${from.profileId}/interests`, { receiverProfileId: to.profileId, confirmSharing: true });
@@ -148,7 +149,7 @@ describe('the plan catalogue (section 2)', () => {
       [
         ['starter_1m', 'Starter', 1],
         ['premium_3m', 'Premium 3 months', 2],
-        ['premium_6m', 'Premium 6 months', 3],
+        ['premium_6m', 'Premium 6 months', 2],
       ],
     );
     const prices = Object.fromEntries(
@@ -410,7 +411,7 @@ describe('the owner’s queue (sections 2, 9)', () => {
     const { openPayment } = await billing(chathu);
     const detail = ok(await owner.get(`/api/admin/owner/payments/${openPayment.id}`));
     assert.equal(detail.proofs.length, 5);
-    assert.deepEqual(detail.changeNow, { kind: 'new', reason: null, lostDays: 0, renewalOpensAt: null });
+    assert.deepEqual(detail.changeNow, { kind: 'new', reason: null, lostDays: 0, lostValues: [], renewalOpensAt: null, startsAt: null });
     const link = ok(await owner.get(`/api/admin/owner/payments/${openPayment.id}/proofs/${detail.proofs[0].id}`));
     assert.match(link.url, /^https:\/\/storage\.test\/private\/payment-proofs\//);
     assert.deepEqual(await auditActions(openPayment.id), ['payment.proof_viewed']);
@@ -477,28 +478,22 @@ describe('plan levels (owner decision, 29 Oct 2026)', () => {
     assert.deepEqual([plan.planName, plan.daily.cap, plan.monthly], ['Premium 3 months', 30, null]);
   });
 
-  test('Premium 3 months to 6 months is an upgrade; a lower level is blocked while a plan is active (M08)', async () => {
+  test('a lower level is blocked while a plan is active (M08)', async () => {
     const overview = await billing(chathu);
-    assert.equal(option(overview, 'premium_6m').kind, 'upgrade');
     assert.deepEqual([option(overview, 'starter_1m').kind, option(overview, 'starter_1m').reason], ['blocked', 'downgrade']);
     rejected(await start(chathu, 'starter_1m'), 409, 'PLAN_DOWNGRADE');
   });
 
-  test('the same plan renews only in its last 7 days, and the new term counts from approval (M08)', async () => {
+  test('the same plan renews only in its last 7 days (M08)', async () => {
     const mala = await publishedMember('mala@example.test', 'Mala');
     await planEnding(mala.profileId, new Date(Date.now() + 7 * DAY + 60_000));
     const early = option(await billing(mala), 'starter_1m');
     assert.deepEqual([early.kind, early.reason], ['blocked', 'renewal_window']);
     assert.ok(Math.abs(new Date(early.renewalOpensAt!).getTime() - (Date.now() + 60_000)) < 30_000);
     rejected(await start(mala, 'starter_1m'), 409, 'RENEWAL_TOO_EARLY');
-
     await planEnding(mala.profileId, new Date(Date.now() + 7 * DAY - 60_000));
     const renewal = option(await billing(mala), 'starter_1m');
-    assert.equal(renewal.kind, 'renewal');
-    const payment = await paid(mala, 'starter_1m', { confirmLostDays: true });
-    const result = ok(await approve(payment.id, 'BOC 2026-10-29 FT3003'));
-    assert.equal(result.kind, 'replace');
-    assert.ok(Math.abs(new Date(result.startsAt).getTime() - Date.now()) < 60_000, 'from the approval, not the old end');
+    assert.deepEqual([renewal.kind, renewal.lostDays], ['renewal', 0]);
   });
 
   test('a plan approved after the old one ended starts from the approval', async () => {
@@ -576,13 +571,15 @@ describe('plan levels (owner decision, 29 Oct 2026)', () => {
   });
 });
 
-describe('renewal grace (owner decision, 29 Oct 2026: up to 3 days)', () => {
+describe('renewal grace (owner, 25 Dec 2026: 72 hours from the end, for a renewal receipt sent before it)', () => {
   /** A member whose plan ended `endedDaysAgo` days ago and whose renewal receipt arrived `sentBeforeEnd` hours before the end. */
-  async function lapsed(email: string, name: string, endedDaysAgo: number, sentBeforeEnd: number | null) {
+  async function lapsed(email: string, name: string, endedDaysAgo: number, sentBeforeEnd: number | null, changeKind = 'renewal') {
     const member = await publishedMember(email, name);
     const endsAt = days(-endedDaysAgo);
     await planEnding(member.profileId, endsAt);
     const payment = await paid(member, 'starter_1m');
+    // Started while the plan ran, as a renewal; the test only moves the clock.
+    await t.db.update(paymentSubmission).set({ changeKind }).where(eq(paymentSubmission.id, payment.id));
     if (sentBeforeEnd !== null) {
       await t.db.update(paymentSubmission).set({ proofSubmittedAt: new Date(endsAt.getTime() - sentBeforeEnd * 3_600_000) }).where(eq(paymentSubmission.id, payment.id));
     }
@@ -607,6 +604,219 @@ describe('renewal grace (owner decision, 29 Oct 2026: up to 3 days)', () => {
     assert.equal((await usage(late.member)).active, false, 'sent after the end');
     const old = await lapsed('kumu@example.test', 'Kumu', 4, 2);
     assert.equal((await usage(old.member)).active, false, 'more than 3 days ago');
+    const upgrade = await lapsed('kira@example.test', 'Kira', 1, 2, 'upgrade');
+    assert.equal((await usage(upgrade.member)).active, false, 'only a renewal gives it, not an upgrade');
+  });
+
+  test('approved within the 72 hours the new term counts from the old end; approved later, from the approval', async () => {
+    const inTime = await lapsed('latha@example.test', 'Latha', 2, 5);
+    const seen = ok(await owner.get(`/api/admin/owner/payments/${inTime.payment.id}`));
+    assert.deepEqual([seen.changeNow.kind, seen.changeNow.startsAt], ['renewal', inTime.endsAt.toISOString()]);
+    const renewed = ok(await approve(inTime.payment.id, 'BOC GRACE-1'));
+    assert.deepEqual([renewed.kind, renewed.startsAt], ['renewal', inTime.endsAt.toISOString()]);
+    assert.equal((new Date(renewed.endsAt).getTime() - inTime.endsAt.getTime()) / 3_600_000, 720);
+    const plan = await usage(inTime.member);
+    assert.deepEqual([plan.active, plan.inGrace, plan.endsAt], [true, false, renewed.endsAt]);
+
+    const late = await lapsed('lilani@example.test', 'Lilani', 5, 5);
+    const paused = await usage(late.member);
+    assert.deepEqual([paused.active, paused.planName, paused.endsAt], [false, 'Starter', late.endsAt.toISOString()], 'the screen can say what ended');
+    const back = ok(await approve(late.payment.id, 'BOC GRACE-2'));
+    assert.equal(back.kind, 'grant');
+    assert.ok(Math.abs(new Date(back.startsAt).getTime() - Date.now()) < 60_000);
+    assert.equal((await usage(late.member)).active, true, 'paid features come back with the approval');
+  });
+
+  test('a new receipt after a rejection does not bring the access back', async () => {
+    const { member, payment } = await lapsed('manel@example.test', 'Manel', 1, 2);
+    assert.equal((await usage(member)).active, true);
+    ok(await owner.post(`/api/admin/owner/payments/${payment.id}/reject`, { reason: 'We could not find this transfer in our statement.' }));
+    const again = await paid(member, 'starter_1m');
+    assert.equal((await usage(member)).active, false);
+    const result = ok(await approve(again.id, 'BOC GRACE-3'));
+    assert.ok(Math.abs(new Date(result.startsAt).getTime() - Date.now()) < 60_000);
+  });
+
+  test('a Starter keeps to 30 requests for the term during the 72 hours', async () => {
+    const { member } = await lapsed('nadee@example.test', 'Nadee', 1, 2);
+    const used = async (count: number) =>
+      t.db.execute(sql`
+        with sent as (
+          insert into interest (sender_profile_id, receiver_profile_id, sender_user_id, share_consent_version, status, created_at, responded_at)
+          select ${member.profileId}, ${esha.profileId}, (select candidate_user_id from profile where id = ${member.profileId}), 'test', 'withdrawn', now() - interval '10 days', now() - interval '10 days'
+          from generate_series(1, ${count}) returning id)
+        insert into quota_ledger (profile_id, interest_id, charged_at) select ${member.profileId}, id, now() - interval '10 days' from sent`);
+    await used(29);
+    assert.deepEqual((await usage(member)).monthly, { used: 29, cap: 30 });
+    ok(await sendRequest(member, amal), 201);
+    assert.deepEqual((await usage(member)).monthly, { used: 30, cap: 30 });
+    rejected(await sendRequest(member, gita), 429, 'MONTHLY_LIMIT');
+  });
+});
+
+describe('renewals and upgrades (pricing v1.1, pr-2)', () => {
+  let seq = 0;
+  const near = (actual: string | Date, expected: Date, message?: string) =>
+    assert.ok(Math.abs(new Date(actual).getTime() - expected.getTime()) < 60_000, `${message ?? ''} ${String(actual)} is not near ${expected.toISOString()}`);
+  /** Moves the clock: every plan event of the profile happened `n` days earlier. */
+  async function daysPass(profileId: string, n: number) {
+    await t.db.execute(sql`alter table entitlement_event disable trigger entitlement_event_append_only`);
+    await t.db.execute(sql`update entitlement_event set starts_at = starts_at - make_interval(hours => ${n * 24}), ends_at = ends_at - make_interval(hours => ${n * 24}) where profile_id = ${profileId}`);
+    await t.db.execute(sql`alter table entitlement_event enable trigger entitlement_event_append_only`);
+  }
+  /** A paid plan with 5 days left, and with `renew` an approved renewal waiting behind it. */
+  async function running(name: string, planId: string, renew: string | null) {
+    const n = ++seq;
+    const m = await publishedMember(`renew${n}@example.test`, name);
+    const first = await paid(m, planId);
+    ok(await approve(first.id, `BOC RENEW-${n}A`));
+    const length = { starter_1m: 30, premium_3m: 90, premium_6m: 180 }[planId]!;
+    await daysPass(m.profileId, length - 5);
+    if (!renew) return { m, first, second: null, result: null };
+    const second = await paid(m, renew);
+    return { m, first, second, result: ok(await approve(second.id, `BOC RENEW-${n}B`)) };
+  }
+
+  test('a renewal waits for the current term, which keeps working; then it takes over by itself', async () => {
+    const { m, second, result } = await running('Renuka', 'starter_1m', 'starter_1m');
+    assert.equal(result.kind, 'renewal');
+    near(result.startsAt, days(5), 'starts at the current end');
+    near(result.endsAt, days(35), 'for its full 30 days');
+    const plan = await usage(m);
+    assert.equal(plan.active, true, 'approval does not switch the current plan off');
+    near(plan.endsAt, days(5));
+    assert.deepEqual([plan.renewal.planName, plan.renewal.startsAt, plan.renewal.endsAt], ['Starter', result.startsAt, result.endsAt]);
+    assert.equal(plan.endsAt, plan.renewal.startsAt, 'no gap and no overlap');
+
+    const [email] = await t.db.select().from(notificationOutbox).where(eq(notificationOutbox.eventKey, `payment.approved:${second!.id}`));
+    const payload = email!.payload as Record<string, unknown>;
+    assert.equal(payload.waiting, true);
+    const words = notificationEmail('en', 'payment_approved', payload, 'https://app.test')!;
+    assert.equal(words.subject, 'Your renewal is confirmed');
+    assert.match(words.text, /starts on .+ when the current one ends/);
+
+    const again = option(await billing(m), 'starter_1m');
+    assert.deepEqual([again.kind, again.reason], ['blocked', 'renewal_waiting'], 'at most one waits');
+    rejected(await start(m, 'starter_1m'), 409, 'RENEWAL_WAITING');
+
+    await daysPass(m.profileId, 6);
+    const next = await usage(m);
+    assert.deepEqual([next.active, next.inGrace, next.renewal, next.monthly.used], [true, false, null, 0]);
+    near(next.endsAt, days(29));
+  });
+
+  test('Premium 3 and 6 months are one tier and renew into each other', async () => {
+    for (const [from, to, length] of [['premium_3m', 'premium_6m', 180], ['premium_6m', 'premium_3m', 90]] as const) {
+      const { m } = await running('Prema', from, null);
+      const change = option(await billing(m), to);
+      assert.deepEqual([change.kind, change.lostDays, change.lostValues], ['renewal', 0, []]);
+      near(change.startsAt!, days(5));
+      const payment = await paid(m, to);
+      const result = ok(await approve(payment.id, `BOC TIER-${to}`));
+      near(result.endsAt, days(5 + length));
+      assert.equal((await usage(m)).planId, from);
+    }
+  });
+
+  test('an upgrade shows the unused days and their value, with a waiting renewal, and is checked again at approval', async () => {
+    const { m } = await running('Upeksha', 'starter_1m', 'starter_1m');
+    const change = option(await billing(m), 'premium_3m');
+    // 5 of 30 days left of LKR 1,990.00, and all of the second LKR 1,990.00.
+    assert.deepEqual([change.kind, change.lostDays], ['upgrade', 35]);
+    assert.equal(change.lostValues.length, 1);
+    assert.equal(change.lostValues[0]!.currency, 'LKR');
+    assert.ok(Math.abs(change.lostValues[0]!.amountMinor - (Math.round((199000 * 5) / 30) + 199000)) <= 5, JSON.stringify(change.lostValues));
+    rejected(await start(m, 'premium_3m'), 400, 'LOST_DAYS_UNCONFIRMED');
+    rejected(await start(m, 'premium_3m', { confirmLostDays: true, lostDaysShown: 5 }), 409, 'LOST_DAYS_CHANGED');
+    const payment = await paid(m, 'premium_3m', { confirmLostDays: true, lostDaysShown: change.lostDays });
+    const asked = ok(await owner.get(`/api/admin/owner/payments/${payment.id}`));
+    assert.equal(asked.lostDays, 35);
+    assert.equal(asked.lostValues[0].currency, 'LKR');
+    await daysPass(m.profileId, 2);
+    const later = ok(await owner.get(`/api/admin/owner/payments/${payment.id}`));
+    assert.equal(later.changeNow.lostDays, 33, 'recalculated for the owner');
+    const result = ok(await approve(payment.id, 'BOC UPGRADE-1'));
+    assert.deepEqual([result.kind, result.lostDays], ['replace', 33]);
+    const plan = await usage(m);
+    assert.deepEqual([plan.planName, plan.renewal], ['Premium 3 months', null]);
+    near(plan.endsAt, days(90));
+  });
+
+  test('time granted without a payment has days but no value', async () => {
+    const m = await publishedMember('gifted@example.test', 'Gifty');
+    ok(await owner.post(`/api/admin/owner/profiles/${m.profileId}/plan/grant`, { planId: 'starter_1m', reason: 'Testing a gift' }), 201);
+    const change = option(await billing(m), 'premium_3m');
+    assert.deepEqual([change.kind, change.lostDays, change.lostValues], ['upgrade', 30, []]);
+  });
+
+  test('refunding a waiting renewal removes only that renewal', async () => {
+    const { m, second } = await running('Ruwani', 'starter_1m', 'starter_1m');
+    const refunded = ok(await owner.post(`/api/admin/owner/payments/${second!.id}/refund`, { reason: 'duplicate_payment', consequence: 'end_plan' }));
+    assert.deepEqual([refunded.renewalRemoved, refunded.planEnded], [true, false]);
+    const plan = await usage(m);
+    assert.deepEqual([plan.active, plan.renewal], [true, null]);
+    near(plan.endsAt, days(5));
+    assert.equal(option(await billing(m), 'starter_1m').kind, 'renewal', 'they can renew again');
+  });
+
+  test('refunding the current term starts the waiting renewal now, for its full length', async () => {
+    const { m, first, second } = await running('Rasika', 'starter_1m', 'starter_1m');
+    const refunded = ok(await owner.post(`/api/admin/owner/payments/${first.id}/refund`, { reason: 'mistaken_payment', consequence: 'end_plan' }));
+    assert.deepEqual([refunded.renewalRemoved, refunded.planEnded], [false, true]);
+    near(refunded.renewalEndsAt, days(30));
+    const plan = await usage(m);
+    assert.deepEqual([plan.active, plan.renewal], [true, null]);
+    near(plan.endsAt, days(30));
+    // The moved term still belongs to its payment.
+    assert.equal(ok(await owner.post(`/api/admin/owner/payments/${second!.id}/refund`, { reason: 'mistaken_payment', consequence: 'end_plan' })).planEnded, true);
+    assert.equal((await usage(m)).active, false);
+  });
+
+  test('a suspension moves both terms, and they still belong to their payments', async () => {
+    const { m, second, result } = await running('Sujani', 'starter_1m', 'starter_1m');
+    const before = await usage(m);
+    await t.db.execute(sql`update profile set suspended_from = status, status = 'suspended', suspended_at = now() - interval '10 days', suspension_reason = 'test' where id = ${m.profileId}`);
+    await t.db.execute(sql`select app.unsuspend_profile_now(${m.profileId})`);
+    const after = await usage(m);
+    near(after.endsAt, new Date(new Date(before.endsAt).getTime() + 10 * DAY), 'the current term');
+    near(after.renewal.startsAt, new Date(new Date(result.startsAt).getTime() + 10 * DAY), 'the renewal starts later');
+    near(after.renewal.endsAt, new Date(new Date(result.endsAt).getTime() + 10 * DAY), 'and ends later');
+    assert.equal(after.endsAt, after.renewal.startsAt);
+    const refunded = ok(await owner.post(`/api/admin/owner/payments/${second!.id}/refund`, { reason: 'duplicate_payment', consequence: 'end_plan' }));
+    assert.equal(refunded.renewalRemoved, true);
+    assert.equal((await usage(m)).active, true);
+  });
+
+  test('engaged or married, the owner ending the plan, and deleting the profile end both terms', async () => {
+    const engaged = await running('Erandi', 'starter_1m', 'starter_1m');
+    ok(await engaged.m.client.post(`/api/v1/profiles/${engaged.m.profileId}/engaged`, { confirmForfeit: true }));
+    const revoked = await running('Ranmali', 'starter_1m', 'starter_1m');
+    ok(await owner.post(`/api/admin/owner/profiles/${revoked.m.profileId}/plan/revoke`, { reason: 'PayPal dispute opened by the payer.' }));
+    for (const { m } of [engaged, revoked]) {
+      const plan = await usage(m);
+      assert.deepEqual([plan.active, plan.renewal], [false, null]);
+      assert.equal(await scalar<number>(sql`select count(*)::int as v from app.plan_terms(${m.profileId})`), 0);
+    }
+    const gone = await running('Gangani', 'starter_1m', 'starter_1m');
+    await t.db.execute(sql`select app.erase_profile(${gone.m.profileId}, 'profile_deleted')`);
+    assert.equal(await scalar<number>(sql`select count(*)::int as v from app.plan_terms(${gone.m.profileId})`), 0);
+  });
+
+  test('no expiry email while a renewal waits', async () => {
+    const waiting = await running('Wasana', 'starter_1m', 'starter_1m');
+    const ending = await running('Yasoda', 'starter_1m', null);
+    await queueExpiryWarnings({ db: t.db });
+    const mails = (profileId: string) =>
+      scalar<number>(sql`select count(*)::int as v from notification_outbox n join entitlement_event e on n.event_key like 'plan.%' || e.id || '%' where e.profile_id = ${profileId}`);
+    assert.deepEqual([await mails(waiting.m.profileId), await mails(ending.m.profileId)], [0, 1]);
+  });
+
+  test('members cannot ask about another profile, or read plan terms directly', async () => {
+    const { m } = await running('Thilini', 'starter_1m', null);
+    assert.equal((await m.client.get(`/api/v1/profiles/${amal.profileId}/plan`)).status, 404);
+    for (const name of ['plan_terms(uuid)', 'current_plan_term(uuid)']) {
+      assert.equal(await scalar<boolean>(sql`select has_function_privilege('fh_app', ${`app.${name}`}, 'execute') as v`), false, name);
+    }
   });
 });
 

@@ -106,7 +106,7 @@ function PlanFields({ draft, onChange, errors }: { draft: Draft; onChange: (draf
       />
       <TextField
         label="Level"
-        hint="Higher is better: a higher level is an upgrade, the same level a renewal, a lower one waits until the plan ends."
+        hint="Higher is better: a higher level is an upgrade, the same level a renewal that starts when the current term ends, a lower one waits until the plan ends."
         inputMode="numeric"
         value={draft.level}
         onChange={(value) => set('level')(whole(value).slice(0, 2))}

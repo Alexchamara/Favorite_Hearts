@@ -135,7 +135,7 @@ export type MemberDetail = {
     photos: number;
     hiddenPhotos: number;
     openReports: number;
-    plan: { planId: string; endsAt: string | null } | null;
+    plan: { planId: string; endsAt: string | null; renewalEndsAt: string | null } | null;
   }[];
   verification: { id: string; documentType: string; status: string; submittedAt: string; reviewedAt: string | null; decisionReason: string | null }[];
   reports: { id: string; category: string; status: string; createdAt: string; made: boolean; targetProfileId: string | null }[];

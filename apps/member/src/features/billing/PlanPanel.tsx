@@ -45,10 +45,50 @@ export function ExpiryNotice({ usage }: { usage: PlanUsage }) {
       </Notice>
     );
   }
+  // Nothing is ending while an approved renewal waits (pricing v1.1): say when it starts instead.
+  if (usage.renewal) {
+    return (
+      <Notice title={t('plan.renewal.title')}>
+        {t('plan.renewal.body', {
+          plan: usage.renewal.planName ?? t('plan.active'),
+          start: formatWhen(usage.renewal.startsAt),
+          end: formatWhen(usage.renewal.endsAt),
+        })}
+      </Notice>
+    );
+  }
   if (new Date(usage.endsAt).getTime() - Date.now() > renewalWindowDays * DAY) return null;
   return (
     <Notice tone="warning" title={t('plan.ending.title', { date: formatWhen(usage.endsAt) })}>
       {t('plan.ending.body')}
+    </Notice>
+  );
+}
+
+/**
+ * Why paid features are off, or are about to be: a renewal payment that was not accepted, with our reason, or a payment
+ * still being checked after the plan (and the 72 hours a renewal receipt can add) ran out.
+ */
+function RenewalNotice({ usage, open, payments }: { usage: PlanUsage; open: PaymentView | null; payments: PaymentView[] }) {
+  const { t } = useI18n();
+  const renewalWindowDays = useRules().renewal_window_days;
+  if (!usage.endsAt) return null;
+  const date = formatWhen(usage.endsAt);
+  if (open) {
+    if (usage.active || open.status === 'awaiting_proof') return null;
+    return (
+      <Notice tone="warning" title={t('plan.grace.title', { date })}>
+        {t('plan.paused.body')}
+      </Notice>
+    );
+  }
+  const last = payments.find((payment) => payment.product === 'plan');
+  if (last?.status !== 'rejected' || last.changeKind !== 'renewal' || usage.renewal) return null;
+  if (usage.active && new Date(usage.endsAt).getTime() - Date.now() > renewalWindowDays * DAY) return null;
+  return (
+    <Notice tone="error" title={t('plan.rejected.title')}>
+      {last.message && <p>{t('plan.rejected.reason', { reason: last.message })}</p>}
+      <p>{t(usage.active ? 'plan.rejected.active' : 'plan.rejected.ended', { date })}</p>
     </Notice>
   );
 }
@@ -102,15 +142,15 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
   const currency = (overview.residenceCountry ?? profile.fields.countryCode ?? 'LK') === 'LK' ? 'LKR' : 'USD';
   return (
     <>
-      {/* The expiry date first (owner, 2 Dec 2026): when the plan ends, or ended. */}
+      {/* The expiry date first (owner, 2 Dec 2026): when the plan ends, with a renewal that waits, or ended. */}
       {usage.data?.endsAt && (
         <div className={`m-banner m-expiry-banner ${active ? '' : 'is-ended'}`} role="status">
           <Crown size={21} aria-hidden="true" />
           <span>
             <strong>
-              {t(active ? 'membership.expires' : 'membership.expired', {
-                plan: usage.data.planName ?? t('plan.active'),
-                date: formatWhen(usage.data.endsAt),
+              {t(active && !usage.data.inGrace ? 'membership.expires' : 'membership.expired', {
+                plan: (usage.data.renewal ?? usage.data).planName ?? t('plan.active'),
+                date: formatWhen(usage.data.renewal?.endsAt ?? usage.data.endsAt),
               })}
             </strong>
           </span>
@@ -133,6 +173,7 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
         <FileText size={20} aria-hidden="true" />
         <span>{t('membership.note')}</span>
       </div>
+      {usage.data && <RenewalNotice usage={usage.data} open={open} payments={overview.history} />}
       {open?.status === 'pending_review' && (
         <div className="m-banner">
           <Clock size={21} aria-hidden="true" />
@@ -173,20 +214,27 @@ export function PlanPanel({ profile }: { profile: ProfileView }) {
   );
 }
 
+/** The unused days an upgrade loses, with what they are worth when they were paid for. */
+function lostText(t: Translate, { lostDays, lostValues }: PlanOption['change']): string {
+  if (!lostValues.length) return t('change.lostDays', { count: lostDays });
+  const value = lostValues.map((v) => formatMoney(v.amountMinor, v.currency)).join(' + ');
+  return t('change.lostDaysWorth', { count: lostDays, value });
+}
+
 function changeText(t: Translate, option: PlanOption): string {
   const { change } = option;
-  const lost = t('change.lostDays', { count: change.lostDays });
   switch (change.kind) {
     case 'new':
       return t('change.new');
     case 'upgrade':
-      return t('change.upgrade', { lost });
+      return t('change.upgrade', { lost: lostText(t, change) });
     case 'renewal':
-      return change.lostDays > 0 ? t('change.renewalLost', { lost }) : t('change.renewal');
+      return t('change.renewalAt', { date: formatWhen(change.startsAt!) });
     default:
       if (change.reason === 'renewal_window' && change.renewalOpensAt) {
         return t('change.renewFrom', { date: formatWhen(change.renewalOpensAt) });
       }
+      if (change.reason === 'renewal_waiting') return t('change.renewalWaiting');
       if (change.reason === 'downgrade') return t('change.downgrade');
       return t('change.notOnSale');
   }
@@ -213,13 +261,14 @@ function PlanChoice({ option, index, currency, blockedByOpen, onChoose }: { opti
       <span className="m-kicker uppercase">{t(tier)}</span>
       <h2 id={`plan-${option.id}`}>{option.name}</h2>
       <p>{option.description ?? changeText(t, option)}</p>
+      {option.description && option.change.kind !== 'new' && <p className="m-small-print">{changeText(t, option)}</p>}
       {price && (
         <div className="m-price">
           <small>{price.currency}</small>
           {formatMoney(price.amountMinor, price.currency).replace(price.currency, '').trim()}
         </div>
       )}
-      <small>{t('membership.afterApproval', { term: termText(option.termDays) })}</small>
+      <small>{option.change.kind === 'renewal' ? termText(option.termDays) : t('membership.afterApproval', { term: termText(option.termDays) })}</small>
       <button type="button" className={`m-btn ${featured ? '' : 'm-secondary'} m-full`} disabled={blocked || blockedByOpen} onClick={onChoose}>
         {action}
         <ArrowRight size={15} aria-hidden="true" />
@@ -263,6 +312,7 @@ function CheckoutDialog({
         channel,
         confirmRefundTerms: true,
         confirmLostDays: daysLost,
+        ...(option!.change.lostDays > 0 ? { lostDaysShown: option!.change.lostDays } : {}),
       }),
     onSuccess: async () => {
       await refreshBilling();
@@ -337,7 +387,7 @@ function CheckoutDialog({
             <CheckboxField
               checked={daysLost}
               onChange={setDaysLost}
-              label={t('checkout.lostDays', { lost: t('change.lostDays', { count: lostDays }) })}
+              label={`${t('checkout.lostDays', { lost: lostText(t, option.change) })}${overview.current?.renewal ? ` ${t('change.lostWithRenewal')}` : ''}`}
             />
           )}
           <DialogFooter>

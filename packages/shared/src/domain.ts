@@ -157,7 +157,7 @@ export const FEATURED_DAYS = 7;
 export const OWNERSHIP_REASONS = ['manager_removed', 'consent_withdrawn'] as const;
 export const OWNERSHIP_STATUSES = ['open', 'approved', 'cancelled'] as const;
 export const REFUND_REASONS = ['duplicate_payment', 'mistaken_payment', 'our_failure'] as const;
-export const ENTITLEMENT_KINDS = ['grant', 'replace', 'forfeit', 'refund', 'revoke'] as const;
+export const ENTITLEMENT_KINDS = ['grant', 'replace', 'forfeit', 'refund', 'revoke', 'renewal'] as const;
 
 // --- Operations -----------------------------------------------------------------
 

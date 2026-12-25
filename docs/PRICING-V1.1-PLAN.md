@@ -193,8 +193,8 @@ Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
 | --- | --- | --- |
 | pr-0 | Fix payment approval | **Done** (25 Dec 2026) |
 | pr-1 | Catalogue, exact terms, shortlist | Done 25 Dec 2026 |
-| pr-2 | Renewals, upgrades, grace | Next |
-| pr-3 | Orders and residence | |
+| pr-2 | Renewals, upgrades, grace | Done 25 Dec 2026 |
+| pr-3 | Orders and residence | Next |
 | pr-4 | Privacy, scores, social switch | |
 | pr-5 | Boosts | |
 | pr-6 | Free takeover | |
@@ -248,6 +248,22 @@ current plan the moment it is approved**. The way access is read has to change b
   30-day blocks, so grace would open a new block: keep it to 30 for the term.
 - **Done when:** tests cover renewal before the end, during the 3 days and after them; Premium 3 ↔ 6; an upgrade with a
   renewal waiting; and refund, suspension and engaged/married with a renewal waiting.
+
+As built (25 Dec 2026, migrations 0044 and 0045, not applied to Neon):
+
+- `app.plan_terms` lists the terms that still count and `app.current_plan_term` gives the one in force, with the 72 hours.
+  Every reader uses them; `app.plan_state` is the checked version the API reads.
+- A renewal approved before the end, or within the 72 hours, counts from the old end. Approved later, it counts from the
+  approval.
+- A renewal that was paid for is never refused at approval for being early: it waits behind the current term.
+- Refunding the current term starts a waiting renewal at once, for its full length. Refunding the waiting renewal removes
+  only that renewal.
+- The value of lost days is price paid × time left ÷ term, per currency. Time granted free, and refunded payments, have
+  no value.
+- The server refuses an upgrade order if the lost days changed since the member saw them. At approval the owner is warned,
+  not stopped, when more would be lost than the member accepted.
+- A plan the owner grants by hand replaces the current plan and a waiting renewal. The screen says so first.
+- The website and terms still describe a term as counting from approval, until pr-7.
 
 ### pr-3: Orders and residence
 

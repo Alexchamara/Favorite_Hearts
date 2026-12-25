@@ -25,6 +25,7 @@ import {
 import { block, connection, interest, shortlist } from '../db/schema/connections.ts';
 import { profile } from '../db/schema/members.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
+import { planState } from '../lib/billing-view.ts';
 import { ageFrom, cardsById, connectionShares, scalar, sharedContacts } from '../lib/member-view.ts';
 import { operatedProfile, ownProfileView, rows } from '../lib/profile-view.ts';
 import { requireMember } from '../middleware/session.ts';
@@ -335,44 +336,27 @@ profileRequests.get('/:id/plan', async (c) => {
   const id = idParam(c.req.param('id'));
   const usage = await withActor(c, async (tx): Promise<PlanUsage> => {
     await operatedProfile(tx, id);
-    const [row] = rows<{
-      active: boolean;
-      plan_id: string | null;
-      plan_name: string | null;
-      ends_at: string | null;
-      ended: boolean;
-      daily_cap: number | null;
-      monthly_cap: number | null;
-      daily_used: number;
-      grace_ends_at: string | Date | null;
-      monthly_used: number;
-    }>(
-      await tx.execute(sql`
-        select app.has_active_entitlement(${id}) as active, e.plan_id, p.name as plan_name, e.ends_at, e.ends_at <= now() as ended,
-               e.ends_at + make_interval(days => app.setting_int('renewal_grace_days', 3)) as grace_ends_at,
-          coalesce(e.daily_request_cap, p.daily_request_cap) as daily_cap,
-          coalesce(e.monthly_request_cap, p.monthly_request_cap) as monthly_cap,
-          (select count(*)::int from quota_ledger q where q.profile_id = ${id}
-             and q.charged_at >= date_trunc('day', now() at time zone 'Asia/Colombo') at time zone 'Asia/Colombo') as daily_used,
-          (select count(*)::int from quota_ledger q where q.profile_id = ${id}
-             and q.charged_at >= e.starts_at + floor(extract(epoch from now() - e.starts_at) / 2592000) * interval '30 days') as monthly_used
-        from entitlement_event e left join plan p on p.id = e.plan_id
-        where e.profile_id = ${id} order by e.seq desc limit 1`),
-    );
-    if (!row?.active) {
-      return { active: false, planId: null, planName: null, endsAt: null, inGrace: false, graceEndsAt: null, daily: null, monthly: null };
+    const state = await planState(tx, id);
+    if (!state?.active) {
+      const ended = { planName: state?.planName ?? null, endsAt: state?.endsAt ?? null };
+      return { active: false, planId: null, ...ended, inGrace: false, graceEndsAt: null, renewal: null, daily: null, monthly: null };
     }
-    const endsAt = new Date(row.ends_at!);
+    const [used] = rows<{ daily: number; monthly: number }>(
+      await tx.execute(sql`
+        select count(*) filter (where charged_at >= date_trunc('day', now() at time zone 'Asia/Colombo') at time zone 'Asia/Colombo')::int as daily,
+               count(*) filter (where charged_at >= ${state.blockStart}::timestamptz)::int as monthly
+        from quota_ledger where profile_id = ${id}`),
+    );
     return {
       active: true,
-      planId: row.plan_id,
-      planName: row.plan_name,
-      endsAt: endsAt.toISOString(),
-      // Section 3 (owner decision, 29 Oct 2026): ended, but a renewal receipt sent in time is waiting for review.
-      inGrace: row.ended,
-      graceEndsAt: row.ended ? isoDate(row.grace_ends_at) : null,
-      daily: row.daily_cap === null ? null : { used: row.daily_used, cap: row.daily_cap },
-      monthly: row.monthly_cap === null ? null : { used: row.monthly_used, cap: row.monthly_cap },
+      planId: state.planId,
+      planName: state.planName,
+      endsAt: state.endsAt,
+      inGrace: state.inGrace,
+      graceEndsAt: state.graceEndsAt,
+      renewal: state.renewal,
+      daily: state.dailyCap === null ? null : { used: used!.daily, cap: state.dailyCap },
+      monthly: state.monthlyCap === null ? null : { used: used!.monthly, cap: state.monthlyCap },
     };
   });
   return c.json(usage);

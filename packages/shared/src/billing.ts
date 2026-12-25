@@ -7,7 +7,7 @@ import { CURRENCIES, PAYMENT_CHANNELS, PLAN_TIERS, REFUND_REASONS } from './doma
 
 /** §3: renewing at the same level opens this many days before the plan ends. */
 export const RENEWAL_WINDOW_DAYS = 7;
-/** §3 (owner decision, 29 Oct 2026): access continues this long after the end while a renewal receipt waits. */
+/** Owner, 25 Dec 2026: 72 hours from the end of the plan, only while a renewal receipt sent before that end waits. */
 export const RENEWAL_GRACE_DAYS = 3;
 /** Version of the refund terms a payer confirms at the payment step (§9). */
 export const REFUND_TERMS_VERSION = 'refund-v1';
@@ -22,9 +22,9 @@ export const CHANNEL_CURRENCY = {
   paypal: 'USD',
 } as const satisfies Record<(typeof PAYMENT_CHANNELS)[number], (typeof CURRENCIES)[number]>;
 
-/** What buying a plan does now (owner decision, 29 Oct 2026: by plan level). */
+/** What buying a plan does now, by plan level (pricing v1.1): a renewal starts when the current term ends. */
 export const PLAN_CHANGE_KINDS = ['new', 'upgrade', 'renewal', 'blocked'] as const;
-export const PLAN_BLOCK_REASONS = ['downgrade', 'renewal_window', 'plan_unavailable'] as const;
+export const PLAN_BLOCK_REASONS = ['downgrade', 'renewal_window', 'renewal_waiting', 'plan_unavailable'] as const;
 /** After a refund the owner decides whether the plan that payment bought ends now (spec 9.3). */
 export const REFUND_CONSEQUENCES = ['end_plan', 'keep_plan'] as const;
 
@@ -52,8 +52,10 @@ export const startPaymentSchema = z
     channel: z.enum(PAYMENT_CHANNELS, { error: 'validation.paymentChannel' }),
     /** §9: no refunds once a plan is active, except duplicate or mistaken payments and failures on our side. */
     confirmRefundTerms: z.literal(true, { error: 'validation.confirmRefundTerms' }),
-    /** §3: an upgrade or renewal starts on approval, so unused days on the current plan are lost. */
+    /** An upgrade starts on approval, so the unused days of the current plan (and of a waiting renewal) are lost. */
     confirmLostDays: z.boolean().optional(),
+    /** The number of days the member was shown; refused if more would be lost by now. */
+    lostDaysShown: z.number().int().min(0).max(5000).optional(),
   })
   .strict();
 

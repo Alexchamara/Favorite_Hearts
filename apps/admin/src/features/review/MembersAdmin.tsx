@@ -225,7 +225,7 @@ function ProfilesCard({ detail, owner, refresh }: { detail: MemberDetail; owner:
                   p.hidden && 'hidden by reports',
                   p.openReports > 0 && `${p.openReports} open report${p.openReports === 1 ? '' : 's'}`,
                   `${p.photos} photo${p.photos === 1 ? '' : 's'}${p.hiddenPhotos ? ` (${p.hiddenPhotos} hidden)` : ''}`,
-                  owner && (p.plan ? `plan ${p.plan.planId} until ${p.plan.endsAt ? formatWhen(p.plan.endsAt) : '?'}` : 'no plan'),
+                  owner && (p.plan ? `plan ${p.plan.planId} until ${p.plan.endsAt ? formatWhen(p.plan.endsAt) : '?'}${p.plan.renewalEndsAt ? `, then renewed until ${formatWhen(p.plan.renewalEndsAt)}` : ''}` : 'no plan'),
                   p.status === 'suspended' && p.suspensionReason && `suspended: ${p.suspensionReason}${p.suspendedWithAccount ? ' (with the account)' : ''}`,
                 ]
                   .filter(Boolean)

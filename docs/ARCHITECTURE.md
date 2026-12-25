@@ -337,14 +337,17 @@ Server side (4a). The rules live in `drizzle/0009_payment_rules.sql`; the routes
   - The owner can also hold a payment for more (the member's next receipt puts it back in review), reject it (the
     reason is shown to the member), or refund it.
 - **Approval, exactly once.** In one transaction it locks the payment and the profile, re-checks the plan rules (time
-  may have passed), adds one grant or replacement that starts now, and queues the payer's email. A repeat with the
+  may have passed), adds one grant, replacement or renewal, and queues the payer's email. A repeat with the
   same statement line returns the first result. A statement line (compared without case or extra spaces) can be used
   by one payment only, and a unique index allows one grant per payment.
-- **Plan changes (owner decision, 29 Oct 2026).** A higher level is an upgrade and replaces the plan on approval; the
-  unused days are lost. The same level renews only in the last 7 days. A lower level is blocked while a plan is active.
-  Every new term starts at approval and lasts whole calendar months on the Sri Lanka clock.
-- **Renewal grace (owner decision).** After the end, access continues for up to 3 days while a receipt sent before the
-  end waits for review (in review or held). A rejection ends it at once.
+- **Plan changes (pricing v1.1, Dec 2026).** A higher level is an upgrade: it replaces the plan, and a renewal that waits,
+  on approval. The member first accepts the unused days and their value. The same level (both Premium plans share one)
+  renews in the last 7 days, and the new term starts when the current one ends; at most one renewal waits. A lower level
+  is blocked while a plan is active. Terms are exact days of 24 hours. `app.current_plan_term` answers which plan applies
+  now; never read the newest `entitlement_event` instead.
+- **Renewal grace (owner decision).** After the end, access continues for up to 72 hours while a *renewal* receipt sent
+  before the end waits for review (in review or held). Approved in that time, the new term counts from the old end. A
+  rejection ends access at once and the member sees the reason.
 - **Refunds and disputes (section 9).** Only for a duplicate payment, a mistaken payment or a failure on our side. The
   owner decides whether the plan that payment bought ends now. Disputes and suspensions use a manual revoke with a
   reason; the owner can also grant a plan without a payment, with a reason.

@@ -116,6 +116,7 @@ const RAISED: Record<string, Answer> = {
   promotion_not_live: [404, 'NOT_FOUND', 'api.staff.promotionNotLive'],
   plan_change_downgrade: [409, 'PLAN_DOWNGRADE', 'api.rule.downgrade'],
   plan_change_too_early: [409, 'RENEWAL_TOO_EARLY', 'api.rule.renewalTooEarly'],
+  plan_change_renewal_waiting: [409, 'RENEWAL_WAITING', 'api.rule.renewalWaiting'],
   plan_unavailable: [409, 'PLAN_UNAVAILABLE', 'api.rule.planUnavailable'],
   payment_lost_days_unconfirmed: [400, 'LOST_DAYS_UNCONFIRMED', 'api.rule.lostDays'],
   payment_price_unavailable: [409, 'PRICE_UNAVAILABLE', 'api.rule.noPriceForCountry'],

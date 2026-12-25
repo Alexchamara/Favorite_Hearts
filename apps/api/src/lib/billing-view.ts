@@ -9,6 +9,7 @@ import {
   type PaymentView,
   type PlanChange,
   type PlanView,
+  type WaitingRenewal,
 } from '@fh/shared';
 import { entitlementEvent, paymentChannelSetting, paymentProof, paymentSubmission, plan, priceVersion } from '../db/schema/billing.ts';
 import { isoDate, type Tx } from '../http.ts';
@@ -48,43 +49,58 @@ export async function planRows(tx: Tx, activeOnly: boolean): Promise<{ plans: Pl
   return { plans, prices };
 }
 
-export async function planChange(tx: Tx, profileId: string, planId: string): Promise<PlanChange> {
-  const [row] = rows<{ change: PlanChange }>(await tx.execute(sql`select app.plan_change(${profileId}, ${planId}) as change`));
-  const change = row!.change;
-  return { ...change, renewalOpensAt: change.renewalOpensAt === null ? null : isoDate(change.renewalOpensAt) };
+const changeView = (change: PlanChange): PlanChange => ({
+  ...change,
+  renewalOpensAt: isoDate(change.renewalOpensAt),
+  startsAt: isoDate(change.startsAt),
+});
+
+/** What buying the plan would do now; with `payment`, what approving that payment would do now (the owner's check). */
+export async function planChange(tx: Tx, profileId: string, planId: string, payment: string | null = null): Promise<PlanChange> {
+  const [row] = rows<{ change: PlanChange }>(
+    await tx.execute(sql`select app.plan_change(${profileId}, ${planId}, ${payment !== null}, ${payment}::uuid) as change`),
+  );
+  return changeView(row!.change);
 }
 
-/** The plan giving access now, including the up-to-3-day grace while a renewal receipt waits (section 3). */
-export async function currentPlan(tx: Tx, profileId: string): Promise<CurrentPlan | null> {
-  const [row] = rows<{
-    kind: string;
-    plan_id: string | null;
-    plan_name: string | null;
-    level: number | null;
-    starts_at: string | Date;
-    ends_at: string | Date;
-    active: boolean;
-    ended: boolean;
-    grace_ends_at: string | Date;
-  }>(
-    await tx.execute(sql`
-      select e.kind, e.plan_id, p.name as plan_name, p.level, e.starts_at, e.ends_at,
-        app.has_active_entitlement(${profileId}) as active, e.ends_at <= now() as ended,
-        e.ends_at + make_interval(days => app.setting_int('renewal_grace_days', 3)) as grace_ends_at
-      from entitlement_event e left join plan p on p.id = e.plan_id
-      where e.profile_id = ${profileId} order by e.seq desc limit 1`),
-  );
-  if (!row?.active) return null;
-  const endsAt = new Date(row.ends_at);
+type PlanState = {
+  active: boolean;
+  planId: string | null;
+  planName: string | null;
+  level: number | null;
+  startsAt: string;
+  endsAt: string;
+  inGrace: boolean;
+  graceEndsAt: string | null;
+  dailyCap: number | null;
+  monthlyCap: number | null;
+  /** Where the current 30-day block of the monthly limit starts. */
+  blockStart: string;
+  renewal: WaitingRenewal | null;
+};
+
+/**
+ * Which plan applies now (app.plan_state): the term in force, including the 72 hours a renewal receipt can add, and a
+ * renewal that waits. Not active: the plan that ran out last. Null: never had one, or it was ended early.
+ */
+export async function planState(tx: Tx, profileId: string): Promise<PlanState | null> {
+  const [row] = rows<{ state: PlanState | null }>(await tx.execute(sql`select app.plan_state(${profileId}) as state`));
+  const state = row?.state;
+  if (!state) return null;
   return {
-    planId: row.plan_id,
-    planName: row.plan_name,
-    level: row.level,
-    startsAt: isoDate(row.starts_at),
-    endsAt: endsAt.toISOString(),
-    inGrace: row.ended,
-    graceEndsAt: row.ended ? isoDate(row.grace_ends_at) : null,
+    ...state,
+    startsAt: isoDate(state.startsAt),
+    endsAt: isoDate(state.endsAt),
+    graceEndsAt: isoDate(state.graceEndsAt),
+    renewal: state.renewal && { ...state.renewal, startsAt: isoDate(state.renewal.startsAt), endsAt: isoDate(state.renewal.endsAt) },
   };
+}
+
+export async function currentPlan(tx: Tx, profileId: string): Promise<CurrentPlan | null> {
+  const state = await planState(tx, profileId);
+  if (!state?.active) return null;
+  const { planId, planName, level, startsAt, endsAt, inGrace, graceEndsAt, renewal } = state;
+  return { planId, planName, level, startsAt, endsAt, inGrace, graceEndsAt, renewal };
 }
 
 const OPEN = new Set<PaymentRow['status']>(['awaiting_proof', 'pending_review', 'held']);
@@ -115,6 +131,7 @@ export async function paymentViews(tx: Tx, payments: PaymentRow[]): Promise<Paym
     residenceCountry: p.declaredResidenceCountry,
     changeKind: p.changeKind,
     lostDays: p.lostDaysAck,
+    lostValues: p.lostValueAck ?? [],
     message: p.decisionNote,
     refundReason: p.refundReason,
     proofCount: counts.find((c) => c.paymentId === p.id)?.count ?? 0,

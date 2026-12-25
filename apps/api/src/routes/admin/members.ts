@@ -117,6 +117,7 @@ members.get('/:userId', async (c) => {
     open_reports: number;
     plan_id: string | null;
     plan_ends_at: string | Date | null;
+    renewal_ends_at: string | Date | null;
   }>(
     await db.execute(sql`
       select p.id, p.display_name, p.status::text as status, p.management::text as management,
@@ -125,10 +126,11 @@ members.get('/:userId', async (c) => {
              (select count(*)::int from photo ph where ph.profile_id = p.id) as photos,
              (select count(*)::int from photo ph where ph.profile_id = p.id and ph.moderation_status = 'hidden') as hidden_photos,
              (select count(*)::int from report r where r.target_profile_id = p.id and r.status = 'open') as open_reports,
-             e.plan_id, e.ends_at as plan_ends_at
+             e.plan_id, e.ends_at as plan_ends_at,
+             (select t.ends_at from app.plan_terms(p.id) t where t.starts_at > now() limit 1) as renewal_ends_at
       from profile p
-      left join lateral (select * from entitlement_event x where x.profile_id = p.id order by x.seq desc limit 1) e
-        on e.kind in ('grant', 'replace')
+      left join lateral (select t.* from app.plan_terms(p.id) t where t.starts_at <= now() order by t.starts_at desc, t.seq desc limit 1) e
+        on true
       where p.status <> 'deleted' and (p.candidate_user_id = ${person.id} or p.created_by_user_id = ${person.id}
              or exists (select 1 from profile_manager m where m.profile_id = p.id and m.manager_user_id = ${person.id} and m.revoked_at is null))
       order by p.created_at`),
@@ -192,7 +194,7 @@ members.get('/:userId', async (c) => {
       photos: p.photos,
       hiddenPhotos: p.hidden_photos,
       openReports: p.open_reports,
-      plan: isOwner(c) && p.plan_id ? { planId: p.plan_id, endsAt: isoDate(p.plan_ends_at) } : null,
+      plan: isOwner(c) && p.plan_id ? { planId: p.plan_id, endsAt: isoDate(p.plan_ends_at), renewalEndsAt: isoDate(p.renewal_ends_at) } : null,
     })),
     verification: cases.map((v) => ({
       id: v.id,

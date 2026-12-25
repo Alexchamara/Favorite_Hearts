@@ -10,6 +10,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   smallint,
@@ -30,6 +31,7 @@ import {
   PLAN_TIERS,
   REFUND_REASONS,
   RESIDENCE_BANDS,
+  type MoneyAmount,
 } from '@fh/shared';
 import { user } from './auth.ts';
 import { at, createdAt, updatedAt } from './columns.ts';
@@ -56,7 +58,7 @@ export const plan = pgTable(
     tier: planTier('tier').notNull(),
     /**
      * Owner decision (29 Oct 2026): a higher level is an upgrade (starts on approval), the same level
-     * renews only in the last 7 days, and a lower level is blocked while a plan is active.
+     * renews in the last 7 days and starts when the current term ends, and a lower level is blocked while a plan is active.
      */
     level: smallint('level').notNull(),
     sortOrder: smallint('sort_order').notNull().default(0),
@@ -147,13 +149,15 @@ export const paymentSubmission = pgTable(
     includedBoosts: smallint('included_boosts').notNull().default(0),
     /** new | upgrade | renewal, when the payment was started; approval checks again. */
     changeKind: text('change_kind'),
-    /** §3: days the member confirmed losing on the current plan (upgrade or early renewal). */
+    /** Days the member confirmed losing by upgrading: the current plan's and a waiting renewal's. */
     lostDaysAck: smallint('lost_days_ack'),
+    /** Their value as shown then: price paid × time left ÷ term, per currency (pricing v1.1). */
+    lostValueAck: jsonb('lost_value_ack').$type<MoneyAmount[]>(),
     /** §9: the refund terms version the member confirmed. */
     refundTermsVersion: text('refund_terms_version'),
     /** Latest receipt (every receipt is kept in payment_proof). */
     proofKey: text('proof_key'),
-    /** First receipt: a renewal sent before the plan ended keeps access for up to 3 days (§3). */
+    /** First receipt: a renewal's receipt sent before the plan ended keeps access for up to 72 hours. */
     proofSubmittedAt: at('proof_submitted_at'),
     status: paymentStatus('status').notNull().default('awaiting_proof'),
     /** The matched statement line (bank, Wise or PayPal transaction): usable once across all payments. */
@@ -226,8 +230,9 @@ export const paymentChannelSetting = pgTable(
 );
 
 /**
- * Append-only plan history per profile (spec 12.1). The latest event (highest seq) decides
- * whether a profile has an active plan; one grant per approved payment.
+ * Append-only plan history per profile (spec 12.1). app.plan_terms reads it (pricing v1.1): a grant or replacement starts
+ * afresh, a renewal adds a term after the current one, a refund removes the term its payment bought, and a revoke or
+ * forfeit ends everything. app.current_plan_term says which term applies now. One term per approved payment.
  */
 export const entitlementEvent = pgTable(
   'entitlement_event',
@@ -247,6 +252,8 @@ export const entitlementEvent = pgTable(
     /** As bought: null means no limit (every plan started before pricing v1.1). */
     shortlistLimit: smallint('shortlist_limit'),
     includedBoosts: smallint('included_boosts').notNull().default(0),
+    /** The same term with new dates (a suspension was lifted, or the term before it was refunded). */
+    moved: boolean('moved').notNull().default(false),
     actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
     reason: text('reason'),
     createdAt: createdAt(),
@@ -255,10 +262,10 @@ export const entitlementEvent = pgTable(
     index('entitlement_event_profile_idx').on(t.profileId, t.seq),
     uniqueIndex('entitlement_event_one_grant_per_payment_idx')
       .on(t.paymentSubmissionId)
-      .where(sql`${t.kind} in ('grant', 'replace')`),
+      .where(sql`${t.startsAt} is not null and not ${t.moved}`),
     check(
       'entitlement_event_grant_period',
-      sql`${t.kind} not in ('grant', 'replace') or (${t.planId} is not null and ${t.startsAt} is not null and ${t.endsAt} > ${t.startsAt})`,
+      sql`${t.kind} in ('forfeit', 'refund', 'revoke') or (${t.planId} is not null and ${t.startsAt} is not null and ${t.endsAt} > ${t.startsAt})`,
     ),
   ],
 );

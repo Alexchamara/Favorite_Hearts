@@ -7,7 +7,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { REFUND_CONSEQUENCES, REFUND_REASONS, type OwnerPaymentDetail, type OwnerPaymentItem, type ResidenceFlag } from '@fh/shared';
+import { REFUND_CONSEQUENCES, REFUND_REASONS, type MoneyAmount, type OwnerPaymentDetail, type OwnerPaymentItem, type PlanChange, type ResidenceFlag } from '@fh/shared';
 import { Confirm } from '@/components/confirm';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '@/components/form/fields';
 import { ArrowUpRight } from 'lucide-react';
@@ -64,10 +64,29 @@ const refundEffects = {
   ownership: 'The profile stays with its candidate.',
 };
 
-function approvedText(item: OwnerPaymentItem, endsAt: string): string {
+/** Days and their value, as in "40 unused days (worth LKR 2,217)". */
+function lostText(days: number, values: MoneyAmount[]): string {
+  const worth = values.map((v) => formatMoney(v.amountMinor, v.currency)).join(' + ');
+  return `${days} unused day${days === 1 ? '' : 's'}${worth ? ` (worth ${worth})` : ''}`;
+}
+
+/** What approving this plan payment does now. */
+function changeEffect({ kind, startsAt, lostDays, lostValues }: PlanChange): string {
+  if (kind === 'renewal' && startsAt) {
+    return new Date(startsAt) > new Date()
+      ? `A renewal: the new term starts on ${formatWhen(startsAt)}, when the current one ends. Nothing is lost.`
+      : `A renewal sent in time: the new term counts from ${formatWhen(startsAt)}, when the old one ended.`;
+  }
+  if (kind === 'upgrade') return `An upgrade: it replaces the current plan, and a renewal that waits, now. The member loses ${lostText(lostDays, lostValues)}.`;
+  return 'The plan starts now.';
+}
+
+function approvedText(item: OwnerPaymentItem, endsAt: string, startsAt: string): string {
   if (item.product === 'boost') return `Approved. The Boost runs until ${formatWhen(endsAt)}.`;
   if (item.product === 'ownership') return 'Approved. The candidate now runs the profile.';
-  return `Approved. The plan runs until ${formatWhen(endsAt)}.`;
+  return new Date(startsAt) > new Date()
+    ? `Approved. The renewal waits: it runs from ${formatWhen(startsAt)} to ${formatWhen(endsAt)}.`
+    : `Approved. The plan runs until ${formatWhen(endsAt)}.`;
 }
 
 /** A payment started before pricing v1.1 was quoted in months and still runs calendar months. */
@@ -223,7 +242,7 @@ function PaymentDetail({ id }: { id: string }) {
           {item.product === 'plan' ? (
             <Row label="Plan">
               {item.plan.name ?? item.plan.id} ({quotedTerm(item.plan)}, level {item.plan.level ?? '?'})
-              {item.changeKind && item.changeKind !== 'new' && `: ${item.changeKind}${item.lostDays ? `, the member accepted losing ${item.lostDays} days` : ''}`}
+              {item.changeKind && item.changeKind !== 'new' && `: ${item.changeKind}${item.lostDays ? `, the member accepted losing ${lostText(item.lostDays, item.lostValues)}` : ''}`}
             </Row>
           ) : (
             <Row label="Buys">
@@ -271,7 +290,7 @@ function PaymentDetail({ id }: { id: string }) {
                 ? 'The profile now has a higher plan, so this would be a downgrade. Reject or refund it instead.'
                 : item.changeNow.reason === 'plan_unavailable'
                   ? 'The plan this payment is for no longer exists. Reject or refund it instead.'
-                  : 'The profile’s current plan is not in its last 7 days, so this renewal would be too early. Reject or refund it.'}
+                  : 'An approved renewal already waits for this profile, and only one can wait. Refund this payment, or hold it until the waiting term starts.'}
             </Notice>
           </div>
         )}
@@ -377,9 +396,9 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
   const [settlement, setSettlement] = useState('');
   const [found, setFound] = useState(false);
   const approve = useMutation({
-    mutationFn: () => post<{ status: string; endsAt: string }>(`/owner/payments/${item.id}/approve`, { settlementRef: settlement }),
+    mutationFn: () => post<{ status: string; startsAt: string; endsAt: string }>(`/owner/payments/${item.id}/approve`, { settlementRef: settlement }),
     onSuccess: async (result) => {
-      toast.success(result.status === 'already_approved' ? 'It was already approved; nothing changed.' : approvedText(item, result.endsAt));
+      toast.success(result.status === 'already_approved' ? 'It was already approved; nothing changed.' : approvedText(item, result.endsAt, result.startsAt));
       await refresh();
     },
   });
@@ -409,10 +428,13 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
         />
         {item.changeNow && item.changeNow.kind !== 'blocked' && (
           <p className="text-sm text-muted-foreground">
-            {item.changeNow.kind === 'new'
-              ? 'The plan starts now.'
-              : `This ${item.changeNow.kind} replaces the current plan now${item.changeNow.lostDays ? `; ${item.changeNow.lostDays} days of it are lost` : ''}.`}
+            {changeEffect(item.changeNow)}
           </p>
+        )}
+        {item.changeNow && item.changeNow.lostDays > (item.lostDays ?? 0) && (
+          <Notice tone="warning" title="More is lost than the member accepted">
+            They accepted losing {item.lostDays ? lostText(item.lostDays, item.lostValues) : 'nothing'}. Ask them before you approve.
+          </Notice>
         )}
         {item.product !== 'plan' && (
           <p className="text-sm text-muted-foreground">
@@ -422,7 +444,7 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
           </p>
         )}
         <Button type="submit" className="h-11 self-start" disabled={blocked || !found || settlement.trim().length < 3 || approve.isPending}>
-          {approve.isPending ? 'Approving…' : approveLabels[item.product]}
+          {approve.isPending ? 'Approving…' : item.changeNow?.kind === 'renewal' ? 'Approve the renewal' : approveLabels[item.product]}
         </Button>
       </form>
     </Card>
@@ -496,17 +518,31 @@ function RefundForm({ item }: { item: OwnerPaymentDetail }) {
   const [message, setMessage] = useState('');
   const refund = useMutation({
     mutationFn: () =>
-      post<{ planEnded: boolean }>(`/owner/payments/${item.id}/refund`, {
+      post<{ planEnded: boolean; renewalRemoved: boolean; renewalEndsAt: string | null }>(`/owner/payments/${item.id}/refund`, {
         reason,
         consequence,
         ...(approved ? {} : { settlementRef: settlement }),
         ...(message.trim() ? { message } : {}),
       }),
     onSuccess: async (result) => {
-      toast.success(result.planEnded ? 'Refund recorded and the plan ended.' : 'Refund recorded.');
+      toast.success(
+        result.renewalRemoved
+          ? 'Refund recorded and the renewal removed. The current plan stays.'
+          : result.renewalEndsAt
+            ? `Refund recorded and the plan ended. The renewal that waited started now, until ${formatWhen(result.renewalEndsAt)}.`
+            : result.planEnded
+              ? 'Refund recorded and the plan ended.'
+              : 'Refund recorded.',
+      );
       await refresh();
     },
   });
+  // A renewal that has not started is only removed; anything else ends, and a renewal behind it starts now.
+  const term = item.entitlements.find((e) => e.startsAt);
+  const endEffect =
+    term?.startsAt && new Date(term.startsAt) > new Date()
+      ? 'The renewal this payment bought is removed. The current plan stays.'
+      : 'The plan this payment bought ends now. A renewal that waits behind it starts now, for its full length.';
   const ready = reason !== '' && consequence !== '' && (approved || settlement.trim().length >= 3);
   return (
     <Card>
@@ -556,7 +592,7 @@ function RefundForm({ item }: { item: OwnerPaymentDetail }) {
           }
         >
           <p>A refunded payment is closed and cannot be approved again.</p>
-          {consequence === 'end_plan' && <p>The plan this payment bought ends now.</p>}
+          {consequence === 'end_plan' && <p>{endEffect}</p>}
           {approved && item.product !== 'plan' && <p>{refundEffects[item.product]}</p>}
         </Confirm>
       </div>
@@ -662,6 +698,7 @@ function productLabel(item: Pick<OwnerPaymentItem, 'product' | 'plan' | 'duratio
 const eventLabels: Record<string, string> = {
   grant: 'Plan started',
   replace: 'Plan replaced',
+  renewal: 'Renewal added',
   forfeit: 'Ended (engaged or married)',
   refund: 'Ended by refund',
   revoke: 'Ended by the owner',
@@ -670,6 +707,8 @@ const eventLabels: Record<string, string> = {
 /** Reasons the system records in words; the owner's own reasons are shown as written. */
 const reasonLabels: Record<string, string> = {
   payment_approved: 'payment approved',
+  suspension_lifted: 'suspension lifted, time given back',
+  renewal_brought_forward: 'the term before it was refunded',
   engaged_or_married: 'marked engaged or married',
   ...Object.fromEntries(Object.entries(refundReasonLabels).map(([key, label]) => [key, `refund: ${label.toLowerCase()}`])),
 };
@@ -704,6 +743,8 @@ function ProfilePlan({ profileId }: { profileId: string }) {
         {current
           ? `${current.planName ?? 'A plan'} until ${formatWhen(current.endsAt)}${current.inGrace ? ' (renewal grace)' : ''}.`
           : 'No active plan.'}
+        {current?.renewal &&
+          ` Renewal waiting: ${current.renewal.planName ?? 'a plan'} from ${formatWhen(current.renewal.startsAt)} to ${formatWhen(current.renewal.endsAt)}.`}
       </p>
       {entitlements.length > 0 && (
         <ul className="flex flex-col gap-1">
@@ -711,6 +752,7 @@ function ProfilePlan({ profileId }: { profileId: string }) {
             <li key={event.id}>
               {formatWhen(event.createdAt)}: {eventLabels[event.kind] ?? event.kind}
               {event.planId && ` · ${event.planId}`}
+              {event.kind === 'renewal' && event.startsAt && ` · from ${formatWhen(event.startsAt)}`}
               {event.endsAt && ` · until ${formatWhen(event.endsAt)}`}
               {event.reason && ` · ${reasonLabels[event.reason] ?? event.reason}`}
             </li>
@@ -734,6 +776,11 @@ function ProfilePlan({ profileId }: { profileId: string }) {
           onChange={(value) => setDays(value.replace(/\D/g, '').slice(0, 3))}
         />
       </div>
+      {current && planId && (
+        <p className="text-muted-foreground">
+          A granted plan starts now and replaces the current one{current.renewal && ', and the paid renewal that waits'}.
+        </p>
+      )}
       <div className="flex flex-wrap gap-3">
         <Button
           variant="outline"
@@ -755,7 +802,7 @@ function ProfilePlan({ profileId }: { profileId: string }) {
               </Button>
             }
           >
-            <p>For example a disputed payment or a suspension. The remaining time is lost, and the member loses contact details at once.</p>
+            <p>For example a disputed payment or a suspension. The remaining time is lost, with any renewal that waits, and the member loses contact details at once.</p>
           </Confirm>
         )}
       </div>

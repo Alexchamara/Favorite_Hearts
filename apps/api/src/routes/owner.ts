@@ -48,7 +48,7 @@ import { profile } from '../db/schema/members.ts';
 import { auditEvent, operationsFlag } from '../db/schema/operations.ts';
 import { fail, isoDate, parse, readJson, withActor, type AppEnv, type Tx } from '../http.ts';
 import { audit } from '../lib/audit.ts';
-import { currentPlan, entitlementHistory, planRows, planView } from '../lib/billing-view.ts';
+import { currentPlan, entitlementHistory, planChange, planRows, planView } from '../lib/billing-view.ts';
 import { rows } from '../lib/profile-view.ts';
 import { requireStaff } from '../middleware/session.ts';
 
@@ -289,10 +289,7 @@ owner.get('/payments/:id', async (c) => {
     // Plans only: a Boost and the ownership fee have no plan to compare, and their approval makes its own checks.
     let changeNow: PlanChange | null = null;
     if (item.product === 'plan' && item.profile.id && ['awaiting_proof', 'pending_review', 'held'].includes(item.status)) {
-      const [row] = rows<{ change: PlanChange }>(
-        await tx.execute(sql`select app.plan_change(${item.profile.id}, ${item.plan.id}, true) as change`),
-      );
-      changeNow = { ...row!.change, renewalOpensAt: isoDate(row!.change.renewalOpensAt) };
+      changeNow = await planChange(tx, item.profile.id, item.plan.id!, id);
     }
     const history = await tx
       .select({ action: auditEvent.action, actorRole: auditEvent.actorRole, reason: auditEvent.reason, createdAt: auditEvent.createdAt })
@@ -344,7 +341,7 @@ owner.post('/payments/:id/approve', async (c) => {
         action: 'payment.approved',
         entityType: 'payment_submission',
         entityId: id,
-        metadata: { settlementRef: input.settlementRef, entitlementId: outcome.entitlementId, kind: outcome.kind, endsAt: outcome.endsAt, lostDays: outcome.lostDays },
+        metadata: { settlementRef: input.settlementRef, entitlementId: outcome.entitlementId, kind: outcome.kind, startsAt: outcome.startsAt, endsAt: outcome.endsAt, lostDays: outcome.lostDays, lostValues: outcome.lostValues },
       });
     }
     return { ...outcome, startsAt: isoDate(outcome.startsAt), endsAt: isoDate(outcome.endsAt) };
@@ -379,20 +376,21 @@ owner.post('/payments/:id/refund', async (c) => {
   const id = idParam(c.req.param('id'));
   const input = parse(refundPaymentSchema, await readJson(c));
   const item = await withActor(c, async (tx) => {
-    const [row] = rows<{ result: { planEnded: boolean } }>(
+    const [row] = rows<{ result: { planEnded: boolean; renewalRemoved: boolean; renewalEndsAt: string | null } }>(
       await tx.execute(sql`
         select app.refund_payment(${id}, ${input.reason}::refund_reason, ${input.consequence === 'end_plan'},
           ${input.settlementRef ?? null}, ${input.message ?? null}, ${input.ownerNote ?? null}) as result`),
     );
-    const ended = row!.result.planEnded;
+    const { planEnded, renewalRemoved } = row!.result;
+    const renewalEndsAt = isoDate(row!.result.renewalEndsAt);
     await audit(c, tx, {
       action: 'payment.refunded',
       entityType: 'payment_submission',
       entityId: id,
       reason: input.reason,
-      metadata: { consequence: input.consequence, planEnded: ended },
+      metadata: { consequence: input.consequence, planEnded, renewalRemoved, renewalEndsAt },
     });
-    return { ...(await onePayment(tx, id)), planEnded: ended };
+    return { ...(await onePayment(tx, id)), planEnded, renewalRemoved, renewalEndsAt };
   });
   return c.json(item);
 });

@@ -104,6 +104,10 @@ describe('suspension (decision A5): the member stops, connections stay, plan tim
     ok(await owner.post(`/api/admin/owner/profiles/${ravi.profileId}/plan/grant`, { planId: 'starter_1m', days: 30, reason: 'Test plan' }), 201);
     const sent = ok(await kumari.client.post(`/api/v1/profiles/${kumari.profileId}/interests`, { receiverProfileId: ravi.profileId, confirmSharing: true }), 201);
     ok(await ravi.client.post(`/api/v1/interests/${sent.id}/accept`));
+    // The plan started ten days ago, before the suspension below.
+    await t.db.execute(sql`alter table entitlement_event disable trigger entitlement_event_append_only`);
+    await t.db.execute(sql`update entitlement_event set starts_at = starts_at - interval '10 days', ends_at = ends_at - interval '10 days' where profile_id = ${kumari.profileId}`);
+    await t.db.execute(sql`alter table entitlement_event enable trigger entitlement_event_append_only`);
     const endsBefore = (await latestPlanEnd(kumari.profileId))!.endsAt!;
 
     rejected(await reviewer.post(`/members/${kumari.userId}/suspend`, { reason: 'x' }), 400, 'VALIDATION');

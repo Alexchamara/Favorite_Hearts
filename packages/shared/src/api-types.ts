@@ -374,10 +374,12 @@ export type PlanUsage = {
   active: boolean;
   planId: string | null;
   planName: string | null;
+  /** When the term in force ends. Not active: the plan that ran out last, and when it ended. */
   endsAt: ApiDate | null;
-  /** The plan has ended but a renewal receipt sent in time is waiting for review (up to 3 days). */
+  /** The plan has ended but a renewal receipt sent before that is waiting for review (up to 72 hours). */
   inGrace: boolean;
   graceEndsAt: ApiDate | null;
+  renewal: WaitingRenewal | null;
   daily: { used: number; cap: number } | null;
   monthly: { used: number; cap: number } | null;
 };
@@ -423,13 +425,26 @@ export type PlanView = {
   prices: PlanPrice[];
 };
 
-/** What buying the plan would do now: upgrades and renewals start on approval, so remaining days are lost. */
+/** Money per currency, in minor units. */
+export type MoneyAmount = { currency: Currency; amountMinor: number };
+
+/**
+ * What buying the plan would do now (pricing v1.1). An upgrade starts on approval, so the unused days of the current plan
+ * and of a waiting renewal are lost; a renewal starts when the current term ends, so nothing is lost.
+ */
 export type PlanChange = {
   kind: (typeof PLAN_CHANGE_KINDS)[number];
   reason: (typeof PLAN_BLOCK_REASONS)[number] | null;
   lostDays: number;
+  /** Price paid × time left ÷ term. Empty when the time was granted without a payment. */
+  lostValues: MoneyAmount[];
   renewalOpensAt: ApiDate | null;
+  /** When a renewal's term starts; null: on approval. */
+  startsAt: ApiDate | null;
 };
+
+/** A renewal already paid for and approved, waiting for the current term to end. At most one waits. */
+export type WaitingRenewal = { planId: string | null; planName: string | null; startsAt: ApiDate; endsAt: ApiDate };
 
 export type PlanOption = PlanView & { change: PlanChange };
 
@@ -441,6 +456,7 @@ export type CurrentPlan = {
   endsAt: ApiDate;
   inGrace: boolean;
   graceEndsAt: ApiDate | null;
+  renewal: WaitingRenewal | null;
 };
 
 /** A member's own payment. `instructions` (the owner's account details) only while it is still open. */
@@ -462,7 +478,9 @@ export type PaymentView = {
   channel: PaymentChannel;
   residenceCountry: string | null;
   changeKind: string | null;
+  /** What the member confirmed losing when the payment was started. */
   lostDays: number | null;
+  lostValues: MoneyAmount[];
   /** The owner's message: why it was rejected, or what is needed. */
   message: string | null;
   refundReason: (typeof REFUND_REASONS)[number] | null;
@@ -585,7 +603,9 @@ export type OwnerPaymentItem = {
   residenceCountry: string | null;
   residenceFlags: ResidenceFlag[];
   changeKind: string | null;
+  /** What the member confirmed losing when the payment was started. */
   lostDays: number | null;
+  lostValues: MoneyAmount[];
   proofCount: number;
   settlementRef: string | null;
   message: string | null;
@@ -619,10 +639,11 @@ export type ApprovalResult = {
   /** A plan's grant; a Boost has `promotionId` instead (owner, 2 Dec 2026). */
   entitlementId?: string;
   promotionId?: string;
-  kind?: 'grant' | 'replace';
+  kind?: 'grant' | 'replace' | 'renewal';
   startsAt: ApiDate;
   endsAt: ApiDate;
   lostDays?: number;
+  lostValues?: MoneyAmount[];
 };
 
 export type OwnerProfilePlan = {

@@ -211,12 +211,13 @@ const sandboxApp = new Hono();
  * workspace (the owner first enters the payment details; none are pre-filled). Not reachable through the member app.
  */
 sandboxApp.post('/sandbox/plans', async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as { profileId?: string; planId?: string };
+  const body = (await c.req.json().catch(() => ({}))) as { profileId?: string; planId?: string; endsInMinutes?: number };
   const planId = body.planId ?? 'starter_1m';
   if (!body.profileId || !PLAN_IDS.includes(planId)) {
     return c.json({ message: `Send {"profileId": "...", "planId": one of ${PLAN_IDS.join(', ')}}.` }, 400);
   }
-  const endsAt = days(planId === 'starter_1m' ? 30 : planId === 'premium_3m' ? 90 : 180);
+  // endsInMinutes: to see a plan run out (and the 72 hours a renewal receipt adds) without waiting for days.
+  const endsAt = body.endsInMinutes ? new Date(Date.now() + body.endsInMinutes * 60_000) : days(planId === 'starter_1m' ? 30 : planId === 'premium_3m' ? 90 : 180);
   await db.insert(schema.entitlementEvent).values({ profileId: body.profileId, kind: 'grant', planId, startsAt: new Date(), endsAt, shortlistLimit: shortlistLimitOf(planId) });
   return c.json({ granted: planId, endsAt });
 });

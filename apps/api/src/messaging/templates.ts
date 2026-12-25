@@ -119,6 +119,9 @@ export function notificationEmail(
     notice(language, say(subject, subjectVars), lines, appUrl);
   switch (template) {
     case 'payment_approved':
+      if (payload.waiting === true) {
+        return send('email.renewalApproved.subject', [say('email.renewalApproved.matched', { startsAt: when(payload.startsAt) }), say('email.renewalApproved.until')]);
+      }
       return send('email.paymentApproved.subject', [say('email.paymentApproved.matched'), say('email.paymentApproved.unlocked')]);
     case 'boost_approved':
       return send('email.boostApproved.subject', [say('email.boostApproved.body')]);
@@ -146,7 +149,14 @@ export function notificationEmail(
     case 'payment_refunded':
       return send('email.paymentRefunded.subject', [
         say('email.paymentRefunded.refunded'),
-        say(payload.planEnded === true ? 'email.paymentRefunded.planEnded' : 'email.paymentRefunded.planStays'),
+        say(
+          payload.renewalRemoved === true
+            ? 'email.paymentRefunded.renewalRemoved'
+            : payload.planEnded === true
+              ? 'email.paymentRefunded.planEnded'
+              : 'email.paymentRefunded.planStays',
+        ),
+        ...(payload.renewalEndsAt ? [say('email.paymentRefunded.renewalStarts', { endsAt: when(payload.renewalEndsAt) })] : []),
       ]);
     case 'plan_expiring':
       return send(

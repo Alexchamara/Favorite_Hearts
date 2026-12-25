@@ -309,6 +309,20 @@
       "when": 1798171576744,
       "tag": "0043_pricing_catalogue_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798173134070,
+      "tag": "0044_plan_renewals",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798173134645,
+      "tag": "0045_plan_renewal_rules",
+      "breakpoints": true
     }
   ]
 }

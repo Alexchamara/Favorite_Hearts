@@ -573,8 +573,9 @@ describe('staff (sections 9, 10)', () => {
     scenario(async (as) => {
       const approve = (id: string, settlement: string) =>
         as(olga, (tx) => call<{ status: string }>(tx, sql`select app.approve_payment(${id}, ${settlement}, null) as result`));
-      // Approval checks the plan rules again: Alice still has 29 days of Starter, too early to renew it.
-      await denied(approve(payA, 'BOC 2026-10-28 001'), /plan_change_too_early/);
+      // Approval checks the plan rules again: Alice has a higher plan by now, so Starter would be a downgrade.
+      await as(olga, (tx) => tx.execute(sql`select app.grant_plan(${P.A}, 'premium_3m', null, 'A gift for this test')`));
+      await denied(approve(payA, 'BOC 2026-10-28 001'), /plan_change_downgrade/);
       await as(olga, (tx) => tx.execute(sql`select app.revoke_plan(${P.A}, 'Ended for this test')`));
       assert.equal((await approve(payA, 'BOC 2026-10-28 001')).status, 'approved');
       // A repeat (double click, retry) changes nothing; the statement line is compared without case or spaces.

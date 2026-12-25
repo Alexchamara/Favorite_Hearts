@@ -171,6 +171,11 @@ profileBilling.post('/:id/payments', async (c) => {
   const input = parse(startPaymentSchema, await readJson(c));
   const payment = await withActor(c, async (tx) => {
     await operatedProfile(tx, id);
+    // A page left open can show fewer days than an upgrade would lose by now (a renewal was approved since).
+    if (input.confirmLostDays && input.lostDaysShown !== undefined) {
+      const change = await planChange(tx, id, input.planId);
+      if (change.lostDays > input.lostDaysShown) fail(409, 'LOST_DAYS_CHANGED', 'api.rule.lostDaysChanged');
+    }
     const [row] = rows<{ id: string }>(
       await tx.execute(sql`
         select app.start_payment(${id}, ${input.planId}, ${input.residenceCountry}, ${input.channel}::payment_channel,
