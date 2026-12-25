@@ -286,8 +286,9 @@ owner.get('/payments/:id', async (c) => {
       .from(paymentProof)
       .where(eq(paymentProof.paymentId, id))
       .orderBy(paymentProof.uploadedAt);
+    // Plans only: a Boost and the ownership fee have no plan to compare, and their approval makes its own checks.
     let changeNow: PlanChange | null = null;
-    if (item.profile.id && ['awaiting_proof', 'pending_review', 'held'].includes(item.status)) {
+    if (item.product === 'plan' && item.profile.id && ['awaiting_proof', 'pending_review', 'held'].includes(item.status)) {
       const [row] = rows<{ change: PlanChange }>(
         await tx.execute(sql`select app.plan_change(${item.profile.id}, ${item.plan.id}, true) as change`),
       );

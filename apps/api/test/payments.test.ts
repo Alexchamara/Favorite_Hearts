@@ -682,6 +682,8 @@ describe('takeover keeps the paid plan (section 5)', () => {
     const fee = ok(await candidate.post(`/api/v1/profiles/${created.id}/ownership-payments`, ownershipBody), 201);
     assert.deepEqual([fee.product, fee.amountMinor], ['ownership', 150000]);
     ok(await uploadReceipt(own, fee.id), 201);
+    const feeDetail = ok(await owner.get(`/api/admin/owner/payments/${fee.id}`));
+    assert.deepEqual([feeDetail.product, feeDetail.status, feeDetail.changeNow], ['ownership', 'pending_review', null], 'the plan rules do not block it');
     assert.equal(ok(await approve(fee.id, 'BOC OWNER-1')).status, 'approved');
     assert.equal(ok(await approve(fee.id, 'BOC OWNER-1')).status, 'already_approved', 'a second click changes nothing');
     const mine = ok(await candidate.get(`/api/v1/profiles/${created.id}`));
@@ -854,6 +856,11 @@ describe('Boost and Featured (owner, 2 Dec 2026)', () => {
     assert.deepEqual([overview.openPayment.id, overview.boost.openPayment.id], [plan.id, payment.id]);
 
     ok(await uploadReceipt(m, payment.id), 201);
+    // The owner's payment screen: the plan rules speak about the plan payment only, so they cannot block a Boost.
+    const boostDetail = ok(await owner.get(`/api/admin/owner/payments/${payment.id}`));
+    assert.deepEqual([boostDetail.product, boostDetail.status, boostDetail.changeNow], ['boost', 'pending_review', null]);
+    const planDetail = ok(await owner.get(`/api/admin/owner/payments/${plan.id}`));
+    assert.deepEqual([planDetail.product, planDetail.changeNow.kind], ['plan', 'new']);
     const approved = ok(await approve(payment.id, 'BOC BOOST-1'));
     assert.equal(approved.status, 'approved');
     assert.equal(new Date(approved.endsAt).getTime() - new Date(approved.startsAt).getTime(), 24 * 3_600_000);

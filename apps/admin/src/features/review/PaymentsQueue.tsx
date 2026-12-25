@@ -52,6 +52,24 @@ const consequenceLabels: Record<(typeof REFUND_CONSEQUENCES)[number], string> = 
   keep_plan: 'Keep the plan',
 };
 
+const approveLabels: Record<OwnerPaymentItem['product'], string> = {
+  plan: 'Approve and start the plan',
+  boost: 'Approve and start the Boost',
+  ownership: 'Approve and hand over the profile',
+};
+
+/** What a refund does to something that is not a plan; the owner has no choice to make. */
+const refundEffects = {
+  boost: 'If this Boost is still running, it stops now.',
+  ownership: 'The profile stays with its candidate.',
+};
+
+function approvedText(item: OwnerPaymentItem, endsAt: string): string {
+  if (item.product === 'boost') return `Approved. The Boost runs until ${formatWhen(endsAt)}.`;
+  if (item.product === 'ownership') return 'Approved. The candidate now runs the profile.';
+  return `Approved. The plan runs until ${formatWhen(endsAt)}.`;
+}
+
 function flagText(flag: ResidenceFlag, item: OwnerPaymentItem): string {
   switch (flag) {
     case 'profile_country_differs':
@@ -247,7 +265,9 @@ function PaymentDetail({ id }: { id: string }) {
             <Notice tone="error" title="This payment cannot be approved now">
               {item.changeNow.reason === 'downgrade'
                 ? 'The profile now has a higher plan, so this would be a downgrade. Reject or refund it instead.'
-                : 'The profile’s current plan is not in its last 7 days, so this renewal would be too early. Reject or refund it.'}
+                : item.changeNow.reason === 'plan_unavailable'
+                  ? 'The plan this payment is for no longer exists. Reject or refund it instead.'
+                  : 'The profile’s current plan is not in its last 7 days, so this renewal would be too early. Reject or refund it.'}
             </Notice>
           </div>
         )}
@@ -355,7 +375,7 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
   const approve = useMutation({
     mutationFn: () => post<{ status: string; endsAt: string }>(`/owner/payments/${item.id}/approve`, { settlementRef: settlement }),
     onSuccess: async (result) => {
-      toast.success(result.status === 'already_approved' ? 'It was already approved; nothing changed.' : `Approved. The plan runs until ${formatWhen(result.endsAt)}.`);
+      toast.success(result.status === 'already_approved' ? 'It was already approved; nothing changed.' : approvedText(item, result.endsAt));
       await refresh();
     },
   });
@@ -390,8 +410,15 @@ function ApproveForm({ item }: { item: OwnerPaymentDetail }) {
               : `This ${item.changeNow.kind} replaces the current plan now${item.changeNow.lostDays ? `; ${item.changeNow.lostDays} days of it are lost` : ''}.`}
           </p>
         )}
+        {item.product !== 'plan' && (
+          <p className="text-sm text-muted-foreground">
+            {item.product === 'boost'
+              ? `The Boost starts now and runs for ${item.durationHours ?? '?'} hours.`
+              : 'The profile passes to its candidate now and keeps its plan time. It stays hidden until they publish it.'}
+          </p>
+        )}
         <Button type="submit" className="h-11 self-start" disabled={blocked || !found || settlement.trim().length < 3 || approve.isPending}>
-          {approve.isPending ? 'Approving…' : 'Approve and start the plan'}
+          {approve.isPending ? 'Approving…' : approveLabels[item.product]}
         </Button>
       </form>
     </Card>
@@ -446,7 +473,7 @@ function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
               </Button>
             }
           >
-            <p>The payment closes and the member sees your reason. Any renewal grace it gave ends now.</p>
+            <p>The payment closes and the member sees your reason.{item.product === 'plan' && ' Any renewal grace it gave ends now.'}</p>
             <p>If you received the money and must return it, refund it instead.</p>
           </Confirm>
         </div>
@@ -457,8 +484,10 @@ function HoldOrReject({ item }: { item: OwnerPaymentDetail }) {
 
 function RefundForm({ item }: { item: OwnerPaymentDetail }) {
   const approved = item.status === 'approved';
+  // Only a plan leaves the owner a choice: a refunded Boost always stops, and a profile that changed hands stays put.
+  const choosesPlan = approved && item.product === 'plan';
   const [reason, setReason] = useState<RefundReason | ''>('');
-  const [consequence, setConsequence] = useState<(typeof REFUND_CONSEQUENCES)[number] | ''>(approved ? '' : 'keep_plan');
+  const [consequence, setConsequence] = useState<(typeof REFUND_CONSEQUENCES)[number] | ''>(choosesPlan ? '' : 'keep_plan');
   const [settlement, setSettlement] = useState('');
   const [message, setMessage] = useState('');
   const refund = useMutation({
@@ -490,14 +519,18 @@ function RefundForm({ item }: { item: OwnerPaymentDetail }) {
           onChange={setReason}
           options={REFUND_REASONS.map((value) => ({ value, label: refundReasonLabels[value] }))}
         />
-        {approved ? (
+        {choosesPlan && (
           <SelectField
             label="The plan this payment bought"
             value={consequence}
             onChange={setConsequence}
             options={REFUND_CONSEQUENCES.map((value) => ({ value, label: consequenceLabels[value] }))}
           />
-        ) : (
+        )}
+        {approved && item.product !== 'plan' && (
+          <p className="text-sm text-muted-foreground">{refundEffects[item.product]}</p>
+        )}
+        {!approved && (
           <TextField
             label="Statement line of the money received"
             hint="This payment was never approved, so record the transfer you are returning."
@@ -520,6 +553,7 @@ function RefundForm({ item }: { item: OwnerPaymentDetail }) {
         >
           <p>A refunded payment is closed and cannot be approved again.</p>
           {consequence === 'end_plan' && <p>The plan this payment bought ends now.</p>}
+          {approved && item.product !== 'plan' && <p>{refundEffects[item.product]}</p>}
         </Confirm>
       </div>
     </Card>

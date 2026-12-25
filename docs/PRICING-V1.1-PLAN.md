@@ -1,0 +1,334 @@
+# Pricing v1.1: fine-tune plan
+
+Source: `pricing.pdf`, "Favorite Hearts, Approved Specification v1.1", sections 3, 4 and 7–10. The PDF skips
+sections 1, 2, 5 and 6, so this plan covers only what it contains.
+
+Status: **decided**. The owner answered all six questions on 25 Dec 2026 (section 4). Built one phase at a time; the
+table in section 5 shows what is done.
+
+Checked against `main` at `b60ed1e` (24 Dec 2026). All 273 tests passed before any change.
+
+## 1. Summary
+
+The base is sound: versioned plan prices, unique references, owner-only approval that works once, server-side quotas
+and hidden senders all exist. The work is in eight areas:
+
+1. **Prices and lengths** change, and lengths become exact days instead of calendar months.
+2. **Renewal** must start when the current term ends. Today it starts at approval and the member loses days.
+3. **Boosts** become a 7-day product with a queue, boosts included in Premium, and at most 3 slots a page.
+4. **Free members** must see only a count of interests. Today they get each sender's age and occupation.
+5. **Percentage scores** come off Discover cards and Compare.
+6. **Currency** follows a residence the owner has confirmed. The dropdown at checkout goes.
+7. **Taking over a profile** becomes free, after the candidate's own identity checks.
+8. **Social links** get one on/off switch for all connections, in place of a permission per connection.
+
+### Fix first: a fault that exists today
+
+The owner cannot approve a Boost or ownership payment on the admin site. The payment detail runs the plan rules on a
+payment that has no plan, gets "blocked", and the Approve button is disabled. The screen also advises rejecting or
+refunding the payment. Reproduced for a Boost through the API; ownership payments take the same path. The tests miss
+it because they call the approve address directly.
+
+- Cause: `apps/api/src/routes/owner.ts`, `GET /payments/:id`, calls `app.plan_change` for every product.
+- Effect: `apps/admin/src/features/review/PaymentsQueue.tsx`, `ApproveForm`.
+
+## 2. Prices
+
+| Product | Length now | Length v1.1 | LKR now | LKR v1.1 | USD now | USD v1.1 | Included boosts |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Starter | 1 month | 30 days | 3,000 | **1,990** | 20 | **15** | 0 |
+| Premium 3 months | 3 months | 90 days | 8,500 | **4,990** | 55 | **39** | 1 × 7 days |
+| Premium 6 months | 6 months | 180 days | 15,000 | **8,490** | 100 | **69** | 2 × 7 days |
+| Boost | 24 hours | 168 hours | 700 | **699** | not set | **5** | – |
+| Ownership fee | – | – | 1,500 | **removed (free)** | not set | **removed (free)** | – |
+
+"Now" is the value the migrations create. The live database was not read; prices edited on the admin site would differ.
+
+## 3. Gaps, rule by rule
+
+**Change** = built differently today. **New** = missing. **OK** = already meets the PDF.
+
+### Plans and currency (sections 3, 4)
+
+| # | PDF rule | Today | Result | Phase |
+| --- | --- | --- | --- | --- |
+| 1 | New prices | Old prices | Change | pr-1 |
+| 2 | Exactly 30, 90 or 180 × 24 hours | Calendar months (`app.plan_term_end`) | Change | pr-1 |
+| 3 | Starter 5 a day, 30 a term; Premium 30 a day | Same limits | OK | – |
+| 4 | Never call Premium "unlimited"; say "Up to 30 interests a day" | "Unlimited requests (fair use…)" in the app, website, terms and admin | Change | pr-7 |
+| 5 | Shortlist: Free 10, Starter 20, Premium unlimited | Free 20, every plan unlimited | Change | pr-1 |
+| 6 | Currency from *verified* residence; a mismatch goes to manual review | A dropdown at every checkout sets it. The owner sees flags but can approve without answering them | Change | pr-3 |
+| 7 | Prices shown before bank or conversion fees | Not stated | New | pr-7 |
+| 8 | No guarantee of matches, views or replies | In the FAQ, not beside prices or Boost | Change | pr-7 |
+| 9 | No auto-renewal | None | OK | – |
+
+### Interests and privacy (section 7)
+
+| # | PDF rule | Today | Result | Phase |
+| --- | --- | --- | --- | --- |
+| 10 | Free sees a count only: no identity, preview, accept or decline, also through the API | API, data export and screen give time, age and occupation per interest | Change | pr-4 |
+| 11 | Reset at 00:00 Colombo; count on send; no refund of quota; safe against double clicks | All in `app.send_interest` | OK | – |
+| 12 | 7-day wait after a decline or withdrawal; no lifetime cap | Same | OK | – |
+| 13 | Log who accessed what, for which connection, when | Sharing and withdrawal are logged; viewing is not | New | pr-4 |
+| 14 | Unverified candidate phone clearly labelled | Labelled | OK | – |
+| 15 | After expiry, connections stay listed and can be ended | API allows it, but the menu locks "Connected" without a plan | Change | pr-4 |
+| 16 | After expiry, contacts hide; renewal restores them | Same | OK | – |
+
+### Discovery (section 8)
+
+| # | PDF rule | Today | Result | Phase |
+| --- | --- | --- | --- | --- |
+| 17 | No compatibility scores or shared-values percentages | "% shared values" on cards; "% aligned" in Compare, which also ranks by it | Change | pr-4 |
+| 18 | Compare up to 3 | 3 | OK | – |
+| 19 | Seven sort orders | Five; the other two need a score | OK (Q4) | – |
+| 20 | No profile twice on one results page | A Featured profile can also appear in the list below | Change | pr-5 |
+
+### Boosts (section 9)
+
+| # | PDF rule | Today | Result | Phase |
+| --- | --- | --- | --- | --- |
+| 21 | 168 hours | 24 hours | Change | pr-1 |
+| 22 | Default sort only; up to 3 labelled slots per page; fair rotation | Every boosted profile comes first, in every sort, with no limit | Change | pr-5 |
+| 23 | 1 active and 1 queued | A second purchase is refused while one runs | Change | pr-5 |
+| 24 | Included boosts, started by the member, expire with the term | Every boost must have a payment | New | pr-5 |
+| 25 | Free members told a boost does not unlock sending, accepting or contacts | No notice | New | pr-5 |
+| 26 | Clock runs while paused; warn first | Clock runs; no warning | Change | pr-5 |
+| 27 | Lost time restored after wrongful moderation | Not restored | New | pr-5 |
+| 28 | Forfeited on an upheld violation or engaged/married, after a warning | Not ended; no warning | New | pr-5 |
+| 29 | `boost_enabled` switch stops new sales | No switch | New | pr-5 |
+
+### Payments (section 10)
+
+| # | PDF rule | Today | Result | Phase |
+| --- | --- | --- | --- | --- |
+| 30 | Store the price version used | Plans yes. Boost and ownership prices are overwritten; only the amount is copied | Change | pr-1 |
+| 31 | Several slips visible to the owner | Up to 5, all listed | OK | – |
+| 32 | Owner only; the backup reviewer is refused everywhere | Enforced in the API and database | OK | – |
+| 33 | Rejection needs a reason and allows resubmission | Reason required, but the order closes and the member starts again | Change | pr-3 |
+| 34 | Approval activates exactly once | Yes, also under simultaneous clicks | OK | – |
+| 35 | LKR bank in Sri Lanka; SWIFT, Wise or PayPal abroad | Enforced; every method starts switched off | OK | – |
+| 36 | PayPal only after the owner has verified the account | An ordinary on/off switch | Change | pr-3 |
+| 37 | Upgrade shows exact unused days *and value* lost | Days only | Change | pr-2 |
+| 38 | Renewal starts when the current term ends | Starts at approval; remaining days are lost | Change | pr-2 |
+| 39 | Premium 3 and 6 months are one tier and renew into each other | 3 → 6 is an upgrade at any time; 6 → 3 is blocked | Change | pr-2 |
+| 40 | No downgrade while active; notice 7 days before expiry; limited refunds | Same | OK | – |
+
+The PDF's order states map to the existing ones, so they need no renaming: PENDING_PROOF = `awaiting_proof`,
+UNDER_REVIEW = `pending_review` (and `held`, when the owner asks for more), APPROVED and REJECTED as named.
+`cancelled` and `refunded` stay as extra closing states.
+
+### Added by the owner's answers (25 Dec 2026)
+
+| # | Rule | Today | Result | Phase |
+| --- | --- | --- | --- | --- |
+| 41 | Paid access lasts up to 72 hours past expiry while a *renewal* receipt sent before expiry is in review | Any plan payment gives it, not only a renewal | Change | pr-2 |
+| 42 | A rejected renewal ends that access at once; sending a new receipt after expiry does not bring it back | Ends at once. Resubmission does not exist yet | Change | pr-2, pr-3 |
+| 43 | Takeover is free in every country; plan time and unused included boosts stay with the profile | LKR 1,500; no USD price; plan time stays | Change | pr-6 |
+| 44 | The candidate finishes identity and account checks before taking control | Control comes with the approved fee; the checks are needed only to publish | Change | pr-6 |
+| 45 | Residence is declared at registration, confirmed at the first payment review, and changed only through manual review | Chosen at checkout, overwritten each time, never confirmed | Change | pr-3 |
+| 46 | One switch, "Show my social media links to mutual connections", for all current and future connections | Asked for and granted per connection | Change | pr-4 |
+
+## 4. The owner's decisions (25 Dec 2026)
+
+"Built as" fills in what the answer left open. Say so if any of it is wrong.
+
+### Q1. Renewal grace: yes, 72 hours
+
+- Counted from the original expiry, for a renewal receipt sent before it.
+- Approved: the renewal is confirmed. Rejected: paid features stop at once and the member sees why.
+- Still in review after 72 hours: paid features stop until approval, then come back.
+- **Built as:** approved within the 72 hours, the new term counts from the old end date, so the grace is not free extra
+  time. Approved later, it counts from the approval, so the member does not lose the days they were locked out.
+
+### Q2. Free Featured carousel: keep
+
+- No plan or Boost is needed. Eligibility and moderation rules still apply. No promise of views, interests or
+  connections.
+- Boost stays separate: paid or included, 168 hours, its own placement rules.
+- **Built as:** the owner still picks who is Featured, as today. A Featured profile is not repeated in the list on the
+  same page.
+
+### Q3. Takeover: free (LKR 0, USD 0)
+
+- Replaces the ownership fee of 2 Dec 2026. Plan time and unused included boosts stay with the profile.
+- The candidate completes the identity and account checks first.
+- **Built as:** removing the manager still takes effect at once. Control passes by itself when the candidate's phone,
+  selfie and identity document are approved, with no extra step for the owner.
+
+### Q4. Sorting: keep the five
+
+- No score-based sort, and no new sort without the owner's approval.
+
+### Q5. Country of residence: the owner confirms it
+
+- Declared at registration. Confirmed at the first payment review and saved on the account. Sri Lanka pays LKR,
+  everywhere else USD.
+- A later change goes to manual review. Admin can see and update the status.
+- **Built as:** it is saved on the account that *pays*, so for a managed profile that is the manager. If the confirmed
+  country calls for the other currency, that order cannot be approved; the member starts a new one at the right price,
+  and money already received is refunded.
+- **Built as:** the evidence is the transfer's source, the verified phone and the identity document already on file. No
+  new upload is asked for. Only the result, who confirmed it, when and a short note are stored.
+
+### Q6. Social links: one switch
+
+- "Show my social media links to mutual connections." On shows them to every mutual connection, now and later. Off hides
+  them from all. It works at once, and never before both sides accept.
+- Replaces the social part of the per-connection sharing (D4 and D-R1). Contact details keep their own rules.
+- **Built as:** off for everyone at first, because permission given to one person is not permission for all. Members who
+  shared social links with someone must switch it on. The candidate holds the switch once joined, otherwise the manager.
+  The viewer still needs an active plan, as for contact details.
+
+### Earlier decisions these replace
+
+The October plan prices, the 24-hour Boost, the "unlimited" wording, renewal from approval, Premium 3 → 6 as an upgrade,
+the shared-values percentage, the ownership fee, and per-connection permission for social links.
+
+## 5. Phases
+
+Branch `feat/pricing-v1.1` from `main`. As before, each phase ends with a commit, a `pr-N` tag and a stop for review.
+Nothing is pushed or applied to Neon unless asked. Migrations start at `0041`.
+
+| Phase | What | Status |
+| --- | --- | --- |
+| pr-0 | Fix payment approval | **Done** (25 Dec 2026) |
+| pr-1 | Catalogue, exact terms, shortlist | Next |
+| pr-2 | Renewals, upgrades, grace | |
+| pr-3 | Orders and residence | |
+| pr-4 | Privacy, scores, social switch | |
+| pr-5 | Boosts | |
+| pr-6 | Free takeover | |
+| pr-7 | Words, website and terms | |
+| pr-8 | Full check | |
+
+### pr-0: Fix payment approval
+
+- Run the plan check only for plan payments. Boost and ownership keep the checks their approval already makes.
+- Correct the approve button and success wording for each product.
+- **Done when:** a test opens the payment detail for all three products and none is wrongly blocked, and a Boost is
+  approved on the admin screen in the sandbox.
+
+### pr-1: Catalogue, exact terms, shortlist
+
+- `plan`: add `term_days`, `shortlist_limit` (empty = unlimited) and `included_boosts`. Copy them onto each payment and
+  plan event, so later edits never change what someone bought.
+- Replace `app.plan_term_end` with exact days. Plans already running keep their end date.
+- Close the old price versions and add the new ones. Orders already open keep their quoted price.
+- Give Boost prices the same never-edited version history, and store the version on each payment. Ownership has no
+  price after pr-6, so it gets none.
+- Shortlist: the Free rule goes from 20 to 10; paid limits come from the plan. Profiles saved above a limit stay, but
+  no more can be added.
+- Admin Plans screen: edit days, shortlist limit and included boosts.
+- **Done when:** terms are exactly 720, 2,160 and 4,320 hours, and the limits 10, 20 and unlimited hold at the edge.
+
+### pr-2: Renewals and upgrades (highest risk)
+
+Today the newest plan event decides access. A renewal that starts later would therefore **switch off a member's
+current plan the moment it is approved**. The way access is read has to change before renewals can.
+
+- Add a `renewal` event that starts at the current end, and one database function that answers "which plan applies
+  now?". Move every reader to it: access, quotas, usage, plan change, expiry emails, admin members, data export,
+  suspension, refund, engaged/married, deletion and shortlist.
+- At most one renewal waits. Refunding it removes only that renewal. A suspension moves both terms.
+- Put both Premium plans on the same level.
+- Upgrade: show the unused days and their value, calculated as price paid × time left ÷ term, including any waiting
+  renewal. Confirm before payment, and check again at approval.
+- Expiry emails stay quiet when a renewal is already waiting.
+- Grace: only for a renewal, 72 hours from the original expiry, as in Q1.
+- **Done when:** tests cover renewal before the end, during the 3 days and after them; Premium 3 ↔ 6; an upgrade with a
+  renewal waiting; and refund, suspension and engaged/married with a renewal waiting.
+
+### pr-3: Orders and residence
+
+- Rejected order: the member sees the reason and uploads again on the same reference and price, if no newer order is
+  open and the plan change is still allowed. The time of the first receipt starts again, so a receipt sent after expiry
+  cannot revive the grace.
+- Residence: ask for it at registration; members who already have an account are asked once, before their next payment.
+  Store it with a status (declared, confirmed, change requested), who confirmed it, when and a note.
+- The server takes the currency from the stored residence. Remove the dropdown from both checkouts.
+- The first payment review asks the owner to confirm the country. Approval is refused until that is done, and refused if
+  the currency does not match.
+- Members ask for a change with a reason; the owner decides. Show the status, and the change, on the admin member page.
+- PayPal cannot be switched on until the owner confirms the account terms and receiving route; the confirmation is
+  recorded.
+- **Done when:** no order can be approved with an unconfirmed residence or the wrong currency, and no request can choose a
+  currency, even by calling the API directly.
+
+### pr-4: Privacy, scores and social links
+
+- Free members: replace the sender previews with a count in the database function, API, data export and screen.
+- Log each viewing of contact details or an unblurred gallery: viewer, profile, connection, categories, time. The
+  connections list stops sending contact values; opening a connection does, so the log means a real viewing.
+- Unlock "Connected" for a member who has connections but no plan. Contact details stay hidden.
+- Remove the percentage from cards, the API and Compare. Compare keeps match, partly and different for each topic, in
+  the order the member picked.
+- Social links: one setting on the profile, off at first. Remove the ask, grant and decline steps for social links, and
+  leave contact details as they are. Record each change of the switch.
+- **Done when:** tests prove a Free member's responses hold no sender ID, age, occupation or time, and that the social
+  switch works at once for old and new connections but never before acceptance.
+
+### pr-5: Boosts
+
+- Record where a boost came from (paid or included). Members start included boosts themselves.
+- Allow 1 active and 1 queued. A paid order in review reserves the queue place, so a paid boost is never refused at
+  approval.
+- An included boost can be queued only if it would start before the plan ends. One already running always completes.
+- Discover: in the default sort, up to 3 labelled slots per page for profiles that match the filters and are not
+  blocked. Rotate them by a changing seed kept in the page cursor. Other sorts ignore boosts.
+- Warn before pausing or marking engaged/married. End boosts on engaged/married or an upheld violation. Give time back
+  when staff restore a wrongly hidden or suspended profile.
+- Add the `boost_enabled` switch. It stops new sales; boosts already paid for continue.
+- **Done when:** with 7 boosted profiles, no page shows more than 3 or repeats one, and each gets a fair share over many
+  views.
+
+### pr-6: Free takeover
+
+- Remove the fee, its checkout, its price on the admin site and its emails. Open requests continue for free.
+- Transfer control when the candidate's phone, selfie and identity document are all approved. Until then the profile
+  stays hidden and the candidate sees what is left to do.
+- Keep plan time, any waiting renewal and unused included boosts on the profile.
+- Ownership payments already open: cancel those without a receipt. List those with a receipt for the owner to refund.
+- Past ownership payments stay on record.
+- **Done when:** a candidate with no plan takes over from Sri Lanka and from abroad without paying, cannot do so
+  before the checks are approved, and keeps the plan and boosts.
+
+### pr-7: Words, website and terms
+
+- Website pricing page: add Free and Boost beside the plans, features per plan, the fees note and the no-guarantee
+  note.
+- Replace "unlimited" for Premium interests everywhere; update shortlist, renewal, boost and expiry texts in the app,
+  emails, FAQ, help and terms.
+- New refund terms version `refund-v2`, because renewal and upgrade terms change. Payments already made keep `v1`.
+- Sinhala: changed texts go on the existing waiting list for the translator.
+- Keep Featured and Boost clearly apart, and promise nothing for either.
+- Rewrite the affected sections of `OWNER-DECISIONS.md`; until then its v1.1 section overrides them.
+
+### pr-8: Full check
+
+- All tests, type checks and the site build. Walk through Free, Starter and both Premium plans, in LKR and USD, at
+  phone and desktop width, in the sandbox.
+- Rehearse the migrations on a copy that already has plans, open orders and boosts.
+- Recheck that the backup reviewer is refused on every new payment address.
+
+## 6. Order and risk
+
+pr-0 comes first and stands alone. pr-1 comes before pr-2 and pr-5. pr-3 and pr-4 do not depend on each other. pr-6
+needs pr-2 and pr-5, because it moves renewals and boosts. pr-7 comes last, when the rules are settled.
+
+| Risk | Protection |
+| --- | --- |
+| A waiting renewal cuts off a paying member | One function decides access; no renewal is created until every reader uses it |
+| New prices go live before the new rules | Release pr-1 to pr-7 together |
+| Members lose what they already bought | Running plans keep their end date and limits; open orders keep their price |
+| Terms on the site differ from the app | pr-7 ships in the same release |
+| Wrong residence blocks an honest member | The owner can correct it at any time, with a note |
+| Social links seen by someone the member did not choose | The switch starts off for everyone |
+
+## 7. Needed from people before launch
+
+- **Owner:** real bank and Wise details, and PayPal's terms for business use. Check what a USD 5
+  boost leaves after provider fees.
+- **Lawyer:** renewal, upgrade, boost forfeit and refund wording, and the viewing log and the
+  residence check in the privacy policy.
+- **Translator:** the changed Sinhala texts.
+- **After 60 days:** review conversion. Any change is a new price version.

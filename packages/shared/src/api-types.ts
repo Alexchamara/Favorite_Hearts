@@ -594,7 +594,7 @@ export type AuditView = { action: string; actorRole: string | null; reason: stri
 
 export type OwnerPaymentDetail = OwnerPaymentItem & {
   proofs: { id: string; uploadedAt: ApiDate }[];
-  /** Recomputed now: approval re-checks the plan rules because time may have passed. */
+  /** Recomputed now: approval re-checks the plan rules because time may have passed. Null for a Boost or ownership. */
   changeNow: PlanChange | null;
   entitlements: EntitlementView[];
   history: AuditView[];

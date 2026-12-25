@@ -4,6 +4,20 @@ Draft v1, 19 October 2026. Every rule below is a provisional default until the o
 
 This file overrides anything that conflicts with it in the demo, the pricing page, the FAQs and the terms. Transcribed from Appendix A of `docs/Favorite-Hearts.pdf` (Parts 1 and 2). Engineering detail, conflicts and open questions are in that handbook (chapters 14–15).
 
+## Pricing v1.1 (24 and 25 Dec 2026)
+
+The owner's "Approved Specification v1.1" and six answers. **This section overrides anything below that conflicts with it.** The code follows it phase by phase; `docs/PRICING-V1.1-PLAN.md` shows which phases are done, and until a phase is done the app still follows the older rule.
+
+- **Prices:** Starter 30 days LKR 1,990 / USD 15; Premium 90 days LKR 4,990 / USD 39 with 1 boost; Premium 180 days LKR 8,490 / USD 69 with 2 boosts; Boost 168 hours LKR 699 / USD 5. Days are exact 24-hour periods.
+- **Limits:** shortlist 10 (Free), 20 (Starter), unlimited (Premium). Premium interests are "Up to 30 interests a day", never "unlimited".
+- **Renewal** starts when the current term ends. Both Premium plans are one tier.
+- **Renewal grace:** paid access continues for up to 72 hours after expiry while a renewal receipt sent before expiry is in review. Rejection ends it at once. After 72 hours access stops until approval.
+- **Featured** stays free, needs no plan, and is separate from Boost. Neither promises views, interests or connections.
+- **Takeover is free** in every country (replaces the ownership fee of 2 Dec 2026). The candidate completes the identity and account checks first. Plan time and unused included boosts stay with the profile.
+- **Sorting:** the five orders that need no score. No scores or percentages, and no new order without the owner's approval.
+- **Residence** is declared at registration and confirmed by the owner at the first payment review. Sri Lanka pays LKR, everywhere else USD. Members cannot switch; a change goes to manual review.
+- **Social links:** one switch, "Show my social media links to mutual connections", for all current and future connections (replaces permission per connection). Never before mutual acceptance.
+
 ## Part 1: Owner decisions
 
 ### 1. Business model
